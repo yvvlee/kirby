@@ -41,21 +41,27 @@ export default function LoginPage() {
   return (
     <main className="login-page" aria-labelledby="login-title">
       <section className="login-panel">
-        <LanguageSwitcher />
-        <p className="login-brand">Kirby</p>
+        <div className="auth-header">
+          <p className="login-brand">Kirby</p>
+          <LanguageSwitcher />
+        </div>
         <Typography.Title id="login-title" level={1}>{t('登录配置管理平台')}</Typography.Title>
         {location.state?.setupComplete ? <Alert type="success" showIcon message={t('管理员已创建，请登录')} /> : null}
         {error ? <Alert type="error" showIcon message={getApiErrorMessage(error, t('登录失败'))} /> : null}
-        <Form<LoginCredentials> layout="vertical" onFinish={submit} requiredMark={false} autoComplete="off">
+        <Form<LoginCredentials> layout="vertical" onFinish={submit} requiredMark={false}>
           <Form.Item name="identifier" label={t('用户名或邮箱')} rules={[{ required: true, message: t('请输入用户名或邮箱') }]}>
-            <Input prefix={<UserOutlined />} autoComplete="off" autoFocus />
+            <Input prefix={<UserOutlined />} autoComplete="username" autoFocus />
           </Form.Item>
           <Form.Item name="password" label={t('密码')} rules={[{ required: true, message: t('请输入密码') }]}>
-            <Input.Password prefix={<LockOutlined />} autoComplete="off" />
+            <Input.Password prefix={<LockOutlined />} autoComplete="current-password" />
           </Form.Item>
           <Button block type="primary" htmlType="submit" loading={auth.busy}>{t('登录')}</Button>
         </Form>
-        <Typography.Paragraph>{canRegister ? <Link to={`/register?redirect=${encodeURIComponent(redirect)}`}>{t('注册新账号')}</Link> : null}</Typography.Paragraph>
+        {canRegister ? (
+          <div className="auth-footer">
+            <Link to={`/register?redirect=${encodeURIComponent(redirect)}`}>{t('注册新账号')}</Link>
+          </div>
+        ) : null}
       </section>
     </main>
   )

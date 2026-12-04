@@ -10,6 +10,7 @@ import (
 
 	"github.com/yvvlee/kirby/server/internal/infra/cache"
 	"github.com/yvvlee/kirby/server/internal/repository"
+	"github.com/yvvlee/kirby/server/internal/testutil/cachetest"
 )
 
 type blockingContentCache struct {
@@ -182,7 +183,7 @@ func roleMatrixSource() *fakeSource {
 }
 
 func TestBuiltinRolePermissionMatrix(t *testing.T) {
-	resolver := newResolver(roleMatrixSource(), cache.NewMemory())
+	resolver := newResolver(roleMatrixSource(), cachetest.New(t))
 	tests := []struct {
 		name    string
 		userID  int64
@@ -207,13 +208,13 @@ func TestBuiltinRolePermissionMatrix(t *testing.T) {
 }
 
 func TestSystemAdminDoesNotBypassProjectMembership(t *testing.T) {
-	resolver := newResolver(roleMatrixSource(), cache.NewMemory())
+	resolver := newResolver(roleMatrixSource(), cachetest.New(t))
 	if err := resolver.Require(context.Background(), 9, 10, SnapshotPublish); !errors.Is(err, ErrForbidden) {
 		t.Fatal(err)
 	}
 	source := roleMatrixSource()
 	source.identities[[2]int64{9, 11}] = repository.PermissionIdentity{SystemAdmin: true}
-	resolver = newResolver(source, cache.NewMemory())
+	resolver = newResolver(source, cachetest.New(t))
 	if err := resolver.Require(context.Background(), 9, 11, ProjectRead); !errors.Is(err, ErrEnvironmentNotFound) {
 		t.Fatalf("missing environment error = %v", err)
 	}
@@ -228,7 +229,7 @@ func TestCrossEnvironmentAccessDoesNotReusePermissionCache(t *testing.T) {
 		EnvironmentMember:  true,
 	}
 	source.keys[[2]int64{1, 20}] = []string{}
-	resolver := newResolver(source, cache.NewMemory())
+	resolver := newResolver(source, cachetest.New(t))
 	if err := resolver.Require(context.Background(), 1, 10, ProjectRead); err != nil {
 		t.Fatal(err)
 	}
@@ -251,7 +252,7 @@ func TestForeignAndMissingEnvironmentAreIndistinguishableToOrdinaryUser(t *testi
 		EnvironmentEnabled: true,
 	}
 	source.identities[[2]int64{1, 30}] = repository.PermissionIdentity{}
-	resolver := newResolver(source, cache.NewMemory())
+	resolver := newResolver(source, cachetest.New(t))
 	for _, environmentID := range []int64{20, 30} {
 		_, _, err := resolver.Resolve(context.Background(), 1, environmentID)
 		if !errors.Is(err, ErrForbidden) {
@@ -264,7 +265,7 @@ func TestDatabaseGenerationPreventsConcurrentStaleWriter(t *testing.T) {
 	source := roleMatrixSource()
 	source.keyStarted = make(chan struct{}, 1)
 	source.keyRelease = make(chan struct{})
-	resolver := newResolver(source, cache.NewMemory())
+	resolver := newResolver(source, cachetest.New(t))
 
 	result := make(chan []string, 1)
 	errorsChannel := make(chan error, 1)
@@ -300,7 +301,7 @@ func TestDatabaseGenerationPreventsConcurrentStaleWriter(t *testing.T) {
 
 func TestDatabaseGenerationPreventsConcurrentCachedStaleReader(t *testing.T) {
 	source := roleMatrixSource()
-	store := &blockingContentCache{Store: cache.NewMemory()}
+	store := &blockingContentCache{Store: cachetest.New(t)}
 	resolver := newResolver(source, store)
 	if _, _, err := resolver.Resolve(context.Background(), 1, 10); err != nil {
 		t.Fatal(err)
@@ -341,7 +342,7 @@ func TestDatabaseGenerationPreventsConcurrentCachedStaleReader(t *testing.T) {
 
 func TestMemberRevocationRejectsCachedPermissions(t *testing.T) {
 	source := roleMatrixSource()
-	resolver := newResolver(source, cache.NewMemory())
+	resolver := newResolver(source, cachetest.New(t))
 	if err := resolver.Require(context.Background(), 1, 10, ProjectRead); err != nil {
 		t.Fatal(err)
 	}
@@ -361,7 +362,7 @@ func TestMemberRevocationRejectsCachedPermissions(t *testing.T) {
 func TestRolePermissionShrinkRejectsCachedPermission(t *testing.T) {
 	source := roleMatrixSource()
 	source.keys[[2]int64{1, 10}] = []string{ProjectRead, ConfigWrite}
-	resolver := newResolver(source, cache.NewMemory())
+	resolver := newResolver(source, cachetest.New(t))
 	if err := resolver.Require(context.Background(), 1, 10, ConfigWrite); err != nil {
 		t.Fatal(err)
 	}
@@ -385,7 +386,7 @@ func TestRedisFailuresCannotPreserveStaleAuthorization(t *testing.T) {
 	source := roleMatrixSource()
 	source.keys[[2]int64{1, 10}] = []string{ProjectRead, ConfigWrite}
 	redisErr := errors.New("Redis unavailable")
-	store := &faultCache{Store: cache.NewMemory()}
+	store := &faultCache{Store: cachetest.New(t)}
 	resolver := newResolver(source, store)
 	if err := resolver.Require(context.Background(), 1, 10, ConfigWrite); err != nil {
 		t.Fatal(err)
@@ -421,7 +422,7 @@ func TestOwnerHasAllEnvironmentPermissionsWithoutGrants(t *testing.T) {
 	identity.ProjectRole = "OWNER"
 	source.identities[[2]int64{1, 10}] = identity
 	source.keys[[2]int64{1, 10}] = nil
-	resolver := newResolver(source, cache.NewMemory())
+	resolver := newResolver(source, cachetest.New(t))
 	if err := resolver.Require(context.Background(), 1, 10, ConfigWrite, SnapshotPublish, ProjectAPIKeyManage); err != nil {
 		t.Fatal(err)
 	}
@@ -436,7 +437,7 @@ func TestRoleDowngradeDoesNotReuseCachedPermissions(t *testing.T) {
 	identity.ProjectRole = "MAINTAINER"
 	source.identities[[2]int64{1, 10}] = identity
 	source.keys[[2]int64{1, 10}] = []string{ConfigWrite}
-	resolver := newResolver(source, cache.NewMemory())
+	resolver := newResolver(source, cachetest.New(t))
 	if err := resolver.Require(context.Background(), 1, 10, ConfigWrite); err != nil {
 		t.Fatal(err)
 	}

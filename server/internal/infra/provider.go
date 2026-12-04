@@ -73,7 +73,7 @@ func NewCache(ctx context.Context, cfg *conf.Config, logger *Logger) (cache.Stor
 // Returns: the object store, cleanup function, or initialization error.
 // Throws: none.
 func ProvideObjectStorage(ctx context.Context, cfg *conf.Config, logger *Logger) (object.ObjectStorage, func(), error) {
-	store, err := object.Open(ctx, cfg.Mode, cfg.ObjectStorage)
+	store, err := object.Open(ctx, cfg.ObjectStorage)
 	if err != nil {
 		return nil, nil, err
 	}

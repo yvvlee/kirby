@@ -16,10 +16,11 @@ database="kirby_local_${test_id}"
 database_user="kirby_${test_id}"
 database_password="kirby-local-${test_id}-database-password"
 config_file="$work_dir/config.yaml"
-password_file="$work_dir/admin-password"
 binary_file="$work_dir/kirby"
 backend_log="$work_dir/backend.log"
 frontend_log="$work_dir/frontend.log"
+s3_container="kirby-local-s3-$$"
+s3_port=${KIRBY_TEST_S3_PORT:-29300}
 backend_pid=
 frontend_pid=
 
@@ -53,6 +54,7 @@ SQL
     sed -n '1,200p' "$backend_log" >&2 || true
     sed -n '1,200p' "$frontend_log" >&2 || true
   fi
+  docker rm -f "$s3_container" >/dev/null 2>&1 || true
   rm -rf "$work_dir"
   exit "$exit_status"
 }
@@ -70,6 +72,8 @@ test "$(docker inspect "$mysql_container" --format '{{.State.Running}}')" = true
 test "$(docker inspect "$redis_container" --format '{{.State.Running}}')" = true
 docker exec "$redis_container" redis-cli ping | grep -qx PONG
 
+KIRBY_TEST_S3_CONTAINER="$s3_container" KIRBY_TEST_S3_PORT="$s3_port" "$repo_dir/scripts/ci/start-minio.sh"
+
 umask 077
 docker exec -i "$mysql_container" sh -ec \
   'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot' <<SQL
@@ -78,12 +82,11 @@ CREATE USER '$database_user'@'%' IDENTIFIED BY '$database_password';
 GRANT ALL PRIVILEGES ON \`$database\`.* TO '$database_user'@'%';
 SQL
 cat >"$config_file" <<EOF
-mode: single
 http:
-  address: "127.0.0.1:$http_port"
+  port: $http_port
   timeout: 120000
 grpc:
-  address: "127.0.0.1:$grpc_port"
+  port: $grpc_port
   timeout: 10000
 database:
   driver: mysql
@@ -104,26 +107,20 @@ jwt:
   access_ttl: 900000
   refresh_ttl: 604800000
 object_storage:
-  driver: local
-  local:
-    directory: "$work_dir/objects"
+  driver: s3
   s3:
-    endpoint: ""
-    region: ""
-    bucket: ""
-    access_key: ""
-    secret_key: ""
+    endpoint: "127.0.0.1:$s3_port"
+    region: "us-east-1"
+    bucket: "kirby"
+    access_key: "kirby-ci-minio"
+    secret_key: "kirby-ci-minio-password"
     use_ssl: false
 log:
   level: info
 EOF
-printf '%s\n' 'kirby-e2e-admin-password' >"$password_file"
-chmod 600 "$password_file"
 
 (cd "$repo_dir/server" && go build -o "$binary_file" .)
-"$binary_file" create-admin --config "$config_file" --username admin \
-  --nickname "Local Admin" --email "local-admin@example.test" --password-file "$password_file"
-"$binary_file" serve --config "$config_file" >"$backend_log" 2>&1 &
+KIRBY_CONFIG_PATH="$config_file" "$binary_file" serve >"$backend_log" 2>&1 &
 backend_pid=$!
 
 KIRBY_DEV_API_TARGET="http://127.0.0.1:$http_port" \
@@ -148,6 +145,8 @@ wait_for_url() {
 wait_for_url "http://127.0.0.1:$http_port/readyz" "Kirby backend"
 wait_for_url "http://127.0.0.1:$web_port/login" "Vite dev server"
 
+(cd "$repo_dir/web" && KIRBY_E2E_SETUP=1 KIRBY_LOCAL_WEB_URL="http://127.0.0.1:$web_port" \
+  npx playwright test --config tests/e2e/playwright.local.config.mjs)
 (cd "$repo_dir/web" && KIRBY_LOCAL_WEB_URL="http://127.0.0.1:$web_port" \
   npx playwright test --config tests/e2e/playwright.local.config.mjs)
-echo "Local Vite, MySQL, Redis, backend, and browser journey passed."
+echo "Local Vite, MySQL, Redis, S3, backend, and browser journey passed."

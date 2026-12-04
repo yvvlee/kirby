@@ -19,7 +19,6 @@ var ProviderSet = wire.NewSet(
 	NewRefreshTokenRepository, wire.Bind(new(RefreshTokenRepository), new(*RefreshTokenRepositoryImpl)),
 	NewSetupRepository, wire.Bind(new(SetupRepository), new(*SetupRepositoryImpl)),
 	NewSnapshotRepository, wire.Bind(new(SnapshotRepository), new(*SnapshotRepositoryImpl)),
-	NewSnapshotPublicationRepository, wire.Bind(new(SnapshotPublicationRepository), new(*SnapshotPublicationRepositoryImpl)),
 	NewStructureRepository, wire.Bind(new(StructureRepository), new(*StructureRepositoryImpl)),
 	NewUserRepository, wire.Bind(new(UserRepository), new(*UserRepositoryImpl)),
 )

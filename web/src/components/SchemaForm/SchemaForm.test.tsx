@@ -1,6 +1,7 @@
-import { act, render, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { createRef, StrictMode } from 'react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { setLocale } from '@/i18n'
 import type { SchemaNode } from '@/domain/schema'
@@ -50,6 +51,21 @@ describe('SchemaForm', () => {
     expect(() => render(<SchemaForm config={fileConfig} value={'""'} />)).toThrow(
       '文件字段需要通过 fileUploadComponent 显式注入上传组件',
     )
+  })
+
+  it('emits debounced unwrapped values via onChange on user edits without firing on initial load', async () => {
+    const onChange = vi.fn()
+    const user = userEvent.setup()
+    render(<SchemaForm config={config} value={'"init"'} onChange={onChange} />)
+
+    const input = await screen.findByRole('textbox')
+    expect(input).toHaveValue('init')
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    expect(onChange).not.toHaveBeenCalled()
+
+    await user.clear(input)
+    await user.type(input, 'live')
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith('live'))
   })
 })
 

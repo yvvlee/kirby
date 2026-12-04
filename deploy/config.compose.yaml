@@ -1,13 +1,12 @@
 # Copy this template to config.compose.local.yaml and replace every CHANGE_ME
-# value. Point KIRBY_CONFIG_PATH in deploy/.env at that ignored file.
-mode: multi
+# value. Point KIRBY_HOST_CONFIG_PATH in deploy/.env at that ignored file.
 
 http:
-  address: ":8080"
+  port: 8080
   timeout: 120000
 
 grpc:
-  address: ":9090"
+  port: 9090
   timeout: 10000
 
 database:
@@ -33,8 +32,6 @@ jwt:
 
 object_storage:
   driver: s3
-  local:
-    directory: ""
   s3:
     endpoint: minio:9000
     region: us-east-1

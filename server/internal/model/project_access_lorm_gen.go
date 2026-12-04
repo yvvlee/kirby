@@ -143,14 +143,35 @@ func (m *ProjectMember) LormBeforeUpdate(now lorm.HookTime) (lorm.UpdatePlan, er
 		Increment: make([]string, 0, 1),
 	}
 	plan.PrimaryKeyCount++
-	plan.Where = append(plan.Where, lorm.ColumnValue{Column: "id", Value: m.RecordMeta.ID})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "updated_at", Value: now})
-	plan.Where = append(plan.Where, lorm.ColumnValue{Column: "version", Value: m.Version})
+	plan.Where = append(plan.Where, lorm.ColumnValue{
+		Column: "id",
+		Value:  m.RecordMeta.ID,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "updated_at",
+		Value:  now,
+	})
+	plan.Where = append(plan.Where, lorm.ColumnValue{
+		Column: "version",
+		Value:  m.Version,
+	})
 	plan.Increment = append(plan.Increment, "version")
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "project_id", Value: m.ProjectID})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "user_id", Value: m.UserID})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "role", Value: m.Role})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "created_by", Value: m.CreatedBy})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "project_id",
+		Value:  m.ProjectID,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "user_id",
+		Value:  m.UserID,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "role",
+		Value:  m.Role,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "created_by",
+		Value:  m.CreatedBy,
+	})
 	return plan, nil
 }
 
@@ -384,14 +405,35 @@ func (m *EnvironmentPermissionGrant) LormBeforeUpdate(now lorm.HookTime) (lorm.U
 		Increment: make([]string, 0, 1),
 	}
 	plan.PrimaryKeyCount++
-	plan.Where = append(plan.Where, lorm.ColumnValue{Column: "id", Value: m.RecordMeta.ID})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "updated_at", Value: now})
-	plan.Where = append(plan.Where, lorm.ColumnValue{Column: "version", Value: m.Version})
+	plan.Where = append(plan.Where, lorm.ColumnValue{
+		Column: "id",
+		Value:  m.RecordMeta.ID,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "updated_at",
+		Value:  now,
+	})
+	plan.Where = append(plan.Where, lorm.ColumnValue{
+		Column: "version",
+		Value:  m.Version,
+	})
 	plan.Increment = append(plan.Increment, "version")
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "environment_id", Value: m.EnvironmentID})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "role", Value: m.Role})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "permission", Value: m.Permission})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "created_by", Value: m.CreatedBy})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "environment_id",
+		Value:  m.EnvironmentID,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "role",
+		Value:  m.Role,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "permission",
+		Value:  m.Permission,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "created_by",
+		Value:  m.CreatedBy,
+	})
 	return plan, nil
 }
 
@@ -488,7 +530,7 @@ func (f *EnvironmentPermissionGrant_Fields) All() []string {
 	}
 }
 
-const _lorm_file_project_access_3d9d38ca_raw = `{"Path":"project_access.go","LormImportAlias":"lorm","Package":"model","Imports":[{"Path":"\"github.com/yvvlee/lorm\"","Alias":""}],"Structs":[{"Name":"ProjectMember","TableName":"project_members","Fields":[{"Name":"ID","FullName":"RecordMeta.ID","DBField":"id","Type":"int64","Flag":3},{"Name":"CreatedAt","FullName":"RecordMeta.CreatedAt","DBField":"created_at","Type":"time.Time","Flag":8},{"Name":"UpdatedAt","FullName":"RecordMeta.UpdatedAt","DBField":"updated_at","Type":"time.Time","Flag":16},{"Name":"Version","FullName":"Version","DBField":"version","Type":"int64","Flag":32},{"Name":"ProjectID","FullName":"ProjectID","DBField":"project_id","Type":"int64","Flag":0},{"Name":"UserID","FullName":"UserID","DBField":"user_id","Type":"int64","Flag":0},{"Name":"Role","FullName":"Role","DBField":"role","Type":"string","Flag":0},{"Name":"CreatedBy","FullName":"CreatedBy","DBField":"created_by","Type":"int64","Flag":0}],"PrimaryKeys":["id"]},{"Name":"EnvironmentPermissionGrant","TableName":"environment_permission_grants","Fields":[{"Name":"ID","FullName":"RecordMeta.ID","DBField":"id","Type":"int64","Flag":3},{"Name":"CreatedAt","FullName":"RecordMeta.CreatedAt","DBField":"created_at","Type":"time.Time","Flag":8},{"Name":"UpdatedAt","FullName":"RecordMeta.UpdatedAt","DBField":"updated_at","Type":"time.Time","Flag":16},{"Name":"Version","FullName":"Version","DBField":"version","Type":"int64","Flag":32},{"Name":"EnvironmentID","FullName":"EnvironmentID","DBField":"environment_id","Type":"int64","Flag":0},{"Name":"Role","FullName":"Role","DBField":"role","Type":"string","Flag":0},{"Name":"Permission","FullName":"Permission","DBField":"permission","Type":"string","Flag":0},{"Name":"CreatedBy","FullName":"CreatedBy","DBField":"created_by","Type":"int64","Flag":0}],"PrimaryKeys":["id"]}]}`
+const _lorm_file_project_access_3d9d38ca_raw = "{\"Path\":\"project_access.go\",\"LormImportAlias\":\"lorm\",\"Package\":\"model\",\"Imports\":[{\"Path\":\"\\\"github.com/yvvlee/lorm\\\"\",\"Alias\":\"\"}],\"Structs\":[{\"Name\":\"ProjectMember\",\"TableName\":\"project_members\",\"Fields\":[{\"Name\":\"ID\",\"FullName\":\"RecordMeta.ID\",\"DBField\":\"id\",\"Type\":\"int64\",\"Flag\":3},{\"Name\":\"CreatedAt\",\"FullName\":\"RecordMeta.CreatedAt\",\"DBField\":\"created_at\",\"Type\":\"time.Time\",\"Flag\":8},{\"Name\":\"UpdatedAt\",\"FullName\":\"RecordMeta.UpdatedAt\",\"DBField\":\"updated_at\",\"Type\":\"time.Time\",\"Flag\":16},{\"Name\":\"Version\",\"FullName\":\"Version\",\"DBField\":\"version\",\"Type\":\"int64\",\"Flag\":32},{\"Name\":\"ProjectID\",\"FullName\":\"ProjectID\",\"DBField\":\"project_id\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"UserID\",\"FullName\":\"UserID\",\"DBField\":\"user_id\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"Role\",\"FullName\":\"Role\",\"DBField\":\"role\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"CreatedBy\",\"FullName\":\"CreatedBy\",\"DBField\":\"created_by\",\"Type\":\"int64\",\"Flag\":0}],\"PrimaryKeys\":[\"id\"]},{\"Name\":\"EnvironmentPermissionGrant\",\"TableName\":\"environment_permission_grants\",\"Fields\":[{\"Name\":\"ID\",\"FullName\":\"RecordMeta.ID\",\"DBField\":\"id\",\"Type\":\"int64\",\"Flag\":3},{\"Name\":\"CreatedAt\",\"FullName\":\"RecordMeta.CreatedAt\",\"DBField\":\"created_at\",\"Type\":\"time.Time\",\"Flag\":8},{\"Name\":\"UpdatedAt\",\"FullName\":\"RecordMeta.UpdatedAt\",\"DBField\":\"updated_at\",\"Type\":\"time.Time\",\"Flag\":16},{\"Name\":\"Version\",\"FullName\":\"Version\",\"DBField\":\"version\",\"Type\":\"int64\",\"Flag\":32},{\"Name\":\"EnvironmentID\",\"FullName\":\"EnvironmentID\",\"DBField\":\"environment_id\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"Role\",\"FullName\":\"Role\",\"DBField\":\"role\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"Permission\",\"FullName\":\"Permission\",\"DBField\":\"permission\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"CreatedBy\",\"FullName\":\"CreatedBy\",\"DBField\":\"created_by\",\"Type\":\"int64\",\"Flag\":0}],\"PrimaryKeys\":[\"id\"]}]}"
 
 var _lorm_file_project_access_3d9d38ca_model_descriptor_map = func() map[string]*lorm.ModelDescriptor {
 	var file lorm.FileDescriptor

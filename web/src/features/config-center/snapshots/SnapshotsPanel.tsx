@@ -1,7 +1,7 @@
-import { DownloadOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons'
+import { DeleteOutlined, DownloadOutlined, ImportOutlined, MoreOutlined, PlusOutlined, ReloadOutlined, RollbackOutlined } from '@ant-design/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Alert, App, Button, Form, Input, Modal, Pagination, Select, Space, Table, Tag } from 'antd'
-import { useRef, useState } from 'react'
+import { Alert, App, Button, Dropdown, Form, Input, Modal, Pagination, Select, Space, Table, Tag, type MenuProps } from 'antd'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { getMyPermissions } from '@/api/environments'
 import { listConfigs } from '@/api/configs'
@@ -15,6 +15,7 @@ import { useTranslation } from '@/i18n'
 import { localizedError } from '@/i18n/errors'
 import DiffEditor from '@/components/DiffEditor/DiffEditor'
 import { normalizeSnapshotList, parseSnapshotContent, SNAPSHOT_TAG_OPTIONS, snapshotActionError, snapshotStatusLabel, type SnapshotStatus } from '@/domain/snapshots'
+import { formatDateTime } from '@/utils/format-time'
 import { normalizeConfigList, type ConfigSummary, type Project } from '../queries'
 import { nextImportRequestIdentity } from './import-request'
 
@@ -36,6 +37,9 @@ type ImportForm = {
   description: string
   tags: string[]
 }
+const EMPTY_CREATE_FORM: CreateForm = { description: '', tags: [] }
+const EMPTY_IMPORT_FORM: Partial<ImportForm> = { conflictStrategy: 'FAIL', description: '', tags: [] }
+
 type ImportErrorState =
   | { key: string }
   | { error: unknown; action: string; suffix: string }
@@ -71,7 +75,7 @@ function contentOf(snapshot: Record<string, unknown>): unknown {
 }
 
 export default function SnapshotsPanel({ projectId, configId, onChanged }: Props) {
-  const { t } = useTranslation()
+  const { t, locale } = useTranslation()
   const { message, modal } = App.useApp()
   const environment = useEnvironment()
   const queryClient = useQueryClient()
@@ -81,6 +85,7 @@ export default function SnapshotsPanel({ projectId, configId, onChanged }: Props
   const [createOpen, setCreateOpen] = useState(false)
   const [createDiff, setCreateDiff] = useState<{ current: unknown; preview: unknown } | null>(null)
   const [compareOpen, setCompareOpen] = useState(false)
+  const [compareTarget, setCompareTarget] = useState<SnapshotRow | null>(null)
   const [compareDiff, setCompareDiff] = useState<{ current: unknown; snapshot: unknown } | null>(null)
   const [importOpen, setImportOpen] = useState(false)
   const [sourceSnapshot, setSourceSnapshot] = useState<SnapshotRow | null>(null)
@@ -89,8 +94,31 @@ export default function SnapshotsPanel({ projectId, configId, onChanged }: Props
   const [targetProjects, setTargetProjects] = useState<Project[]>([])
   const [targetConfigs, setTargetConfigs] = useState<ConfigSummary[]>([])
   const [actionError, setActionError] = useState<unknown>(null)
+  const [createError, setCreateError] = useState<unknown>(null)
+  const [compareError, setCompareError] = useState<unknown>(null)
   const [importError, setImportError] = useState<ImportErrorState | null>(null)
   const importRequest = useRef({ signature: '', key: '' })
+  const importInitialValues = useMemo<Partial<ImportForm> | null>(
+    () =>
+      sourceSnapshot
+        ? {
+            conflictStrategy: 'FAIL',
+            description: sourceSnapshot.description,
+            tags: [...sourceSnapshot.tags],
+          }
+        : null,
+    [sourceSnapshot],
+  )
+  useEffect(() => {
+    if (createOpen) {
+      createForm.resetFields()
+    }
+  }, [createForm, createOpen])
+  useEffect(() => {
+    if (importOpen && importInitialValues) {
+      importForm.setFieldsValue(importInitialValues)
+    }
+  }, [importForm, importInitialValues, importOpen])
   const canWrite = environment.hasPermission('snapshot:write')
   const canPublish = environment.hasPermission('snapshot:publish')
   const canExport = environment.hasPermission('snapshot:export')
@@ -122,27 +150,46 @@ export default function SnapshotsPanel({ projectId, configId, onChanged }: Props
   const openCreate = async () => {
     if (!canWrite) throw localizedError('当前用户没有创建快照权限')
     if (environment.currentId === null) throw localizedError('当前没有可用环境')
-    setActionError(null); setCreateDiff(null); createForm.setFieldsValue({ description: '', tags: [] }); setCreateOpen(true)
+    setCreateError(null); setCreateDiff(null); setCreateOpen(true)
     try {
       const [currentReply, previewReply] = await Promise.all([getCurrentSnapshot(environment.currentId, configId), previewCreatingSnapshot(environment.currentId, configId)])
       const current = requireSnapshot(currentReply, 'current')
       if (typeof previewReply.content !== 'string') throw localizedError('快照预览响应缺少 content', {}, TypeError)
       setCreateDiff({ current: contentOf(current), preview: parseSnapshotContent(previewReply.content) })
-    } catch (error: unknown) { setActionError(error) }
+    } catch (error: unknown) { setCreateError(error) }
   }
   const submitCreate = async (values: CreateForm) => {
-    setActionError(null)
-    try { await create.mutateAsync(values); setCreateOpen(false); setCreateDiff(null); createForm.resetFields(); void message.success(t('快照已创建')) } catch (error: unknown) { setActionError(error) }
+    setCreateError(null)
+    try { await create.mutateAsync(values); setCreateOpen(false); setCreateDiff(null); createForm.resetFields(); void message.success(t('快照已创建')) } catch (error: unknown) { setCreateError(error) }
   }
   const openCompare = async (row: SnapshotRow) => {
     if (environment.currentId === null) throw localizedError('当前没有可用环境')
-    setActionError(null); setCompareDiff(null); setCompareOpen(true)
-    try { const [currentReply, snapshotReply] = await Promise.all([getCurrentSnapshot(environment.currentId, configId), getSnapshot(environment.currentId, row.id)]); setCompareDiff({ current: contentOf(requireSnapshot(currentReply, 'current')), snapshot: contentOf(requireSnapshot(snapshotReply, 'detail')) }) } catch (error: unknown) { setActionError(error) }
+    setCompareTarget(row); setCompareError(null); setCompareDiff(null); setCompareOpen(true)
+    try { const [currentReply, snapshotReply] = await Promise.all([getCurrentSnapshot(environment.currentId, configId), getSnapshot(environment.currentId, row.id)]); setCompareDiff({ current: contentOf(requireSnapshot(currentReply, 'current')), snapshot: contentOf(requireSnapshot(snapshotReply, 'detail')) }) } catch (error: unknown) { setCompareError(error) }
   }
   const execute = async (operation: 'restore' | 'publish' | 'unpublish' | 'delete', row: SnapshotRow) => {
     setActionError(null)
     try { await transfer.mutateAsync({ operation, row }); if (operation === 'restore') onChanged?.(); void message.success(t(({ restore: '快照已还原', publish: '快照已发布', unpublish: '快照已下线', delete: '快照已删除' } as const)[operation])) } catch (error: unknown) { setActionError(error); throw error }
   }
+  const confirmPublish = (row: SnapshotRow) => modal.confirm({
+    title: t('发布快照'),
+    content: t('确认在环境“{{environment}}”中发布快照“{{snapshot}}”吗？', {
+      environment: environment.current?.name ?? '',
+      snapshot: row.description || String(row.id),
+    }),
+    okText: t('发布'),
+    onOk: () => execute('publish', row),
+  })
+  const confirmUnpublish = (row: SnapshotRow) => modal.confirm({
+    title: t('下线快照'),
+    content: t('确认在环境“{{environment}}”中下线快照“{{snapshot}}”吗？', {
+      environment: environment.current?.name ?? '',
+      snapshot: row.description || String(row.id),
+    }),
+    okText: t('下线'),
+    okButtonProps: { danger: true },
+    onOk: () => execute('unpublish', row),
+  })
   const confirmRestore = (row: SnapshotRow) => modal.confirm({ title: t('还原快照'), content: t('还原会覆盖尚未保存为快照的配置，是否继续？'), okText: t('还原'), onOk: () => execute('restore', row) })
   const confirmDelete = (row: SnapshotRow) => modal.confirm({ title: t('删除快照'), content: t('确认删除快照“{{name}}”吗？', { name: row.description }), okText: t('删除'), okButtonProps: { danger: true }, onOk: () => execute('delete', row) })
   const download = async (row: SnapshotRow) => {
@@ -160,7 +207,6 @@ export default function SnapshotsPanel({ projectId, configId, onChanged }: Props
     const key = createImportIdempotencyKey()
     importRequest.current = { signature: '', key }
     setSourceSnapshot(row); setTargetAllowed(false); setTargetProjects([]); setTargetConfigs([]); setImportError(null)
-    importForm.setFieldsValue({ conflictStrategy: 'FAIL', description: row.description, tags: [...row.tags] })
     setImportOpen(true)
   }
   const loadTargetEnvironment = async (targetEnvironmentId: Identifier) => {
@@ -195,6 +241,20 @@ export default function SnapshotsPanel({ projectId, configId, onChanged }: Props
     } catch (error: unknown) { setImportError({ error, action: '从源环境导出或向目标环境导入', suffix: '当前导入表单已保留，可重试同一请求。' }) }
   }
 
+  const leftDiffTitle = environment.current?.name
+    ? t('当前配置（{{environment}}）', { environment: environment.current.name })
+    : t('当前配置')
+  const compareRightTitle = compareTarget ? (
+    <>
+      <code className="tabular-nums">{t('快照 #{{id}}', { id: String(compareTarget.id) })}</code>
+      {compareTarget.description ? <span>{compareTarget.description}</span> : null}
+      {compareTarget.createdAt ? (
+        <span className="tabular-nums">{formatDateTime(compareTarget.createdAt, locale)}</span>
+      ) : null}
+    </>
+  ) : (
+    t('所选快照')
+  )
   const error = actionError ?? snapshots.error
   const conflictStrategy = Form.useWatch('conflictStrategy', importForm)
   const importErrorMessage = importError === null
@@ -205,25 +265,60 @@ export default function SnapshotsPanel({ projectId, configId, onChanged }: Props
   return (
     <section aria-label={t('快照管理')} className="resource-panel">
       {error ? <Alert className="management-alert" type="error" showIcon message={snapshotActionError(error, t(actionError ? '执行快照操作' : '读取快照'))} /> : null}
-      <header className="resource-toolbar"><p>{t('快照用于比较、还原、发布和跨环境复用配置。')}</p><Space><Button size="small" icon={<ReloadOutlined />} loading={snapshots.isFetching} onClick={() => void snapshots.refetch()}>{t('刷新')}</Button>{canWrite ? <Button type="primary" size="small" icon={<PlusOutlined />} onClick={() => void openCreate()}>{t('创建快照')}</Button> : null}</Space></header>
-      <Table<SnapshotRow> rowKey="id" loading={snapshots.isLoading} dataSource={snapshots.data?.list ?? []} locale={{ emptyText: t('当前配置还没有快照') }} pagination={false} scroll={{ x: 1180 }} columns={[
-        { title: t('ID'), dataIndex: 'id', width: 80 }, { title: t('描述'), dataIndex: 'description', width: 220 }, { title: t('标签'), width: 180, render: (_, row) => row.tags.map((tag) => {
+      <header className="resource-toolbar"><Space><Button size="small" icon={<ReloadOutlined />} loading={snapshots.isFetching} onClick={() => void snapshots.refetch()}>{t('刷新')}</Button>{canWrite ? <Button type="primary" size="small" icon={<PlusOutlined />} onClick={() => void openCreate()}>{t('创建快照')}</Button> : null}</Space></header>
+      <Table<SnapshotRow> rowKey="id" loading={snapshots.isLoading} dataSource={snapshots.data?.list ?? []} locale={{ emptyText: t('当前配置还没有快照') }} pagination={false} scroll={{ x: 1000 }} columns={[
+        { title: t('ID'), dataIndex: 'id', width: 80, render: (id: Identifier) => <code className="tabular-nums">{id}</code> },
+        { title: t('描述'), dataIndex: 'description', width: 220 },
+        { title: t('标签'), width: 180, render: (_, row) => row.tags.map((tag) => {
           const option = SNAPSHOT_TAG_OPTIONS.find((item) => item.value === tag)
           return <Tag key={tag}>{option ? t(option.label) : tag}</Tag>
-        }) }, { title: t('状态'), width: 110, render: (_, row) => <Tag color={row.status === 'RELEASED' ? 'green' : 'default'}>{t(snapshotStatusLabel(row.status))}</Tag> }, { title: t('创建人'), dataIndex: 'createdBy', width: 130 }, { title: t('创建时间'), dataIndex: 'createdAt', width: 190 },
-        { title: t('操作'), width: 430, fixed: 'right', render: (_, row) => <div className="table-actions"><Button type="link" onClick={() => void openCompare(row)}>{t('比较')}</Button>{canWrite ? <Button type="link" onClick={() => confirmRestore(row)}>{t('还原')}</Button> : null}{canPublish && row.status === 'UNRELEASED' ? <Button type="link" onClick={() => void execute('publish', row).catch(() => undefined)}>{t('发布')}</Button> : null}{canPublish && row.status === 'RELEASED' ? <Button type="link" onClick={() => void execute('unpublish', row).catch(() => undefined)}>{t('下线')}</Button> : null}{canExport ? <Button type="link" icon={<DownloadOutlined />} onClick={() => void download(row)}>{t('导出')}</Button> : null}{canExport ? <Button type="link" onClick={() => openImport(row)}>{t('导入到环境')}</Button> : null}{canWrite && row.status === 'UNRELEASED' ? <Button type="link" danger onClick={() => confirmDelete(row)}>{t('删除')}</Button> : null}</div> },
+        }) },
+        { title: t('状态'), width: 110, render: (_, row) => <Tag color={row.status === 'RELEASED' ? 'green' : 'default'}>{t(snapshotStatusLabel(row.status))}</Tag> },
+        { title: t('创建人'), dataIndex: 'createdBy', width: 130 },
+        { title: t('创建时间'), width: 190, render: (_, row) => <span className="tabular-nums">{formatDateTime(row.createdAt, locale)}</span> },
+        {
+          title: t('操作'),
+          width: 170,
+          fixed: 'right',
+          render: (_, row) => {
+            const moreItems: MenuProps['items'] = [
+              ...(canWrite ? [{ key: 'restore', icon: <RollbackOutlined />, label: t('还原'), onClick: () => confirmRestore(row) }] : []),
+              ...(canExport ? [
+                { key: 'export', icon: <DownloadOutlined />, label: t('导出'), onClick: () => void download(row) },
+                { key: 'import', icon: <ImportOutlined />, label: t('导入到环境'), onClick: () => openImport(row) },
+              ] : []),
+              ...(canWrite && row.status === 'UNRELEASED' ? [{ key: 'delete', icon: <DeleteOutlined />, label: t('删除'), danger: true, onClick: () => confirmDelete(row) }] : []),
+            ]
+            return (
+              <div className="table-actions">
+                <Button type="link" onClick={() => void openCompare(row)}>{t('比较')}</Button>
+                {canPublish && row.status === 'UNRELEASED' ? <Button type="link" onClick={() => confirmPublish(row)}>{t('发布')}</Button> : null}
+                {canPublish && row.status === 'RELEASED' ? <Button type="link" onClick={() => confirmUnpublish(row)}>{t('下线')}</Button> : null}
+                {moreItems.length > 0 ? (
+                  <Dropdown menu={{ items: moreItems }} trigger={['click']} placement="bottomRight">
+                    <Button type="text" size="small" icon={<MoreOutlined />} aria-label={t('更多')} />
+                  </Dropdown>
+                ) : null}
+              </div>
+            )
+          },
+        },
       ]} />
       <Pagination className="resource-pagination" current={snapshots.data?.page.page || page.page} pageSize={snapshots.data?.page.limit || page.limit} total={snapshots.data?.page.total || 0} showSizeChanger pageSizeOptions={[10, 20, 50, 100]} onChange={(nextPage, limit) => setPage({ page: limit === page.limit ? nextPage : 1, limit })} />
-      <Modal title={t('创建快照')} open={createOpen} width={1100} confirmLoading={create.isPending} okText={t('创建')} onCancel={() => { setCreateOpen(false); setCreateDiff(null); createForm.resetFields() }} onOk={() => createForm.submit()} destroyOnHidden>
-        <Form form={createForm} layout="vertical" onFinish={submitCreate} preserve={false} autoComplete="off"><Form.Item label={t('快照标签')} name="tags" rules={[{ required: true, type: 'array', min: 1, message: t('请选择快照标签') }]}><Select mode="multiple" options={SNAPSHOT_TAG_OPTIONS.map((option) => ({
+      <Modal title={t('创建快照')} open={createOpen} width="min(1100px, calc(100vw - 32px))" confirmLoading={create.isPending} okText={t('创建')} onCancel={() => { setCreateOpen(false); setCreateError(null); setCreateDiff(null); createForm.resetFields() }} onOk={() => createForm.submit()} destroyOnHidden>
+        {createError ? <Alert className="management-alert" type="error" showIcon message={snapshotActionError(createError, t('执行快照操作'))} /> : null}
+        <Form form={createForm} layout="vertical" initialValues={EMPTY_CREATE_FORM} onFinish={submitCreate} preserve={false} autoComplete="off"><Form.Item label={t('快照标签')} name="tags" rules={[{ required: true, type: 'array', min: 1, message: t('请选择快照标签') }]}><Select mode="multiple" options={SNAPSHOT_TAG_OPTIONS.map((option) => ({
           ...option,
           label: t(option.label),
-        }))} /></Form.Item><Form.Item label={t('快照描述')} name="description" rules={[{ required: true, message: t('请输入快照描述') }, { min: 2, max: 255, message: t('快照描述长度为 2 到 255 个字符') }]}><Input.TextArea rows={3} maxLength={255} showCount autoComplete="off" /></Form.Item><p className="secondary-text">{t('左侧是当前配置，右侧是待创建快照。')}</p>{createDiff ? <DiffEditor leftValue={createDiff.current} rightValue={createDiff.preview} /> : <p>{t('正在读取快照预览…')}</p>}</Form>
+        }))} /></Form.Item><Form.Item label={t('快照描述')} name="description" rules={[{ required: true, message: t('请输入快照描述') }, { min: 2, max: 255, message: t('快照描述长度为 2 到 255 个字符') }]}><Input.TextArea rows={3} maxLength={255} showCount autoComplete="off" /></Form.Item>{createDiff ? <DiffEditor leftTitle={leftDiffTitle} rightTitle={t('待创建快照')} leftValue={createDiff.current} rightValue={createDiff.preview} /> : createError ? null : <p>{t('正在读取快照预览…')}</p>}</Form>
       </Modal>
-      <Modal title={t('比较快照')} open={compareOpen} width={1100} footer={null} onCancel={() => { setCompareOpen(false); setCompareDiff(null) }} destroyOnHidden><p className="secondary-text">{t('左侧是当前配置，右侧是所选快照。')}</p>{compareDiff ? <DiffEditor leftValue={compareDiff.current} rightValue={compareDiff.snapshot} /> : <p>{t('正在读取比较内容…')}</p>}</Modal>
+      <Modal title={t('比较快照')} open={compareOpen} width="min(1100px, calc(100vw - 32px))" footer={null} onCancel={() => { setCompareOpen(false); setCompareTarget(null); setCompareError(null); setCompareDiff(null) }} destroyOnHidden>
+        {compareError ? <Alert className="management-alert" type="error" showIcon message={snapshotActionError(compareError, t('读取快照'))} /> : null}
+        {compareDiff ? <DiffEditor leftTitle={leftDiffTitle} rightTitle={compareRightTitle} leftValue={compareDiff.current} rightValue={compareDiff.snapshot} /> : compareError ? null : <p>{t('正在读取比较内容…')}</p>}
+      </Modal>
       <Modal title={t('导入快照到目标环境')} open={importOpen} width={680} confirmLoading={importing.isPending} okText={t('导入')} okButtonProps={{ disabled: !targetAllowed }} onCancel={() => { setImportOpen(false); setSourceSnapshot(null); setImportError(null); importForm.resetFields() }} onOk={() => importForm.submit()} destroyOnHidden>
         {importErrorMessage ? <Alert className="management-alert" type="error" showIcon message={importErrorMessage} /> : null}
-        <Form form={importForm} layout="vertical" onFinish={submitImport} preserve={false} autoComplete="off"><Form.Item label={t('源快照')}><Input value={t('环境 {{environmentId}} / 快照 {{snapshotId}}', { environmentId: environment.currentId ?? '', snapshotId: sourceSnapshot?.id ?? '' })} disabled autoComplete="off" /></Form.Item><Form.Item label={t('目标环境')} name="targetEnvironmentId" rules={[{ required: true, message: t('请选择目标环境') }]}><Select loading={targetLoading} options={environment.available.map((item) => ({ label: item.name, value: item.id, disabled: !item.enabled }))} onChange={(value) => void loadTargetEnvironment(value)} /></Form.Item><Form.Item label={t('目标项目')} name="targetProjectId" rules={[{ required: true, message: t('请选择目标项目') }]}><Select disabled={!targetAllowed} options={targetProjects.map((item) => ({ label: item.name, value: item.id }))} onChange={(value) => void loadTargetConfigs(value)} /></Form.Item><Form.Item label={t('冲突策略')} name="conflictStrategy" rules={[{ required: true, message: t('请选择冲突策略') }]}><Select options={[{ label: t('冲突时报错并创建新配置'), value: 'FAIL' }, { label: t('替换指定配置'), value: 'REPLACE' }]} /></Form.Item>{conflictStrategy === 'REPLACE' ? <Form.Item label={t('目标配置')} name="targetConfigId" rules={[{ required: true, message: t('请选择目标配置') }]}><Select options={targetConfigs.map((item) => ({ label: item.description || item.key, value: item.id }))} /></Form.Item> : null}<Form.Item label={t('快照描述')} name="description" rules={[{ required: true, message: t('请输入快照描述') }, { min: 2, max: 255, message: t('快照描述长度为 2 到 255 个字符') }]}><Input maxLength={255} autoComplete="off" /></Form.Item><Form.Item label={t('快照标签')} name="tags"><Select mode="multiple" options={SNAPSHOT_TAG_OPTIONS.map((option) => ({
+        <Form form={importForm} layout="vertical" initialValues={importInitialValues ?? EMPTY_IMPORT_FORM} onFinish={submitImport} preserve={false} autoComplete="off"><Form.Item label={t('源快照')}><Input value={t('环境 {{environmentId}} / 快照 {{snapshotId}}', { environmentId: environment.currentId ?? '', snapshotId: sourceSnapshot?.id ?? '' })} disabled autoComplete="off" /></Form.Item><Form.Item label={t('目标环境')} name="targetEnvironmentId" rules={[{ required: true, message: t('请选择目标环境') }]}><Select loading={targetLoading} options={environment.available.map((item) => ({ label: item.name, value: item.id, disabled: !item.enabled }))} onChange={(value) => void loadTargetEnvironment(value)} /></Form.Item><Form.Item label={t('目标项目')} name="targetProjectId" rules={[{ required: true, message: t('请选择目标项目') }]}><Select disabled={!targetAllowed} options={targetProjects.map((item) => ({ label: item.name, value: item.id }))} onChange={(value) => void loadTargetConfigs(value)} /></Form.Item><Form.Item label={t('冲突策略')} name="conflictStrategy" rules={[{ required: true, message: t('请选择冲突策略') }]}><Select options={[{ label: t('冲突时报错并创建新配置'), value: 'FAIL' }, { label: t('替换指定配置'), value: 'REPLACE' }]} /></Form.Item>{conflictStrategy === 'REPLACE' ? <Form.Item label={t('目标配置')} name="targetConfigId" rules={[{ required: true, message: t('请选择目标配置') }]}><Select options={targetConfigs.map((item) => ({ label: item.description || item.key, value: item.id }))} /></Form.Item> : null}<Form.Item label={t('快照描述')} name="description" rules={[{ required: true, message: t('请输入快照描述') }, { min: 2, max: 255, message: t('快照描述长度为 2 到 255 个字符') }]}><Input maxLength={255} autoComplete="off" /></Form.Item><Form.Item label={t('快照标签')} name="tags"><Select mode="multiple" options={SNAPSHOT_TAG_OPTIONS.map((option) => ({
           ...option,
           label: t(option.label),
         }))} /></Form.Item></Form>

@@ -66,7 +66,7 @@ test('language choice persists across reloads and covers public and administrato
   await expect(page.getByRole('dialog')).toBeHidden()
   await switchLanguage(page, '简体中文')
   await expect(page.getByRole('button', { name: '创建项目', exact: true })).toBeVisible()
-  await page.getByRole('button', { name: '全局管理', exact: true }).click()
+  await page.getByRole('button', { name: '系统管理', exact: true }).click()
   await page.getByRole('link', { name: '系统设置', exact: true }).click()
   await expect(page.getByText('允许自行注册', { exact: true })).toBeVisible()
   await switchLanguage(page, 'English')
@@ -94,7 +94,6 @@ test('Monaco editor menu and find widget follow locale without losing the previe
 
   const marker = `unsaved locale marker ${Date.now()}`
   await page.locator('.form-pane input').first().fill(marker)
-  await page.getByRole('button', { name: '刷新 JSON 预览', exact: true }).click()
   const editor = page.locator('.json-pane .monaco-editor').first()
   await expect(editor.locator('.view-lines')).toContainText(marker)
 

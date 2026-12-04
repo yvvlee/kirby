@@ -71,9 +71,11 @@ initializes an empty database; review any required schema change first.
 ## Administrator recovery
 
 Once the first administrator has been created, `application_secrets.admin_initialized`
-keeps `/setup` closed permanently. If every administrator is deleted, use
-`kirby create-admin --config /etc/kirby/config.yaml --username <name> --email <email> --nickname <nickname>` to create
-a replacement. Do not clear the initialization flag to recover access.
+keeps `/setup` closed permanently. To recover an existing administrator, run
+`KIRBY_CONFIG_PATH=/etc/kirby/config.yaml kirby reset-admin-password --username <name>`.
+The new random password is printed to stdout after the database commit. This
+command only resets a password; it does not create or promote accounts or enable
+disabled users. Do not clear the initialization flag to recover access.
 
 ## Routine maintenance
 
@@ -90,8 +92,9 @@ a replacement. Do not clear the initialization flag to recover access.
 `database schema is incomplete` means table initialization failed. Stop the
 server and inspect the database connection and model synchronization error.
 
-`mode=multi requires cache.driver=redis` or `object_storage.driver=s3` means a
-process-local dependency was selected for a production layout.
+`cache.driver must be "redis"` or `object_storage.driver must be "s3"`
+means an unsupported backend was selected. All deployments require Redis and
+S3-compatible storage.
 
 Repeated `origin is not allowed` responses mean the browser origin does not
 match the public request address. Serve the UI and API from the same scheme,

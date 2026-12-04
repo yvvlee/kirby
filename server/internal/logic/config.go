@@ -2,7 +2,6 @@ package logic
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/samber/lo"
@@ -17,6 +16,7 @@ import (
 )
 
 type ConfigLogic struct {
+	projects     repository.ProjectRepository
 	configs      repository.ConfigRepository
 	structures   repository.StructureRepository
 	enums        repository.ConfigEnumRepository
@@ -28,10 +28,11 @@ type ConfigLogic struct {
 
 // NewConfigLogic creates ConfigLogic with its configuration dependencies.
 //
-// Parameters: configs reads and writes configuration rows; structures locks and reconciles structure definitions; enums locks and reconciles enum definitions; snapshots reads and writes snapshot rows; permissions checks the caller permissions; audits records successful changes in the transaction; transactions commits state changes and audit events together.
+// Parameters: projects locks the parent project; configs reads and writes configuration rows; structures locks and reconciles structure definitions; enums locks and reconciles enum definitions; snapshots reads and writes snapshot rows; permissions checks the caller permissions; audits records successful changes in the transaction; transactions commits state changes and audit events together.
 // Returns: *ConfigLogic.
 // Throws: none.
 func NewConfigLogic(
+	projects repository.ProjectRepository,
 	configs repository.ConfigRepository,
 	structures repository.StructureRepository,
 	enums repository.ConfigEnumRepository,
@@ -41,6 +42,7 @@ func NewConfigLogic(
 	transactions TransactionRunner,
 ) *ConfigLogic {
 	return &ConfigLogic{
+		projects:     projects,
 		configs:      configs,
 		structures:   structures,
 		enums:        enums,
@@ -67,21 +69,29 @@ func (l *ConfigLogic) Create(ctx context.Context, param *entity.CreateConfigPara
 		return nil, err
 	}
 	item := &model.Config{
-		ProjectID:   param.ProjectID,
-		Key:         param.Key,
-		Description: param.Description,
-		TypeJSON:    typeJSON,
-		Value:       `""`,
+		EnvironmentID: environmentID,
+		ProjectID:     param.ProjectID,
+		Key:           param.Key,
+		Description:   param.Description,
+		TypeJSON:      typeJSON,
+		Value:         `""`,
 		Meta: model.Meta{
 			CreatedBy: actor.UserID,
 			UpdatedBy: actor.UserID,
 		},
 	}
 	err = l.transactions.TX(ctx, func(txctx context.Context) error {
-		if _, err := l.configs.Create(txctx, environmentID, param.ProjectID, item); err != nil {
+		scope, err := l.projects.LockByID(txctx, environmentID, param.ProjectID)
+		if err != nil {
 			return err
 		}
-		_, err := l.audits.RecordForEnvironment(txctx, environmentID, configAudit(actor, "config.create", item.ID))
+		if scope == nil {
+			return repository.Missing("project")
+		}
+		if err := writeModel("config", l.configs.Insert, txctx, item); err != nil {
+			return err
+		}
+		_, err = l.audits.Insert(txctx, configAudit(actor, environmentID, "config.create", item.ID))
 		return err
 	})
 	if err != nil {
@@ -108,7 +118,7 @@ func (l *ConfigLogic) Update(ctx context.Context, param *entity.UpdateConfigPara
 		return nil, entity.Invalid("invalid config type")
 	}
 	err = l.transactions.TX(ctx, func(txctx context.Context) error {
-		_, structures, enums, err := l.lockedResources(txctx, environmentID, param.ConfigID)
+		current, structures, enums, err := l.lockedResources(txctx, environmentID, param.ConfigID)
 		if err != nil {
 			return err
 		}
@@ -121,16 +131,17 @@ func (l *ConfigLogic) Update(ctx context.Context, param *entity.UpdateConfigPara
 		if _, err := schema.DefaultValue(param.FieldType, param.IsArray); err != nil {
 			return err
 		}
-		if _, err := l.configs.Update(txctx, environmentID, param.ConfigID, repository.ConfigUpdate{
-			Description: param.Description,
-			IsArray:     param.IsArray,
-			TypeJSON:    typeJSON,
-			UpdatedBy:   actor.UserID,
-			Version:     param.Version,
-		}); err != nil {
+		if current.Version != param.Version {
+			return repository.Unchanged("config")
+		}
+		current.Description = param.Description
+		current.IsArray = param.IsArray
+		current.TypeJSON = typeJSON
+		current.UpdatedBy = actor.UserID
+		if err := writeModel("config", l.configs.Update, txctx, current); err != nil {
 			return err
 		}
-		_, err = l.audits.RecordForEnvironment(txctx, environmentID, configAudit(actor, "config.update", param.ConfigID))
+		_, err = l.audits.Insert(txctx, configAudit(actor, environmentID, "config.update", param.ConfigID))
 		return err
 	})
 	if err != nil {
@@ -139,6 +150,9 @@ func (l *ConfigLogic) Update(ctx context.Context, param *entity.UpdateConfigPara
 	updated, err := l.configs.FindByID(ctx, environmentID, param.ConfigID)
 	if err != nil {
 		return nil, err
+	}
+	if updated == nil {
+		return nil, repository.Missing("config")
 	}
 	return converter.ConfigToProto(updated)
 }
@@ -170,14 +184,15 @@ func (l *ConfigLogic) UpdateValue(ctx context.Context, param *entity.UpdateConfi
 		if err := schema.ValidateConfig(candidate); err != nil {
 			return err
 		}
-		if _, err := l.configs.UpdateValue(txctx, environmentID, param.ConfigID, repository.ConfigValueUpdate{
-			Value:     param.Value,
-			UpdatedBy: actor.UserID,
-			Version:   param.Version,
-		}); err != nil {
+		if current.Version != param.Version {
+			return repository.Unchanged("config")
+		}
+		current.Value = param.Value
+		current.UpdatedBy = actor.UserID
+		if err := writeModel("config", l.configs.Update, txctx, current); err != nil {
 			return err
 		}
-		_, err = l.audits.RecordForEnvironment(txctx, environmentID, configAudit(actor, "config.value.update", param.ConfigID))
+		_, err = l.audits.Insert(txctx, configAudit(actor, environmentID, "config.value.update", param.ConfigID))
 		return err
 	})
 	if err != nil {
@@ -186,6 +201,9 @@ func (l *ConfigLogic) UpdateValue(ctx context.Context, param *entity.UpdateConfi
 	updated, err := l.configs.FindByID(ctx, environmentID, param.ConfigID)
 	if err != nil {
 		return nil, err
+	}
+	if updated == nil {
+		return nil, repository.Missing("config")
 	}
 	return converter.ConfigToProto(updated)
 }
@@ -201,10 +219,10 @@ func (l *ConfigLogic) List(ctx context.Context, param *entity.ListConfigParam) (
 		return nil, err
 	}
 	items := make([]model.Config, 0)
-	for offset := 0; ; offset += repository.MaxPageSize {
+	for pageNumber := 1; ; pageNumber++ {
 		page, err := l.configs.List(ctx, environmentID, param.Filter, repository.PageRequest{
-			Offset: offset,
-			Limit:  repository.MaxPageSize,
+			Page:  pageNumber,
+			Limit: repository.MaxPageSize,
 		})
 		if err != nil {
 			return nil, err
@@ -249,18 +267,30 @@ func (l *ConfigLogic) Delete(ctx context.Context, actor permission.Actor, enviro
 		return err
 	}
 	return l.transactions.TX(ctx, func(txctx context.Context) error {
-		if _, err := l.configs.LockByID(txctx, environmentID, configID); err != nil {
+		scope, err := l.configs.LockByID(txctx, environmentID, configID)
+		if err != nil {
 			return err
 		}
-		if _, err := l.snapshots.FindAnyForConfig(txctx, environmentID, configID); err == nil {
+		if scope == nil {
+			return repository.Missing("config")
+		}
+		snapshot, err := l.snapshots.FindAnyForConfig(txctx, environmentID, configID)
+		if err != nil {
+			return err
+		}
+		if snapshot != nil {
 			return entity.Conflict("config with snapshots cannot be deleted")
-		} else if !errors.Is(err, repository.ErrNotFound) {
+		}
+		if _, err := l.structures.DeleteByField(txctx, "config_id", configID); err != nil {
+			return repository.WrapDatabaseError(err)
+		}
+		if _, err := l.enums.DeleteByField(txctx, "config_id", configID); err != nil {
+			return repository.WrapDatabaseError(err)
+		}
+		if err := deleteModel("config", l.configs.Delete, txctx, configID); err != nil {
 			return err
 		}
-		if _, err := l.configs.Delete(txctx, environmentID, configID); err != nil {
-			return err
-		}
-		_, err := l.audits.RecordForEnvironment(txctx, environmentID, configAudit(actor, "config.delete", configID))
+		_, err = l.audits.Insert(txctx, configAudit(actor, environmentID, "config.delete", configID))
 		return err
 	})
 }
@@ -289,6 +319,9 @@ func (l *ConfigLogic) Detail(ctx context.Context, actor permission.Actor, enviro
 	if err != nil {
 		return nil, nil, err
 	}
+	if current == nil {
+		return nil, nil, repository.Missing("config")
+	}
 	structures, enums, err := l.resources(ctx, environmentID, current.ProjectID, configID)
 	if err != nil {
 		return nil, nil, err
@@ -310,13 +343,13 @@ func (l *ConfigLogic) Detail(ctx context.Context, actor permission.Actor, enviro
 
 func (l *ConfigLogic) resources(ctx context.Context, environmentID, projectID, configID int64) ([]*commonv1.Structure, []*commonv1.ConfigEnum, error) {
 	structures := make([]*commonv1.Structure, 0)
-	for offset := 0; ; offset += repository.MaxPageSize {
+	for pageNumber := 1; ; pageNumber++ {
 		page, err := l.structures.List(ctx, environmentID, repository.StructureFilter{
 			ProjectID: projectID,
 			ConfigID:  configID,
 		}, repository.PageRequest{
-			Offset: offset,
-			Limit:  repository.MaxPageSize,
+			Page:  pageNumber,
+			Limit: repository.MaxPageSize,
 		})
 		if err != nil {
 			return nil, nil, err
@@ -331,13 +364,13 @@ func (l *ConfigLogic) resources(ctx context.Context, environmentID, projectID, c
 		}
 	}
 	enums := make([]*commonv1.ConfigEnum, 0)
-	for offset := 0; ; offset += repository.MaxPageSize {
+	for pageNumber := 1; ; pageNumber++ {
 		page, err := l.enums.List(ctx, environmentID, repository.ConfigEnumFilter{
 			ProjectID: projectID,
 			ConfigID:  configID,
 		}, repository.PageRequest{
-			Offset: offset,
-			Limit:  repository.MaxPageSize,
+			Page:  pageNumber,
+			Limit: repository.MaxPageSize,
 		})
 		if err != nil {
 			return nil, nil, err
@@ -354,14 +387,15 @@ func (l *ConfigLogic) resources(ctx context.Context, environmentID, projectID, c
 	return structures, enums, nil
 }
 
-func configAudit(actor permission.Actor, action string, resourceID int64) *model.AuditLog {
+func configAudit(actor permission.Actor, environmentID int64, action string, resourceID int64) *model.AuditLog {
 	actorID := actor.UserID
 	return &model.AuditLog{
-		ActorUserID:  &actorID,
-		Action:       action,
-		ResourceType: "config",
-		ResourceID:   fmt.Sprintf("%d", resourceID),
-		Result:       model.AuditResultSucceeded,
-		RequestID:    actor.RequestID,
+		EnvironmentID: &environmentID,
+		ActorUserID:   &actorID,
+		Action:        action,
+		ResourceType:  "config",
+		ResourceID:    fmt.Sprintf("%d", resourceID),
+		Result:        model.AuditResultSucceeded,
+		RequestID:     actor.RequestID,
 	}
 }

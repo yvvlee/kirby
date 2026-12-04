@@ -1,45 +1,42 @@
-mode: single
 
 http:
-  address: "127.0.0.1:14173"
-  timeout: 2m
+  port: 14173
+  timeout: 120000
 
 grpc:
-  address: "127.0.0.1:19090"
-  timeout: 10s
+  port: 19090
+  timeout: 10000
 
 database:
   driver: mysql
   dsn: "root:kirby-e2e-password@tcp(127.0.0.1:33306)/kirby?charset=utf8mb4&parseTime=true&loc=UTC"
   max_open_conns: 20
   max_idle_conns: 5
-  conn_max_lifetime: 5m
+  conn_max_lifetime: 300000
 
 cache:
-  driver: memory
+  driver: redis
   redis:
-    address: ""
+    address: "127.0.0.1:26390"
     username: ""
     password: ""
     db: 0
-    key_prefix: ""
+    key_prefix: "kirby-e2e:"
 
 jwt:
   issuer: kirby-e2e
-  access_ttl: 15m
-  refresh_ttl: 168h
+  access_ttl: 900000
+  refresh_ttl: 604800000
 
 
 object_storage:
-  driver: local
-  local:
-    directory: "/tmp/kirby-e2e-objects"
+  driver: s3
   s3:
-    endpoint: ""
-    region: ""
-    bucket: ""
-    access_key: ""
-    secret_key: ""
+    endpoint: "127.0.0.1:19000"
+    region: "us-east-1"
+    bucket: "kirby"
+    access_key: "kirby-ci-minio"
+    secret_key: "kirby-ci-minio-password"
     use_ssl: false
 
 log:

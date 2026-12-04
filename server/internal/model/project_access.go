@@ -6,7 +6,7 @@ import "github.com/yvvlee/lorm"
 type ProjectMember struct {
 	lorm.UnimplementedTable `lorm:"project_members"`
 	RecordMeta
-	Version   int64  `lorm:"version,version"`
+	Version   int64  `lorm:"version"`
 	ProjectID int64  `lorm:"project_id"`
 	UserID    int64  `lorm:"user_id"`
 	Role      string `lorm:"role"`
@@ -17,7 +17,7 @@ type ProjectMember struct {
 type EnvironmentPermissionGrant struct {
 	lorm.UnimplementedTable `lorm:"environment_permission_grants"`
 	RecordMeta
-	Version       int64  `lorm:"version,version"`
+	Version       int64  `lorm:"version"`
 	EnvironmentID int64  `lorm:"environment_id"`
 	Role          string `lorm:"role"`
 	Permission    string `lorm:"permission"`

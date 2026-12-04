@@ -67,7 +67,7 @@ func TestUpdateAllowsEnumFirstValueSecondEvolution(t *testing.T) {
 		Version: 2,
 	})
 	require.NoError(t, err, "enum changes must be possible before the draft value is repaired")
-	assert.Equal(t, []string{"enum.find", "config.lock", "structure.lock", "enum.lock", "enum.update", "audit", "enum.find"}, order)
+	assert.Equal(t, []string{"enum.find", "config.lock", "structure.lock", "enum.lock", "enum.find", "enum.update", "audit", "enum.find"}, order)
 	order = order[:0]
 	_, err = logicLayer.Update(context.Background(), &entity.UpdateEnumParam{
 		Actor:         permission.Actor{UserID: 9},
@@ -91,7 +91,7 @@ type enumAuditRepositoryFake struct {
 	order *[]string
 }
 
-func (f *enumAuditRepositoryFake) RecordForEnvironment(context.Context, int64, *model.AuditLog) (rowsAffected int64, err error) {
+func (f *enumAuditRepositoryFake) Insert(context.Context, *model.AuditLog) (rowsAffected int64, err error) {
 	*f.order = append(*f.order, "audit")
 	return
 }
@@ -128,10 +128,10 @@ type enumRepositoryFake struct {
 	item  *model.ConfigEnum
 }
 
-func (f *enumRepositoryFake) Create(context.Context, int64, int64, *model.ConfigEnum) (rowsAffected int64, err error) {
+func (f *enumRepositoryFake) Insert(context.Context, *model.ConfigEnum) (rowsAffected int64, err error) {
 	return
 }
-func (f *enumRepositoryFake) FindByID(context.Context, int64, int64) (*model.ConfigEnum, error) {
+func (f *enumRepositoryFake) Get(context.Context, any) (*model.ConfigEnum, error) {
 	*f.order = append(*f.order, "enum.find")
 	clone := *f.item
 	return &clone, nil
@@ -143,12 +143,12 @@ func (f *enumRepositoryFake) ListForConfig(context.Context, int64, int64) ([]mod
 	*f.order = append(*f.order, "enum.lock")
 	return []model.ConfigEnum{*f.item}, nil
 }
-func (f *enumRepositoryFake) Update(_ context.Context, _, _ int64, update repository.ConfigEnumUpdate) (rowsAffected int64, err error) {
+func (f *enumRepositoryFake) Update(_ context.Context, update *model.ConfigEnum) (rowsAffected int64, err error) {
 	*f.order = append(*f.order, "enum.update")
 	f.item.Key, f.item.Name, f.item.Description, f.item.ValuesJSON = update.Key, update.Name, update.Description, update.ValuesJSON
 	f.item.Version++
-	return
+	return 1, nil
 }
-func (f *enumRepositoryFake) Delete(context.Context, int64, int64) (rowsAffected int64, err error) {
+func (f *enumRepositoryFake) Delete(context.Context, any) (rowsAffected int64, err error) {
 	return
 }

@@ -32,7 +32,7 @@ func (f *importLogicFake) Import(_ context.Context, param *entity.ImportSnapshot
 
 type userReader struct{ user *model.User }
 
-func (r userReader) GetByID(context.Context, int64) (*model.User, error) { return r.user, nil }
+func (r userReader) Get(context.Context, any) (*model.User, error) { return r.user, nil }
 
 type importTestTransport struct{ header importTestHeader }
 

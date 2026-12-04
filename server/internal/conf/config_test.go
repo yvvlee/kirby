@@ -13,58 +13,64 @@ import (
 )
 
 func TestNewConfigLoadsFileSource(t *testing.T) {
-	t.Setenv(ConfigFileEnvironment, writeConfig(t, validConfig("single", "memory", "local")))
-	cfg, cleanup, err := NewConfig("")
+	t.Setenv(ConfigPathEnvironment, writeConfig(t, validConfig("redis", "s3")))
+	cfg, cleanup, err := NewConfig()
 	require.NoError(t, err)
 	t.Cleanup(cleanup)
-	assert.Equal(t, ModeSingle, cfg.Mode)
 	assert.Equal(t, 15*60*1000, cfg.JWT.AccessTTL)
 	assert.Equal(t, "mysql-secret", cfg.Database.DSN)
 }
 
 func TestExampleConfigurationNeedsOnlyDependencyCredentials(t *testing.T) {
-	t.Setenv(ConfigFileEnvironment, filepath.Join("..", "..", "..", "deploy", "config.example.yaml"))
-	cfg, cleanup, err := NewConfig("")
+	t.Setenv(ConfigPathEnvironment, filepath.Join("..", "..", "..", "deploy", "config.example.yaml"))
+	cfg, cleanup, err := NewConfig()
 	require.NoError(t, err)
 	t.Cleanup(cleanup)
-	assert.Equal(t, ModeMulti, cfg.Mode)
 	assert.Equal(t, "kirby", cfg.JWT.Issuer)
 	require.NoError(t, cfg.Validate())
 }
 
 func TestNewConfigRejectsMissingRequiredField(t *testing.T) {
-	content := strings.Replace(validConfig("single", "memory", "local"), "  dsn: mysql-secret\n", "", 1)
-	t.Setenv(ConfigFileEnvironment, writeConfig(t, content))
-	_, _, err := NewConfig("")
+	content := strings.Replace(validConfig("redis", "s3"), "  dsn: mysql-secret\n", "", 1)
+	t.Setenv(ConfigPathEnvironment, writeConfig(t, content))
+	_, _, err := NewConfig()
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "database.dsn is required")
 }
 
 func TestNewConfigRejectsLegacyMySQLSection(t *testing.T) {
-	content := strings.Replace(validConfig("single", "memory", "local"), "\ndatabase:\n", "\nmysql:\n", 1)
-	t.Setenv(ConfigFileEnvironment, writeConfig(t, content))
-	_, _, err := NewConfig("")
+	content := strings.Replace(validConfig("redis", "s3"), "\ndatabase:\n", "\nmysql:\n", 1)
+	t.Setenv(ConfigPathEnvironment, writeConfig(t, content))
+	_, _, err := NewConfig()
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "database.driver")
 }
 
-func TestListenerAddressesMustNotConflict(t *testing.T) {
-	for _, grpcAddress := range []string{":8000", "0.0.0.0:8000", "[::]:8000"} {
-		content := strings.Replace(
-			validConfig("single", "memory", "local"),
-			`address: ":9000"`,
-			`address: "`+grpcAddress+`"`,
-			1,
-		)
-		t.Setenv(ConfigFileEnvironment, writeConfig(t, content))
-		_, _, err := NewConfig("")
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "different listeners")
+func TestListenerPortsMustNotConflict(t *testing.T) {
+	content := strings.Replace(validConfig("redis", "s3"), "port: 9000", "port: 8000", 1)
+	t.Setenv(ConfigPathEnvironment, writeConfig(t, content))
+	_, _, err := NewConfig()
+	require.ErrorContains(t, err, "http.port and grpc.port must be different")
+}
+
+func TestListenerPortRange(t *testing.T) {
+	for _, port := range []int{-1, 0, 65536} {
+		err := validateListener("http", ListenerConfig{
+			Port:    port,
+			Timeout: 1000,
+		})
+		require.ErrorContains(t, err, "http.port must be between 1 and 65535")
+	}
+	for _, port := range []int{1, 65535} {
+		require.NoError(t, validateListener("grpc", ListenerConfig{
+			Port:    port,
+			Timeout: 1000,
+		}))
 	}
 }
 
 func TestTrustedProxiesDefaultToReverseProxySupport(t *testing.T) {
-	base := validConfig("single", "memory", "local")
+	base := validConfig("redis", "s3")
 	configs := []string{
 		strings.Replace(base, "security:\n  trusted_proxies: []\n", "", 1),
 		strings.Replace(base, "  trusted_proxies: []\n", "", 1),
@@ -75,8 +81,8 @@ func TestTrustedProxiesDefaultToReverseProxySupport(t *testing.T) {
 		netip.MustParsePrefix("::/0"),
 	}
 	for _, content := range configs {
-		t.Setenv(ConfigFileEnvironment, writeConfig(t, content))
-		cfg, cleanup, err := NewConfig("")
+		t.Setenv(ConfigPathEnvironment, writeConfig(t, content))
+		cfg, cleanup, err := NewConfig()
 		require.NoError(t, err)
 		t.Cleanup(cleanup)
 		prefixes, err := ParseTrustedProxyCIDRs(cfg.Security.TrustedProxies)
@@ -86,7 +92,7 @@ func TestTrustedProxiesDefaultToReverseProxySupport(t *testing.T) {
 }
 
 func TestTrustedProxiesAreStrictCanonicalCIDRs(t *testing.T) {
-	base := validConfig("single", "memory", "local")
+	base := validConfig("redis", "s3")
 	for _, value := range []string{
 		`"10.0.0.1"`,
 		`" 10.0.0.0/8"`,
@@ -96,8 +102,8 @@ func TestTrustedProxiesAreStrictCanonicalCIDRs(t *testing.T) {
 	} {
 		t.Run(value, func(t *testing.T) {
 			content := strings.Replace(base, "  trusted_proxies: []", "  trusted_proxies:\n    - "+value, 1)
-			t.Setenv(ConfigFileEnvironment, writeConfig(t, content))
-			_, _, err := NewConfig("")
+			t.Setenv(ConfigPathEnvironment, writeConfig(t, content))
+			_, _, err := NewConfig()
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), "security.trusted_proxies")
 		})
@@ -109,27 +115,27 @@ func TestTrustedProxiesAreStrictCanonicalCIDRs(t *testing.T) {
 		"  trusted_proxies:\n    - \"10.0.0.0/8\"\n    - \"10.0.0.0/8\"",
 		1,
 	)
-	t.Setenv(ConfigFileEnvironment, writeConfig(t, duplicate))
-	_, _, err := NewConfig("")
+	t.Setenv(ConfigPathEnvironment, writeConfig(t, duplicate))
+	_, _, err := NewConfig()
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "duplicate CIDR")
 }
 
 func TestTrustedProxiesAllowEmptyAndExactNetworks(t *testing.T) {
 	content := strings.Replace(
-		validConfig("single", "memory", "local"),
+		validConfig("redis", "s3"),
 		"  trusted_proxies: []",
 		"  trusted_proxies:\n    - \"10.0.0.0/8\"\n    - \"2001:db8::/32\"",
 		1,
 	)
-	t.Setenv(ConfigFileEnvironment, writeConfig(t, content))
-	cfg, cleanup, err := NewConfig("")
+	t.Setenv(ConfigPathEnvironment, writeConfig(t, content))
+	cfg, cleanup, err := NewConfig()
 	require.NoError(t, err)
 	t.Cleanup(cleanup)
 	assert.Equal(t, []string{"10.0.0.0/8", "2001:db8::/32"}, cfg.Security.TrustedProxies)
 
-	t.Setenv(ConfigFileEnvironment, writeConfig(t, validConfig("single", "memory", "local")))
-	cfg, cleanup, err = NewConfig("")
+	t.Setenv(ConfigPathEnvironment, writeConfig(t, validConfig("redis", "s3")))
+	cfg, cleanup, err = NewConfig()
 	require.NoError(t, err)
 	t.Cleanup(cleanup)
 	assert.NotNil(t, cfg.Security.TrustedProxies)
@@ -139,7 +145,7 @@ func TestTrustedProxiesAllowEmptyAndExactNetworks(t *testing.T) {
 	assert.Empty(t, prefixes)
 }
 
-func TestMultiModeRequiresSharedDependencies(t *testing.T) {
+func TestConfigRequiresSharedDependencies(t *testing.T) {
 	tests := []struct {
 		name    string
 		cache   string
@@ -150,27 +156,33 @@ func TestMultiModeRequiresSharedDependencies(t *testing.T) {
 			name:    "memory cache",
 			cache:   "memory",
 			storage: "s3",
-			want:    "cache.driver=redis",
+			want:    `cache.driver must be "redis"`,
 		},
 		{
 			name:    "local storage",
 			cache:   "redis",
 			storage: "local",
-			want:    "object_storage.driver=s3",
+			want:    `object_storage.driver must be "s3"`,
 		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			t.Setenv(ConfigFileEnvironment, writeConfig(t, validConfig("multi", test.cache, test.storage)))
-			_, _, err := NewConfig("")
+			t.Setenv(ConfigPathEnvironment, writeConfig(t, validConfig(test.cache, test.storage)))
+			_, _, err := NewConfig()
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), test.want)
 		})
 	}
 }
 
+func TestConfigRejectsLocalStorage(t *testing.T) {
+	t.Setenv(ConfigPathEnvironment, writeConfig(t, validConfig("redis", "local")))
+	_, _, err := NewConfig()
+	require.ErrorContains(t, err, `object_storage.driver must be "s3"`)
+}
+
 func TestS3ConfigurationRequiresInternalConnection(t *testing.T) {
-	base := validConfig("single", "memory", "s3")
+	base := validConfig("redis", "s3")
 	tests := []struct {
 		name     string
 		previous string
@@ -225,8 +237,8 @@ func TestS3ConfigurationRequiresInternalConnection(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			content := strings.Replace(base, test.previous, test.next, 1)
-			t.Setenv(ConfigFileEnvironment, writeConfig(t, content))
-			_, _, err := NewConfig("")
+			t.Setenv(ConfigPathEnvironment, writeConfig(t, content))
+			_, _, err := NewConfig()
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), test.want)
 		})
@@ -239,11 +251,11 @@ func TestS3ConfigurationRequiresInternalConnection(t *testing.T) {
 // Returns: none.
 // Throws: none; invalid configurations fail the test.
 func TestS3ConfigurationLoadsWithoutPublicDomain(t *testing.T) {
-	base := validConfig("multi", "redis", "s3")
+	base := validConfig("redis", "s3")
 	for _, replacement := range []string{"", "    public_base_url: \"\"\n"} {
 		content := strings.Replace(base, "    public_base_url: \"https://cdn.example.com/kirby/assets\"\n", replacement, 1)
-		t.Setenv(ConfigFileEnvironment, writeConfig(t, content))
-		cfg, cleanup, err := NewConfig("")
+		t.Setenv(ConfigPathEnvironment, writeConfig(t, content))
+		cfg, cleanup, err := NewConfig()
 		require.NoError(t, err)
 		t.Cleanup(cleanup)
 		assert.Equal(t, "minio:9000", cfg.ObjectStorage.S3.Endpoint)
@@ -252,7 +264,7 @@ func TestS3ConfigurationLoadsWithoutPublicDomain(t *testing.T) {
 }
 
 func TestS3PublicBaseURLIsStrictAndAllowsFixedPath(t *testing.T) {
-	base := validConfig("single", "memory", "s3")
+	base := validConfig("redis", "s3")
 	invalidValues := []string{
 		" ",
 		" https://cdn.example.com/kirby",
@@ -274,8 +286,8 @@ func TestS3PublicBaseURLIsStrictAndAllowsFixedPath(t *testing.T) {
 				value,
 				1,
 			)
-			t.Setenv(ConfigFileEnvironment, writeConfig(t, content))
-			_, _, err := NewConfig("")
+			t.Setenv(ConfigPathEnvironment, writeConfig(t, content))
+			_, _, err := NewConfig()
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), "object_storage.s3.public_base_url")
 		})
@@ -292,30 +304,20 @@ func TestS3PublicBaseURLIsStrictAndAllowsFixedPath(t *testing.T) {
 				value,
 				1,
 			)
-			t.Setenv(ConfigFileEnvironment, writeConfig(t, content))
-			_, cleanup, err := NewConfig("")
+			t.Setenv(ConfigPathEnvironment, writeConfig(t, content))
+			_, cleanup, err := NewConfig()
 			require.NoError(t, err)
 			t.Cleanup(cleanup)
 		})
 	}
 }
 
-func TestResolvePathPrefersFlag(t *testing.T) {
-	path := ResolvePath("./flag.yaml", func(string) (string, bool) {
-		return "/environment.yaml", true
-	})
-	assert.Equal(t, "flag.yaml", path)
-}
-
-func TestResolvePathUsesOnlyNamedEnvironmentVariable(t *testing.T) {
-	path := ResolvePath("", func(key string) (string, bool) {
-		assert.Equal(t, ConfigFileEnvironment, key)
-		return "/environment.yaml", true
-	})
-	assert.Equal(t, "/environment.yaml", path)
-
-	path = ResolvePath("", func(string) (string, bool) { return "", false })
-	assert.Equal(t, "", path)
+func TestNewConfigRequiresEnvironmentPath(t *testing.T) {
+	for _, value := range []string{"", "   "} {
+		t.Setenv(ConfigPathEnvironment, value)
+		_, _, err := NewConfig()
+		require.EqualError(t, err, "configuration file required: set KIRBY_CONFIG_PATH")
+	}
 }
 
 func writeConfig(t *testing.T, content string) string {
@@ -325,13 +327,12 @@ func writeConfig(t *testing.T, content string) string {
 	return path
 }
 
-func validConfig(mode, cacheDriver, storageDriver string) string {
-	return fmt.Sprintf(`mode: %s
-http:
-  address: ":8000"
+func validConfig(cacheDriver, storageDriver string) string {
+	return fmt.Sprintf(`http:
+  port: 8000
   timeout: 10000
 grpc:
-  address: ":9000"
+  port: 9000
   timeout: 10000
 database:
   driver: mysql
@@ -355,8 +356,6 @@ security:
   trusted_proxies: []
 object_storage:
   driver: %s
-  local:
-    directory: ./data/assets
   s3:
     endpoint: minio:9000
     region: us-east-1
@@ -367,5 +366,5 @@ object_storage:
     public_base_url: "https://cdn.example.com/kirby/assets"
 log:
   level: info
-`, mode, cacheDriver, storageDriver)
+`, cacheDriver, storageDriver)
 }

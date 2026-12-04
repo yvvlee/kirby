@@ -20,6 +20,9 @@ func (r configResources) lock(ctx context.Context, environmentID, configID int64
 	if err != nil {
 		return nil, nil, nil, err
 	}
+	if config == nil {
+		return nil, nil, nil, repository.Missing("config")
+	}
 	structureRows, err := r.structures.ListForConfig(ctx, environmentID, configID)
 	if err != nil {
 		return nil, nil, nil, err

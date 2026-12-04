@@ -1,4 +1,4 @@
-import { createForm, type Form } from '@formily/core'
+import { createForm, onFormValuesChange, type Form } from '@formily/core'
 import type { ISchema } from '@formily/json-schema'
 import { createSchemaField, FormProvider } from '@formily/react'
 import {
@@ -20,6 +20,7 @@ import {
   useEffect,
   useImperativeHandle,
   useMemo,
+  useRef,
 } from 'react'
 
 import {
@@ -54,6 +55,7 @@ export type SchemaFormProps = {
   models?: ModelResource[]
   enums?: EnumResource[]
   fileUploadComponent?: ComponentType<FileFieldProps>
+  onChange?: (value: unknown) => void
 }
 
 function MissingFileUpload(): never {
@@ -73,6 +75,7 @@ const SchemaForm = forwardRef<SchemaFormHandle, SchemaFormProps>(
       models = emptyModels,
       enums = emptyEnums,
       fileUploadComponent = MissingFileUpload,
+      onChange,
     },
     ref,
   ) {
@@ -85,6 +88,12 @@ const SchemaForm = forwardRef<SchemaFormHandle, SchemaFormProps>(
       [config, locale, resources],
     )
     const form = useMemo(() => createForm(), [])
+    const configRef = useRef(config)
+    const onChangeRef = useRef(onChange)
+    const suppressChangeRef = useRef(false)
+    const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+    configRef.current = config
+    onChangeRef.current = onChange
     const SchemaField = useMemo(
       () => createSchemaField({
         components: {
@@ -106,9 +115,43 @@ const SchemaForm = forwardRef<SchemaFormHandle, SchemaFormProps>(
 
     const setValue = useCallback((serializedValue: string) => {
       if (!config) return
+      if (debounceTimerRef.current !== null) {
+        clearTimeout(debounceTimerRef.current)
+        debounceTimerRef.current = null
+      }
       const normalized = normalizeData(config, serializedValue, resources)
-      form.setValues(wrapValue(normalized, config.value), 'overwrite')
+      suppressChangeRef.current = true
+      try {
+        form.setValues(wrapValue(normalized, config.value), 'overwrite')
+      } finally {
+        suppressChangeRef.current = false
+      }
     }, [config, form, resources])
+
+    useEffect(() => {
+      const effectId = 'schema-form-values-change'
+      form.addEffects(effectId, () => {
+        onFormValuesChange(() => {
+          if (suppressChangeRef.current || !configRef.current || !onChangeRef.current) return
+          if (debounceTimerRef.current !== null) {
+            clearTimeout(debounceTimerRef.current)
+          }
+          debounceTimerRef.current = setTimeout(() => {
+            debounceTimerRef.current = null
+            const activeConfig = configRef.current
+            if (!activeConfig) return
+            onChangeRef.current?.(unwrapValue(form.getFormState().values, activeConfig.value))
+          }, 150)
+        })
+      })
+      return () => {
+        form.removeEffects(effectId)
+        if (debounceTimerRef.current !== null) {
+          clearTimeout(debounceTimerRef.current)
+          debounceTimerRef.current = null
+        }
+      }
+    }, [form])
 
     useEffect(() => {
       setValue(value)

@@ -38,6 +38,15 @@ Business areas are files within a layer, rather than separate Go packages.
 - `service`: request/reply conversion and public error mapping.
 - `logic`: business operations, authorization, and transaction boundaries.
 - `repository`: model access, scoped queries, pagination, and persistence errors.
+  Repositories do not depend on peer repositories. Reuse embedded lorm CRUD
+  methods instead of wrapping them in business workflows. Logic assembles models,
+  checks ownership, loads and mutates records before updating, and coordinates
+  parent locks, child reconciliation, default permissions, and audit writes.
+  Model version tags let lorm reject stale updates; logic handles zero affected rows.
+  A read with no matching row returns a nil model or `found=false`, without an
+  error. Logic decides whether absence means an optional value, denied access,
+  or a missing required resource. Database failures remain errors and must not
+  be treated as absent records.
 - `model`: database records and embedded schema initialization.
 - `entity`: domain data and validation.
 - `converter`: model/protobuf conversions, split by business area.
@@ -56,9 +65,16 @@ returns a cleanup function for both startup failures and normal shutdown.
 lorm repository and uses generated column names. SQL NULL checks, environment
 scope, and version predicates are explicit in every applicable query; rows are
 removed with physical deletes. A logic operation owns the transaction; its
-context carries that
-transaction through repository calls. Production has no optional transaction
+context carries that transaction through repository calls. Production has no optional transaction
 runner or database-free execution path.
+
+Repositories expose inherited lorm CRUD operations directly. Logic constructs models,
+loads and modifies records before updating them, and owns cross-model workflows
+such as permission replacement, project deletion, session rotation, and initial
+administrator setup. Repositories do not call peer repositories. Custom writes
+are limited to atomic conditional or bulk statements; scoped queries belong to
+the repository of the model they return. Missing query results are normal
+`nil, nil` values; logic decides whether absence is a business error.
 
 MySQL and PostgreSQL share the record models but retain their dialect-specific
 embedded DDL and startup advisory locks. Schema initialization uses a dedicated
@@ -95,9 +111,7 @@ key to S3. Completion streams and validates the object before publishing an
 immutable object under `environments/`. Completed URLs use the public request
 origin by default; an optional resource base URL selects a separate CDN domain.
 
-Local object storage exposes signed upload and read handlers from the backend.
-It is intended only for one-process development and is rejected in `mode:
-multi`.
+All deployments use shared Redis caching and S3-compatible object storage.
 
 ## Deployment boundary
 

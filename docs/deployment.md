@@ -4,7 +4,7 @@
 
 Use MySQL 8.4 or PostgreSQL, Redis 7, S3-compatible object storage, and a TLS
 ingress. The backend is stateless. Run one or more identical backend instances
-behind the ingress. Do not use local object storage in production.
+behind the ingress. All deployment modes use S3-compatible object storage.
 
 The repository publishes one pinned Kirby image. Its final `scratch` stage
 contains the Go binary and built React assets. Each container runs one Go
@@ -12,9 +12,25 @@ process as user `65532:65532`.
 
 ## Image configuration and ports
 
-Copy `deploy/config.example.yaml`, replace its database, Redis, and S3 settings,
-and mount the resulting file at `/etc/kirby/config.yaml`. The file must be
-readable by container user `65532:65532`.
+The image includes `deploy/config.docker.yaml` at `/etc/kirby/config.yaml`.
+No configuration mount is required. Copy `deploy/docker.env.example` to a
+private env file and supply your database DSN, Redis settings, and prepared
+S3 bucket credentials:
+
+```sh
+docker run --env-file /path/to/kirby.env -p 8080:8080 -p 9090:9090 mshadow/kirby:latest
+```
+
+`KIRBY_DB_DSN`, `KIRBY_S3_ACCESS_KEY`, and `KIRBY_S3_SECRET_KEY` are required.
+HTTP and gRPC default to 8080 and 9090. Changing `KIRBY_HTTP_PORT` or
+`KIRBY_GRPC_PORT` also requires matching container port mappings and explicit
+healthcheck endpoints. Other environment variables are listed in
+`deploy/docker.env.example`.
+
+For custom YAML, mount a file at `/etc/kirby/config.yaml`, or override
+`KIRBY_CONFIG_PATH` to its container path. The file must be readable by
+container user `65532:65532`. The included Compose stack continues to mount
+its own YAML; its existing port variables select host ports.
 
 Both configuration templates use container ports `8080` for HTTP and `9090`
 for gRPC, matching the image and the default `healthcheck` command. For a
@@ -70,26 +86,24 @@ to other users.
 
 The shared `application_secrets.admin_initialized` flag permanently records
 completion. Deleting every system administrator does not reopen `/setup`.
-Create a replacement administrator with the CLI if access must be recovered.
+Initial administrators must be created through `/setup`.
 
 Initialization only runs when the database has no application tables.
 `deploy/schema.sql` is a schema reference, not a complete initialization method:
 the application generates persistent signing keys in its initialization
-transaction. Start the server or run `create-admin` against the empty database
-instead of importing that SQL manually.
+transaction. Start the server against the empty database instead of importing
+that SQL manually.
 
-For automated deployments or account recovery, the CLI remains available:
+To reset an existing administrator's password:
 
 ```sh
-cd server
-go run . create-admin --config /etc/kirby/config.yaml \
-  --username admin --nickname Administrator --email admin@example.com
+KIRBY_CONFIG_PATH=/etc/kirby/config.yaml kirby reset-admin-password --username admin
 ```
 
-For automation, pass `--password-file`. The file must be regular, must not be a
-symbolic link, and must not grant group or other access. Creating the first
-administrator through the CLI also marks initialization complete and closes the
-web setup page.
+The command generates a 24-character random password, stores its hash, revokes
+refresh sessions, and prints the password to stdout only after the transaction
+commits. It does not create accounts, grant administrator privileges, enable
+disabled accounts, or reopen setup. Existing access tokens expire normally.
 
 ## Compose example
 
@@ -155,3 +169,9 @@ restrict trusted peers, or `[]` to ignore forwarding headers.
 Deploy Kirby instances with the same configuration, shared database, and image
 version. Include the `application_secrets` record in database backups and
 preserve it when restoring the installation.
+
+The Docker image defaults to `KIRBY_CONFIG_PATH=/etc/kirby/config.yaml`.
+Override it with `docker run -e KIRBY_CONFIG_PATH=/custom/config.yaml` and mount
+your configuration at that container path. For the included Compose stack,
+`KIRBY_HOST_CONFIG_PATH` in `deploy/.env` selects the host file mounted at the
+default container path.

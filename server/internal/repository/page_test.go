@@ -10,15 +10,15 @@ import (
 
 func TestNormalizePageUsesDefaultsAndCap(t *testing.T) {
 	assert.Equal(t, PageRequest{
-		Offset: 0,
-		Limit:  DefaultPageSize,
-	}, NormalizePage(PageRequest{Offset: -1}))
+		Page:  1,
+		Limit: DefaultPageSize,
+	}, NormalizePage(PageRequest{Page: -1}))
 	assert.Equal(t, PageRequest{
-		Offset: 7,
-		Limit:  MaxPageSize,
+		Page:  7,
+		Limit: MaxPageSize,
 	}, NormalizePage(PageRequest{
-		Offset: 7,
-		Limit:  MaxPageSize + 1,
+		Page:  7,
+		Limit: MaxPageSize + 1,
 	}))
 }
 

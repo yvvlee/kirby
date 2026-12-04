@@ -34,7 +34,7 @@ func TestUpdateValueUsesCanonicalTransactionLockOrder(t *testing.T) {
 			Value:     `"old"`,
 		},
 	}
-	logicLayer := NewConfigLogic(configs, &configStructureRepositoryFake{order: &order}, &configEnumRepositoryFake{order: &order}, configSnapshotRepositoryFake{}, configAuthorizerFake{}, &configAuditRepositoryFake{order: &order}, directTransactions{})
+	logicLayer := NewConfigLogic(creationProjectsFake{}, configs, &configStructureRepositoryFake{order: &order}, &configEnumRepositoryFake{order: &order}, configSnapshotRepositoryFake{}, configAuthorizerFake{}, &configAuditRepositoryFake{order: &order}, directTransactions{})
 
 	updated, err := logicLayer.UpdateValue(context.Background(), &entity.UpdateConfigValueParam{
 		Actor:         permission.Actor{UserID: 9},
@@ -45,7 +45,7 @@ func TestUpdateValueUsesCanonicalTransactionLockOrder(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.Equal(t, `"new"`, updated.Value)
-	assert.Equal(t, []string{"config.lock", "structure.lock", "enum.lock", "config.value.update", "audit", "config.find"}, order)
+	assert.Equal(t, []string{"config.lock", "structure.lock", "enum.lock", "config.update", "audit", "config.find"}, order)
 }
 
 func TestMetadataUpdateNeverOverwritesConfigValue(t *testing.T) {
@@ -66,7 +66,7 @@ func TestMetadataUpdateNeverOverwritesConfigValue(t *testing.T) {
 			Value:     `"must-survive"`,
 		},
 	}
-	logicLayer := NewConfigLogic(configs, &configStructureRepositoryFake{order: &order}, &configEnumRepositoryFake{order: &order}, configSnapshotRepositoryFake{}, configAuthorizerFake{}, &configAuditRepositoryFake{order: &order}, directTransactions{})
+	logicLayer := NewConfigLogic(creationProjectsFake{}, configs, &configStructureRepositoryFake{order: &order}, &configEnumRepositoryFake{order: &order}, configSnapshotRepositoryFake{}, configAuthorizerFake{}, &configAuditRepositoryFake{order: &order}, directTransactions{})
 
 	_, err = logicLayer.Update(context.Background(), &entity.UpdateConfigParam{
 		Actor:         permission.Actor{UserID: 9},
@@ -79,7 +79,7 @@ func TestMetadataUpdateNeverOverwritesConfigValue(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.Equal(t, `"must-survive"`, configs.item.Value)
-	assert.NotContains(t, order, "config.value.update")
+	assert.Contains(t, order, "config.update")
 }
 
 func TestUpdateValueRevalidatesConcurrentEnumChangeInsideTransaction(t *testing.T) {
@@ -118,7 +118,7 @@ func TestUpdateValueRevalidatesConcurrentEnumChangeInsideTransaction(t *testing.
 			ValuesJSON: valuesJSON,
 		}},
 	}
-	logicLayer := NewConfigLogic(configs, &configStructureRepositoryFake{order: &order}, enums, configSnapshotRepositoryFake{}, configAuthorizerFake{}, &configAuditRepositoryFake{order: &order}, directTransactions{})
+	logicLayer := NewConfigLogic(creationProjectsFake{}, configs, &configStructureRepositoryFake{order: &order}, enums, configSnapshotRepositoryFake{}, configAuthorizerFake{}, &configAuditRepositoryFake{order: &order}, directTransactions{})
 
 	_, err = logicLayer.UpdateValue(context.Background(), &entity.UpdateConfigValueParam{
 		Actor:         permission.Actor{UserID: 9},
@@ -134,7 +134,7 @@ func TestUpdateValueRevalidatesConcurrentEnumChangeInsideTransaction(t *testing.
 func TestWriteOnlyRoleCanCreateEmptyConfigButCannotReceiveUpdatedConfig(t *testing.T) {
 	order := make([]string, 0)
 	configs := &configRepositoryFake{order: &order}
-	logicLayer := NewConfigLogic(configs, &configStructureRepositoryFake{order: &order}, &configEnumRepositoryFake{order: &order}, configSnapshotRepositoryFake{}, configWriteOnlyAuthorizer{}, &configAuditRepositoryFake{order: &order}, directTransactions{})
+	logicLayer := NewConfigLogic(creationProjectsFake{}, configs, &configStructureRepositoryFake{order: &order}, &configEnumRepositoryFake{order: &order}, configSnapshotRepositoryFake{}, configWriteOnlyAuthorizer{}, &configAuditRepositoryFake{order: &order}, directTransactions{})
 
 	created, err := logicLayer.Create(context.Background(), &entity.CreateConfigParam{
 		Actor:         permission.Actor{UserID: 9},
@@ -186,7 +186,7 @@ func TestDeleteRejectsConfigWithAnySnapshot(t *testing.T) {
 			Status:   model.SnapshotStatusUnreleased,
 		},
 	}
-	logicLayer := NewConfigLogic(configs, &configStructureRepositoryFake{order: &order}, &configEnumRepositoryFake{order: &order}, snapshots, configAuthorizerFake{}, &configAuditRepositoryFake{order: &order}, directTransactions{})
+	logicLayer := NewConfigLogic(creationProjectsFake{}, configs, &configStructureRepositoryFake{order: &order}, &configEnumRepositoryFake{order: &order}, snapshots, configAuthorizerFake{}, &configAuditRepositoryFake{order: &order}, directTransactions{})
 
 	err := logicLayer.Delete(context.Background(), permission.Actor{UserID: 9}, 1, 7)
 	assert.ErrorIs(t, err, entity.ErrConflict)
@@ -213,20 +213,22 @@ type configAuditRepositoryFake struct {
 	order *[]string
 }
 
-func (f *configAuditRepositoryFake) RecordForEnvironment(context.Context, int64, *model.AuditLog) (rowsAffected int64, err error) {
+func (f *configAuditRepositoryFake) Insert(context.Context, *model.AuditLog) (rowsAffected int64, err error) {
 	*f.order = append(*f.order, "audit")
 	return
 }
 
 type configRepositoryFake struct {
+	repository.ConfigRepository
+
 	order *[]string
 	item  *model.Config
 }
 
-func (f *configRepositoryFake) Create(_ context.Context, _, _ int64, item *model.Config) (rowsAffected int64, err error) {
+func (f *configRepositoryFake) Insert(_ context.Context, item *model.Config) (rowsAffected int64, err error) {
 	item.ID = 7
 	f.item = item
-	return
+	return 1, nil
 }
 func (f *configRepositoryFake) FindByID(context.Context, int64, int64) (*model.Config, error) {
 	*f.order = append(*f.order, "config.find")
@@ -236,21 +238,16 @@ func (f *configRepositoryFake) FindByID(context.Context, int64, int64) (*model.C
 func (f *configRepositoryFake) List(context.Context, int64, repository.ConfigFilter, repository.PageRequest) (repository.PageResult[model.Config], error) {
 	return repository.PageResult[model.Config]{}, nil
 }
-func (f *configRepositoryFake) Update(_ context.Context, _, _ int64, update repository.ConfigUpdate) (rowsAffected int64, err error) {
+func (f *configRepositoryFake) Update(_ context.Context, item *model.Config) (int64, error) {
 	*f.order = append(*f.order, "config.update")
-	f.item.Description, f.item.IsArray, f.item.TypeJSON = update.Description, update.IsArray, update.TypeJSON
-	f.item.Version++
-	return
+	item.Version++
+	clone := *item
+	f.item = &clone
+	return 1, nil
 }
-func (f *configRepositoryFake) UpdateValue(_ context.Context, _, _ int64, update repository.ConfigValueUpdate) (rowsAffected int64, err error) {
-	*f.order = append(*f.order, "config.value.update")
-	f.item.Value = update.Value
-	f.item.Version++
-	return
-}
-func (f *configRepositoryFake) Delete(context.Context, int64, int64) (rowsAffected int64, err error) {
+func (f *configRepositoryFake) Delete(context.Context, any) (rowsAffected int64, err error) {
 	*f.order = append(*f.order, "config.delete")
-	return
+	return 1, nil
 }
 func (f *configRepositoryFake) LockByID(context.Context, int64, int64) (*model.Config, error) {
 	*f.order = append(*f.order, "config.lock")
@@ -292,17 +289,24 @@ type configSnapshotRepositoryFake struct {
 }
 
 func (configSnapshotRepositoryFake) FindReleasedForConfig(context.Context, int64, int64) (*model.Snapshot, error) {
-	return nil, repository.ErrNotFound
+	return nil, nil
 }
 func (f configSnapshotRepositoryFake) FindAnyForConfig(context.Context, int64, int64) (*model.Snapshot, error) {
 	if f.order != nil {
 		*f.order = append(*f.order, "snapshot.any")
 	}
 	if f.any == nil {
-		return nil, repository.ErrNotFound
+		return nil, nil
 	}
 	return f.any, nil
 }
 func (configSnapshotRepositoryFake) ListReleasedConfigIDs(context.Context, int64, int64) ([]int64, error) {
 	return nil, nil
+}
+
+func (f *configStructureRepositoryFake) DeleteByField(context.Context, string, any) (int64, error) {
+	return 0, nil
+}
+func (f *configEnumRepositoryFake) DeleteByField(context.Context, string, any) (int64, error) {
+	return 0, nil
 }

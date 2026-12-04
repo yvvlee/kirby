@@ -2,7 +2,6 @@ package logic
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
@@ -67,6 +66,8 @@ func (l *SnapshotLogic) Create(ctx context.Context, param *entity.CreateSnapshot
 		return nil, entity.Invalid("invalid snapshot tags")
 	}
 	item := &model.Snapshot{
+		Status:      model.SnapshotStatusUnreleased,
+		IsUsing:     false,
 		ProjectID:   param.ProjectID,
 		ConfigID:    param.ConfigID,
 		Description: param.Description,
@@ -90,13 +91,13 @@ func (l *SnapshotLogic) Create(ctx context.Context, param *entity.CreateSnapshot
 		}
 		item.ConfigKey = preview.Config.Key
 		item.Content = content
-		if _, err := l.snapshots.Create(txctx, environmentID, param.ProjectID, param.ConfigID, item); err != nil {
+		if err := writeModel("snapshot", l.snapshots.Insert, txctx, item); err != nil {
 			return err
 		}
-		if _, err := l.snapshots.SetCurrent(txctx, environmentID, param.ConfigID, item.ID, actor.UserID); err != nil {
+		if err := selectSnapshot(txctx, l.snapshots, item, actor.UserID); err != nil {
 			return err
 		}
-		_, err = l.audits.RecordForEnvironment(txctx, environmentID, snapshotAudit(actor, "snapshot.create", item.ID))
+		_, err = l.audits.Insert(txctx, snapshotAudit(actor, environmentID, "snapshot.create", item.ID))
 		return err
 	})
 	if err != nil {
@@ -105,6 +106,9 @@ func (l *SnapshotLogic) Create(ctx context.Context, param *entity.CreateSnapshot
 	created, err := l.snapshots.FindByID(ctx, environmentID, item.ID)
 	if err != nil {
 		return nil, err
+	}
+	if created == nil {
+		return nil, repository.Missing("snapshot")
 	}
 	return converter.SnapshotToProto(created)
 }
@@ -143,13 +147,23 @@ func (l *SnapshotLogic) Delete(ctx context.Context, actor permission.Actor, envi
 	if err != nil {
 		return err
 	}
+	if found == nil {
+		return repository.Missing("snapshot")
+	}
 	return l.transactions.TX(ctx, func(txctx context.Context) error {
-		if _, err := l.configs.LockByID(txctx, environmentID, found.ConfigID); err != nil {
+		scope, err := l.configs.LockByID(txctx, environmentID, found.ConfigID)
+		if err != nil {
 			return err
+		}
+		if scope == nil {
+			return repository.Missing("config")
 		}
 		locked, err := l.snapshots.LockByID(txctx, environmentID, snapshotID)
 		if err != nil {
 			return err
+		}
+		if locked == nil {
+			return repository.Missing("snapshot")
 		}
 		if locked.ConfigID != found.ConfigID {
 			return repository.Missing("snapshot")
@@ -160,10 +174,10 @@ func (l *SnapshotLogic) Delete(ctx context.Context, actor permission.Actor, envi
 		if locked.Status == model.SnapshotStatusReleased {
 			return entity.Conflict("released snapshot cannot be deleted")
 		}
-		if _, err := l.snapshots.Delete(txctx, environmentID, snapshotID); err != nil {
+		if err := deleteModel("snapshot", l.snapshots.Delete, txctx, snapshotID); err != nil {
 			return err
 		}
-		_, err = l.audits.RecordForEnvironment(txctx, environmentID, snapshotAudit(actor, "snapshot.delete", snapshotID))
+		_, err = l.audits.Insert(txctx, snapshotAudit(actor, environmentID, "snapshot.delete", snapshotID))
 		return err
 	})
 }
@@ -180,6 +194,9 @@ func (l *SnapshotLogic) Get(ctx context.Context, actor permission.Actor, environ
 	found, err := l.snapshots.FindByID(ctx, environmentID, snapshotID)
 	if err != nil {
 		return nil, err
+	}
+	if found == nil {
+		return nil, repository.Missing("snapshot")
 	}
 	return converter.SnapshotToProto(found)
 }
@@ -201,6 +218,9 @@ func (l *SnapshotLogic) Load(ctx context.Context, param *entity.LoadSnapshotPara
 	if err != nil {
 		return nil, err
 	}
+	if found == nil {
+		return nil, repository.Missing("snapshot")
+	}
 	if found.ConfigID != configID {
 		return nil, repository.Missing("snapshot")
 	}
@@ -213,6 +233,9 @@ func (l *SnapshotLogic) Load(ctx context.Context, param *entity.LoadSnapshotPara
 	loaded, err := l.snapshots.FindByID(ctx, environmentID, snapshotID)
 	if err != nil {
 		return nil, err
+	}
+	if loaded == nil {
+		return nil, repository.Missing("snapshot")
 	}
 	return converter.SnapshotToProto(loaded)
 }
@@ -233,6 +256,9 @@ func (l *SnapshotLogic) loadSnapshot(ctx context.Context, actor permission.Actor
 	if err != nil {
 		return err
 	}
+	if target == nil {
+		return repository.Missing("snapshot")
+	}
 	if target.ConfigID != configID || target.ProjectID != current.ProjectID {
 		return repository.Missing("snapshot")
 	}
@@ -246,10 +272,10 @@ func (l *SnapshotLogic) loadSnapshot(ctx context.Context, actor permission.Actor
 	if err := l.restoreConfig(ctx, actor, environmentID, current, content); err != nil {
 		return err
 	}
-	if _, err := l.snapshots.SetCurrent(ctx, environmentID, configID, snapshotID, actor.UserID); err != nil {
+	if err := selectSnapshot(ctx, l.snapshots, target, actor.UserID); err != nil {
 		return err
 	}
-	_, err = l.audits.RecordForEnvironment(ctx, environmentID, snapshotAudit(actor, "snapshot.load", snapshotID))
+	_, err = l.audits.Insert(ctx, snapshotAudit(actor, environmentID, "snapshot.load", snapshotID))
 	return err
 }
 
@@ -259,13 +285,15 @@ func (l *SnapshotLogic) autoSave(ctx context.Context, actor permission.Actor, en
 		return err
 	}
 	using, err := l.snapshots.FindCurrentForConfig(ctx, environmentID, current.ID)
-	if err != nil && !errors.Is(err, repository.ErrNotFound) {
+	if err != nil {
 		return err
 	}
-	if err == nil && using.Content == content {
+	if using != nil && using.Content == content {
 		return nil
 	}
 	saved := &model.Snapshot{
+		Status:      model.SnapshotStatusUnreleased,
+		IsUsing:     false,
 		ProjectID:   current.ProjectID,
 		ConfigID:    current.ID,
 		ConfigKey:   current.Key,
@@ -277,10 +305,10 @@ func (l *SnapshotLogic) autoSave(ctx context.Context, actor permission.Actor, en
 			UpdatedBy: actor.UserID,
 		},
 	}
-	if _, err := l.snapshots.Create(ctx, environmentID, current.ProjectID, current.ID, saved); err != nil {
+	if err := writeModel("snapshot", l.snapshots.Insert, ctx, saved); err != nil {
 		return err
 	}
-	_, err = l.audits.RecordForEnvironment(ctx, environmentID, snapshotAudit(actor, "snapshot.autosave", saved.ID))
+	_, err = l.audits.Insert(ctx, snapshotAudit(actor, environmentID, "snapshot.autosave", saved.ID))
 	return err
 }
 
@@ -297,26 +325,26 @@ func (l *SnapshotLogic) restoreConfig(ctx context.Context, actor permission.Acto
 	if err != nil {
 		return err
 	}
-	if _, err := l.configs.Update(ctx, environmentID, current.ID, repository.ConfigUpdate{
-		Description: content.Config.Description,
-		IsArray:     content.Config.IsArray,
-		TypeJSON:    typeJSON,
-		UpdatedBy:   actor.UserID,
-		Version:     current.Version,
-	}); err != nil {
+	current.Description = content.Config.Description
+	current.IsArray = content.Config.IsArray
+	current.TypeJSON = typeJSON
+	current.Value = content.Config.Value
+	current.UpdatedBy = actor.UserID
+	if err := writeModel("config", l.configs.Update, ctx, current); err != nil {
 		return err
 	}
-	if _, err := l.configs.UpdateValue(ctx, environmentID, current.ID, repository.ConfigValueUpdate{
-		Value:     content.Config.Value,
-		UpdatedBy: actor.UserID,
-		Version:   current.Version + 1,
-	}); err != nil {
+	if err := reconcileStructures(ctx, l.structures, replacementScope{
+		environmentID: environmentID,
+		configID:      current.ID,
+		actorID:       actor.UserID,
+	}, structures); err != nil {
 		return err
 	}
-	if _, err := l.structures.Reconcile(ctx, environmentID, current.ID, structures, actor.UserID); err != nil {
-		return err
-	}
-	_, err = l.enums.Reconcile(ctx, environmentID, current.ID, enums, actor.UserID)
+	err = reconcileConfigEnums(ctx, l.enums, replacementScope{
+		environmentID: environmentID,
+		configID:      current.ID,
+		actorID:       actor.UserID,
+	}, enums)
 	return err
 }
 
@@ -332,6 +360,9 @@ func (l *SnapshotLogic) Current(ctx context.Context, actor permission.Actor, env
 	current, err := l.snapshots.FindCurrentForConfig(ctx, environmentID, configID)
 	if err != nil {
 		return nil, err
+	}
+	if current == nil {
+		return nil, repository.Missing("snapshot")
 	}
 	return converter.SnapshotToProto(current)
 }
@@ -349,6 +380,9 @@ func (l *SnapshotLogic) Released(ctx context.Context, actor permission.Actor, en
 	if err != nil {
 		return nil, err
 	}
+	if released == nil {
+		return nil, repository.Missing("snapshot")
+	}
 	return converter.SnapshotToProto(released)
 }
 
@@ -365,6 +399,9 @@ func (l *SnapshotLogic) List(ctx context.Context, param *entity.ListSnapshotPara
 	config, err := l.configs.FindByID(ctx, environmentID, param.ConfigID)
 	if err != nil {
 		return repository.PageResult[*commonv1.SimpleSnapshot]{}, err
+	}
+	if config == nil {
+		return repository.PageResult[*commonv1.SimpleSnapshot]{}, repository.Missing("config")
 	}
 	if config.ProjectID != param.ProjectID {
 		return repository.PageResult[*commonv1.SimpleSnapshot]{}, repository.Missing("config")
@@ -385,10 +422,10 @@ func (l *SnapshotLogic) List(ctx context.Context, param *entity.ListSnapshotPara
 		items = append(items, converted)
 	}
 	return repository.PageResult[*commonv1.SimpleSnapshot]{
-		Items:  items,
-		Total:  page.Total,
-		Offset: page.Offset,
-		Limit:  page.Limit,
+		Items: items,
+		Total: page.Total,
+		Page:  page.Page,
+		Limit: page.Limit,
 	}, nil
 }
 
@@ -515,14 +552,15 @@ func validateTags(tags []commonv1.Snapshot_Tag) error {
 	return nil
 }
 
-func snapshotAudit(actor permission.Actor, action string, resourceID int64) *model.AuditLog {
+func snapshotAudit(actor permission.Actor, environmentID int64, action string, resourceID int64) *model.AuditLog {
 	actorID := actor.UserID
 	return &model.AuditLog{
-		ActorUserID:  &actorID,
-		Action:       action,
-		ResourceType: "snapshot",
-		ResourceID:   fmt.Sprintf("%d", resourceID),
-		Result:       model.AuditResultSucceeded,
-		RequestID:    actor.RequestID,
+		EnvironmentID: &environmentID,
+		ActorUserID:   &actorID,
+		Action:        action,
+		ResourceType:  "snapshot",
+		ResourceID:    fmt.Sprintf("%d", resourceID),
+		Result:        model.AuditResultSucceeded,
+		RequestID:     actor.RequestID,
 	}
 }

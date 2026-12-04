@@ -16,7 +16,7 @@ import (
 	"github.com/yvvlee/kirby/server/internal/service"
 )
 
-func wireServer(ctx context.Context, configPath string, webHandler http.Handler) (*kratos.App, func(), error) {
+func wireServer(ctx context.Context, webHandler http.Handler) (*kratos.App, func(), error) {
 	panic(wire.Build(
 		conf.ProviderSet,
 		repository.ProviderSet,

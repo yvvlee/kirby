@@ -14,7 +14,6 @@ const FORBIDDEN_UPLOAD_HEADERS = new Set([
   'set-cookie',
   'x-kirby-api-key',
 ])
-const SUPPORTED_UPLOAD_METHODS = new Set(['POST', 'PUT'])
 const CANONICAL_UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 const CANONICAL_EXTENSION = /^\.[a-z0-9]+$/
@@ -31,7 +30,7 @@ export type AssetFile = Blob & { name: string }
 export type AssetUploadTicket = {
   objectKey: string
   uploadURL: string
-  uploadMethod: 'POST' | 'PUT'
+  uploadMethod: 'POST'
   headers: Record<string, string>
   formFields: Record<string, string>
   expiresAt: string
@@ -223,19 +222,16 @@ function requireTicket(
 ): AssetUploadTicket {
   const source = asUnknownRecord('asset presign response', data)
   const uploadMethod = requireString('asset uploadMethod', source.uploadMethod, 8)
-  if (!SUPPORTED_UPLOAD_METHODS.has(uploadMethod)) {
+  if (uploadMethod !== 'POST') {
     throw new TypeError('asset uploadMethod is not supported')
   }
   const headers = safeUploadHeaders(source.headers)
   const formFields = safeUploadFields(source.formFields)
-  if (uploadMethod === 'POST' && Object.keys(formFields).length === 0) {
+  if (Object.keys(formFields).length === 0) {
     throw new TypeError('asset POST upload form is empty')
   }
-  if (uploadMethod === 'POST' && Object.keys(headers).length !== 0) {
+  if (Object.keys(headers).length !== 0) {
     throw new TypeError('asset POST upload must not contain request headers')
-  }
-  if (uploadMethod === 'PUT' && Object.keys(formFields).length !== 0) {
-    throw new TypeError('asset PUT upload must not contain form fields')
   }
   const objectKey = requireScopedObjectKey(
     'asset objectKey',
@@ -245,19 +241,16 @@ function requireTicket(
     true,
   )
   const temporary = objectKey.startsWith('uploads/')
-  if (uploadMethod === 'POST' && !temporary) {
+  if (!temporary) {
     throw new TypeError('asset POST upload requires a temporary objectKey')
   }
-  if (uploadMethod === 'PUT' && temporary) {
-    throw new TypeError('asset PUT upload requires a final objectKey')
-  }
-  if (uploadMethod === 'POST' && formFields.key !== objectKey) {
+  if (formFields.key !== objectKey) {
     throw new TypeError('asset POST upload form key does not match objectKey')
   }
   return {
     objectKey,
     uploadURL: requireHttpUrl('asset uploadUrl', source.uploadUrl, true),
-    uploadMethod: uploadMethod as 'POST' | 'PUT',
+    uploadMethod,
     headers,
     formFields,
     expiresAt: requireString('asset expiresAt', source.expiresAt),
@@ -319,26 +312,12 @@ export async function uploadObject(
   const asset = requireFile(file)
   const uploadURL = requireHttpUrl('asset uploadUrl', ticket.uploadURL, true)
   const headers = safeUploadHeaders(ticket.headers)
-  if (ticket.uploadMethod === 'POST') {
-    const form = new FormData()
-    Object.entries(safeUploadFields(ticket.formFields)).forEach(
-      ([name, value]) => form.append(name, value),
-    )
-    form.append('file', asset, asset.name)
-    await storageClient.post(uploadURL, form, {
-      ...requestOptions(options),
-      headers,
-      withCredentials: false,
-    })
-    return
-  }
-  if (ticket.uploadMethod !== 'PUT') {
-    throw new TypeError('asset uploadMethod is not supported')
-  }
-  if (Object.keys(safeUploadFields(ticket.formFields)).length !== 0) {
-    throw new TypeError('asset PUT upload must not contain form fields')
-  }
-  await storageClient.put(uploadURL, asset, {
+  const form = new FormData()
+  Object.entries(safeUploadFields(ticket.formFields)).forEach(
+    ([name, value]) => form.append(name, value),
+  )
+  form.append('file', asset, asset.name)
+  await storageClient.post(uploadURL, form, {
     ...requestOptions(options),
     headers,
     withCredentials: false,

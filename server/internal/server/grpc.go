@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"strconv"
 	"sync"
 	"time"
 
@@ -221,7 +222,7 @@ func NewGRPCServer(deps *Dependencies) *runtimeGRPCServer {
 	runtimeRate := adminmiddleware.FixedWindowRateLimit(deps.Store.Cache, "runtime", runtimeRateLimit, rateWindow, adminmiddleware.RuntimeIdentity)
 	runtimeGRPCSelector := selector.Server(runtimeRate).Path(runtimev1.OperationApiConfig).Build()
 	grpcServer := newRuntimeGRPCServer(
-		deps.Config.GRPC.Address,
+		":"+strconv.Itoa(deps.Config.GRPC.Port),
 		time.Duration(deps.Config.GRPC.Timeout)*time.Millisecond,
 		[]kratosmiddleware.Middleware{recovery.Recovery(), adminmiddleware.ValidateRequest(), adminmiddleware.TransportLog(deps.Logger), runtimeGRPCSelector},
 		adminmiddleware.UnaryAPIKey,

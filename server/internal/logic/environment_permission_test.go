@@ -15,7 +15,7 @@ type matrixEnvironments struct {
 	repository.EnvironmentRepository
 }
 
-func (matrixEnvironments) FindByID(context.Context, int64) (*model.Environment, error) {
+func (matrixEnvironments) Get(context.Context, any) (*model.Environment, error) {
 	return &model.Environment{ProjectID: 7}, nil
 }
 
@@ -26,26 +26,43 @@ type matrixMembers struct {
 
 func (m matrixMembers) Get(_ context.Context, projectID, _ int64) (*model.ProjectMember, error) {
 	if projectID != m.projectID {
-		return nil, repository.Missing("member")
+		return nil, nil
 	}
 	return &model.ProjectMember{Role: "OWNER"}, nil
 }
 
 type matrixGrants struct {
+	repository.EnvironmentPermissionRepository
 	items  []model.EnvironmentPermissionGrant
 	locked bool
 }
 
-func (g *matrixGrants) LockScope(context.Context, int64) error { g.locked = true; return nil }
 func (g *matrixGrants) List(context.Context, int64) ([]model.EnvironmentPermissionGrant, error) {
 	return g.items, nil
 }
-func (g *matrixGrants) Replace(_ context.Context, envID int64, role string, points []string, actorID int64) error {
+func (g *matrixGrants) DeleteRole(context.Context, int64, string) (int64, error) {
 	g.items = nil
-	for _, p := range points {
-		g.items = append(g.items, model.EnvironmentPermissionGrant{EnvironmentID: envID, Role: role, Permission: p, CreatedBy: actorID})
+	return 1, nil
+}
+func (g *matrixGrants) InsertAll(_ context.Context, items []*model.EnvironmentPermissionGrant) (int64, error) {
+	for _, item := range items {
+		g.items = append(g.items, *item)
 	}
-	return nil
+	return int64(len(items)), nil
+}
+func (matrixEnvironments) LockByID(context.Context, int64) (*model.Environment, error) {
+	return &model.Environment{ProjectID: 7}, nil
+}
+func (matrixEnvironments) Update(context.Context, *model.Environment) (int64, error) { return 1, nil }
+
+type matrixProjects struct {
+	repository.ProjectRepository
+	grants *matrixGrants
+}
+
+func (m matrixProjects) LockByID(context.Context, int64, int64) (*model.Project, error) {
+	m.grants.locked = true
+	return &model.Project{}, nil
 }
 
 type matrixTX struct{}
@@ -53,7 +70,7 @@ type matrixTX struct{}
 func (matrixTX) TX(ctx context.Context, f func(context.Context) error) error { return f(ctx) }
 func TestMatrixProjectBoundaryAndReplacement(t *testing.T) {
 	grants := &matrixGrants{}
-	logic := NewEnvironmentPermissionLogic(grants, matrixEnvironments{}, matrixMembers{projectID: 8}, matrixTX{})
+	logic := NewEnvironmentPermissionLogic(grants, matrixEnvironments{}, matrixMembers{projectID: 8}, matrixTX{}, matrixProjects{grants: grants})
 	_, err := logic.Update(context.Background(), permission.Actor{UserID: 1}, 2, nil)
 	if !errors.Is(err, permission.ErrForbidden) {
 		t.Fatalf("cross-project access: %v", err)

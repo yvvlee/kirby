@@ -21,6 +21,7 @@ type APIKeySecretResult struct {
 }
 
 type APIKeyLogic struct {
+	projects     repository.ProjectRepository
 	repository   repository.ProjectAPIKeyRepository
 	credentials  *credential.Manager
 	permissions  environmentPermissionChecker
@@ -30,10 +31,11 @@ type APIKeyLogic struct {
 
 // NewAPIKeyLogic constructs the APIKeyLogic with explicit application dependencies.
 //
-// Parameters: repository persists scoped credentials; credentials generates secrets; permissions authorizes access; audits records changes; transactions commits writes and audit together.
+// Parameters: projects locks the parent project; repository persists scoped credentials; credentials generates secrets; permissions authorizes access; audits records changes; transactions commits writes and audit together.
 // Returns: the configured APIKeyLogic.
 // Throws: none.
 func NewAPIKeyLogic(
+	projects repository.ProjectRepository,
 	repository repository.ProjectAPIKeyRepository,
 	credentials *credential.Manager,
 	permissions environmentPermissionChecker,
@@ -41,6 +43,7 @@ func NewAPIKeyLogic(
 	transactions TransactionRunner,
 ) *APIKeyLogic {
 	return &APIKeyLogic{
+		projects:     projects,
 		repository:   repository,
 		credentials:  credentials,
 		permissions:  permissions,
@@ -90,17 +93,25 @@ func (l *APIKeyLogic) Create(ctx context.Context, param *entity.CreateAPIKeyPara
 			CreatedAt: now,
 			UpdatedAt: now,
 		},
-		ProjectID:    projectID,
-		Name:         param.Name,
-		SecretHash:   append([]byte(nil), generated.Hash...),
-		SecretSuffix: generated.SecretSuffix,
-		CreatedBy:    actor.UserID,
+		ProjectID:     projectID,
+		EnvironmentID: environmentID,
+		Name:          param.Name,
+		SecretHash:    append([]byte(nil), generated.Hash...),
+		SecretSuffix:  generated.SecretSuffix,
+		CreatedBy:     actor.UserID,
 	}
 	if err := l.transactions.TX(ctx, func(txctx context.Context) error {
-		if _, err := l.repository.Create(txctx, environmentID, projectID, item); err != nil {
+		scope, err := l.projects.LockByID(txctx, environmentID, projectID)
+		if err != nil {
 			return err
 		}
-		_, err := l.audits.RecordForEnvironment(txctx, environmentID, apiKeyAudit(actor, "project_api_key.create", item.ID))
+		if scope == nil {
+			return repository.Missing("project")
+		}
+		if err := writeModel("project API key", l.repository.Insert, txctx, item); err != nil {
+			return err
+		}
+		_, err = l.audits.Insert(txctx, apiKeyAudit(actor, environmentID, "project_api_key.create", item.ID))
 		return err
 	}); err != nil {
 		return nil, err
@@ -125,6 +136,9 @@ func (l *APIKeyLogic) Rotate(ctx context.Context, param *entity.RotateAPIKeyPara
 	if err != nil {
 		return nil, err
 	}
+	if found == nil {
+		return nil, repository.Missing("API key")
+	}
 	if found.RevokedAt != nil {
 		return nil, entity.Conflict("revoked API key cannot be rotated")
 	}
@@ -139,6 +153,9 @@ func (l *APIKeyLogic) Rotate(ctx context.Context, param *entity.RotateAPIKeyPara
 		if err != nil {
 			return err
 		}
+		if locked == nil {
+			return repository.Missing("API key")
+		}
 		if locked.RevokedAt != nil {
 			return entity.Conflict("revoked API key cannot be rotated")
 		}
@@ -150,15 +167,10 @@ func (l *APIKeyLogic) Rotate(ctx context.Context, param *entity.RotateAPIKeyPara
 		replacement.SecretSuffix = generated.SecretSuffix
 		replacement.LastUsedAt = nil
 		replacement.UpdatedAt = now
-		if _, err := l.repository.Rotate(txctx, repository.APIKeyMutation{
-			EnvironmentID:     environmentID,
-			ProjectID:         projectID,
-			KeyID:             keyID,
-			CurrentSecretHash: locked.SecretHash,
-		}, &replacement); err != nil {
+		if err := writeModel("API key", l.repository.Update, txctx, &replacement); err != nil {
 			return err
 		}
-		if _, err := l.audits.RecordForEnvironment(txctx, environmentID, apiKeyAudit(actor, "project_api_key.rotate", keyID)); err != nil {
+		if _, err = l.audits.Insert(txctx, apiKeyAudit(actor, environmentID, "project_api_key.rotate", keyID)); err != nil {
 			return err
 		}
 		result = &replacement
@@ -187,6 +199,9 @@ func (l *APIKeyLogic) Revoke(ctx context.Context, param *entity.RevokeAPIKeyPara
 	if err != nil {
 		return err
 	}
+	if found == nil {
+		return repository.Missing("API key")
+	}
 	if found.RevokedAt != nil {
 		return entity.Conflict("API key is already revoked")
 	}
@@ -196,21 +211,20 @@ func (l *APIKeyLogic) Revoke(ctx context.Context, param *entity.RevokeAPIKeyPara
 		if err != nil {
 			return err
 		}
+		if locked == nil {
+			return repository.Missing("API key")
+		}
 		if locked.RevokedAt != nil {
 			return entity.Conflict("API key is already revoked")
 		}
 		if !sameSecretHash(locked.SecretHash, found.SecretHash) {
 			return entity.Conflict("API key changed concurrently")
 		}
-		if _, err := l.repository.Revoke(txctx, repository.APIKeyMutation{
-			EnvironmentID:     environmentID,
-			ProjectID:         projectID,
-			KeyID:             keyID,
-			CurrentSecretHash: locked.SecretHash,
-		}, revokedAt); err != nil {
+		locked.RevokedAt = &revokedAt
+		if err := writeModel("API key", l.repository.Update, txctx, locked); err != nil {
 			return err
 		}
-		_, err = l.audits.RecordForEnvironment(txctx, environmentID, apiKeyAudit(actor, "project_api_key.revoke", keyID))
+		_, err = l.audits.Insert(txctx, apiKeyAudit(actor, environmentID, "project_api_key.revoke", keyID))
 		return err
 	})
 }
@@ -219,14 +233,15 @@ func sameSecretHash(left, right []byte) bool {
 	return subtle.ConstantTimeCompare(left, right) == 1
 }
 
-func apiKeyAudit(actor permission.Actor, action string, keyID int64) *model.AuditLog {
+func apiKeyAudit(actor permission.Actor, environmentID int64, action string, keyID int64) *model.AuditLog {
 	actorID := actor.UserID
 	return &model.AuditLog{
-		ActorUserID:  &actorID,
-		Action:       action,
-		ResourceType: "project_api_key",
-		ResourceID:   strconv.FormatInt(keyID, 10),
-		Result:       model.AuditResultSucceeded,
-		RequestID:    actor.RequestID,
+		EnvironmentID: &environmentID,
+		ActorUserID:   &actorID,
+		Action:        action,
+		ResourceType:  "project_api_key",
+		ResourceID:    strconv.FormatInt(keyID, 10),
+		Result:        model.AuditResultSucceeded,
+		RequestID:     actor.RequestID,
 	}
 }

@@ -1,8 +1,18 @@
-import { useEffect, useRef } from 'react'
+import { Skeleton } from 'antd'
+import { useEffect, useRef, useState } from 'react'
 import type * as Monaco from 'monaco-editor/editor/editor.api'
 
 import { useTranslation } from '@/i18n'
 import { loadMonaco } from './monaco-runtime'
+
+const REFINED_MONACO_OPTIONS = {
+  scrollBeyondLastLine: false,
+  padding: { top: 12, bottom: 12 },
+  fontSize: 13,
+  lineHeight: 20,
+  fontFamily:
+    'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
+} as const
 
 type Props = {
   value?: string
@@ -22,6 +32,7 @@ export default function MonacoEditor({
   const onChangeRef = useRef(onChange)
   const currentValue = useRef(value)
   const disabledRef = useRef(disabled)
+  const [loading, setLoading] = useState(true)
   const { locale } = useTranslation()
   disabledRef.current = disabled
 
@@ -33,23 +44,32 @@ export default function MonacoEditor({
     let active = true
     let disposeSubscription: (() => void) | null = null
     if (!container.current) throw new Error('MonacoEditor container is missing')
-    void loadMonaco(locale).then((monaco) => {
-      if (!active || !container.current) return
-      const instance = monaco.editor.create(container.current, {
-        value: currentValue.current,
-        language,
-        automaticLayout: true,
-        minimap: { enabled: false },
-        readOnly: disabledRef.current,
-      })
-      editor.current = instance
-      const subscription = instance.onDidChangeModelContent(() => {
-        const nextValue = instance.getValue()
-        currentValue.current = nextValue
-        onChangeRef.current?.(nextValue)
-      })
-      disposeSubscription = () => subscription.dispose()
-    })
+    setLoading(true)
+    void loadMonaco(locale).then(
+      (monaco) => {
+        if (!active || !container.current) return
+        const instance = monaco.editor.create(container.current, {
+          value: currentValue.current,
+          language,
+          automaticLayout: true,
+          minimap: { enabled: false },
+          ...REFINED_MONACO_OPTIONS,
+          readOnly: disabledRef.current,
+          renderLineHighlight: disabledRef.current ? 'none' : 'line',
+        })
+        editor.current = instance
+        setLoading(false)
+        const subscription = instance.onDidChangeModelContent(() => {
+          const nextValue = instance.getValue()
+          currentValue.current = nextValue
+          onChangeRef.current?.(nextValue)
+        })
+        disposeSubscription = () => subscription.dispose()
+      },
+      () => {
+        if (active) setLoading(false)
+      },
+    )
     return () => {
       active = false
       disposeSubscription?.()
@@ -65,8 +85,20 @@ export default function MonacoEditor({
   }, [value])
 
   useEffect(() => {
-    editor.current?.updateOptions({ readOnly: disabled })
+    editor.current?.updateOptions({
+      readOnly: disabled,
+      renderLineHighlight: disabled ? 'none' : 'line',
+    })
   }, [disabled])
 
-  return <div ref={container} className="monaco-editor-container" />
+  return (
+    <div className="monaco-editor-shell" aria-busy={loading}>
+      {loading ? (
+        <div className="monaco-editor-skeleton">
+          <Skeleton active title={false} paragraph={{ rows: 8 }} />
+        </div>
+      ) : null}
+      <div ref={container} className="monaco-editor-container" />
+    </div>
+  )
 }

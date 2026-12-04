@@ -29,6 +29,7 @@ import (
 	errorsv1 "github.com/yvvlee/kirby/server/api/errors"
 	runtimev1 "github.com/yvvlee/kirby/server/api/runtime"
 	authsession "github.com/yvvlee/kirby/server/internal/auth/session"
+	"github.com/yvvlee/kirby/server/internal/testutil/cachetest"
 )
 
 type testRuntimeService struct {
@@ -193,7 +194,7 @@ func TestHTTPBoundaryDoesNotLogQueryOrHeaders(t *testing.T) {
 	assert.NotContains(t, output.String(), "secret-header")
 }
 
-func TestAPIPrefixStripsGeneratedPathsAndPreservesLocalObjects(t *testing.T) {
+func TestAPIPrefixStripsGeneratedPaths(t *testing.T) {
 	handler := APIPrefix()(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		assert.True(t, isAPIRequest(request))
 		_, _ = io.WriteString(writer, request.URL.RequestURI())
@@ -209,11 +210,11 @@ func TestAPIPrefixStripsGeneratedPathsAndPreservesLocalObjects(t *testing.T) {
 		},
 		{
 			requestPath: "/api/assets/upload?token=value",
-			wantPath:    "/api/assets/upload?token=value",
+			wantPath:    "/assets/upload?token=value",
 		},
 		{
 			requestPath: "/api/assets/objects/example",
-			wantPath:    "/api/assets/objects/example",
+			wantPath:    "/assets/objects/example",
 		},
 	} {
 		t.Run(test.requestPath, func(t *testing.T) {
@@ -261,32 +262,95 @@ type serverSetupRepository struct {
 	initialized bool
 }
 
-func (r *serverSetupRepository) IsInitialized(context.Context) (bool, error) {
-	return r.initialized, nil
+func (r *serverSetupRepository) Get(context.Context, any) (*model.ApplicationSecrets, error) {
+	return &model.ApplicationSecrets{AdminInitialized: r.initialized}, nil
+}
+func (r *serverSetupRepository) Lock(context.Context) (*model.ApplicationSecrets, error) {
+	return r.Get(context.Background(), 1)
+}
+func (r *serverSetupRepository) Update(_ context.Context, state *model.ApplicationSecrets) (int64, error) {
+	r.initialized = state.AdminInitialized
+	return 1, nil
 }
 
-func (r *serverSetupRepository) CreateInitialAdmin(context.Context, *model.User) (rowsAffected int64, err error) {
-	if r.initialized {
-		err = repository.ErrAlreadyInitialized
-		return
+type serverSetupUsers struct{ repository.UserRepository }
+
+func (serverSetupUsers) Insert(context.Context, *model.User) (int64, error) { return 1, nil }
+
+type exhaustedSetupRateCache struct {
+	cache.Store
+}
+
+func (exhaustedSetupRateCache) Increment(context.Context, string, time.Duration) (int64, error) {
+	return authRateLimit + 1, nil
+}
+
+func TestInitialAdministratorCreationUsesAuthenticationRateLimit(t *testing.T) {
+	cfg := &conf.Config{
+		HTTP: conf.ListenerConfig{
+			Port:    0,
+			Timeout: 1000,
+		},
 	}
-	r.initialized = true
-	return
+	logger, err := infra.NewLoggerWithWriter(io.Discard, conf.LogConfig{Level: "info"})
+	require.NoError(t, err)
+	server, err := NewHTTPServer(&Dependencies{
+		Config: cfg,
+		Logger: logger,
+		Store: &infra.Storage{
+			Cache: exhaustedSetupRateCache{Store: cachetest.New(t)},
+		},
+	}, nil, nil)
+	require.NoError(t, err)
+	request := httptest.NewRequest(http.MethodPost, "https://kirby.example.com/api/setup/admin", strings.NewReader(`{"username":"owner","nickname":"Owner","email":"owner@example.com","password":"initial-password"}`))
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Origin", "https://kirby.example.com")
+	response := httptest.NewRecorder()
+	server.ServeHTTP(response, request)
+	assert.Equal(t, http.StatusTooManyRequests, response.Code, response.Body.String())
+}
+
+func TestInvitationPageDoesNotInvokeInvitationAPI(t *testing.T) {
+	web := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		writer.Header().Set("Content-Type", "text/html")
+		_, _ = io.WriteString(writer, "<html>Kirby</html>")
+	})
+	api := http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		assert.True(t, isAPIRequest(request))
+		_, _ = io.WriteString(writer, "API")
+	})
+	handler := browserInvitations(web)(APIPrefix()(api))
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/invitations/private-token", nil))
+	assert.Equal(t, "text/html", response.Header().Get("Content-Type"))
+	assert.Contains(t, response.Body.String(), "Kirby")
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/invitations/private-token", nil))
+	assert.Equal(t, "API", response.Body.String())
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/invitations/private-token/accept", nil))
+	assert.Equal(t, http.StatusNotFound, response.Code)
+}
+
+func TestInvitationTokensAreExcludedFromRequestLogs(t *testing.T) {
+	assert.Equal(t, "/api/invitations/[redacted]", logRequestPath("/api/invitations/private-token/accept"))
+	assert.Equal(t, "/invitations/[redacted]", logRequestPath("/invitations/private-token"))
+	assert.Equal(t, "/projects", logRequestPath("/projects"))
 }
 
 func TestSetupHTTPIsPublicAndClosesAfterInitialAdministrator(t *testing.T) {
 	cfg := &conf.Config{
 		HTTP: conf.ListenerConfig{
-			Address: ":0",
+			Port:    0,
 			Timeout: 1000,
 		},
 	}
 	logger, err := infra.NewLoggerWithWriter(io.Discard, conf.LogConfig{Level: "info"})
 	require.NoError(t, err)
 	store := &infra.Storage{
-		Cache: cache.NewMemory(),
+		Cache: cachetest.New(t),
 	}
-	setupLogic := logic.NewSetupLogic(&serverSetupRepository{}, password.NewDefault(), serverTransactions{})
+	setupLogic := logic.NewSetupLogic(&serverSetupRepository{}, password.NewDefault(), serverTransactions{}, serverSetupUsers{})
 	setupService, err := service.NewSetupService(cfg, setupLogic)
 	require.NoError(t, err)
 	server, err := NewHTTPServer(&Dependencies{
@@ -338,65 +402,4 @@ func TestAPIPrefixAllowsSetupPageAndRequiresAPINamespaceForSetupEndpoints(t *tes
 	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/setup/status", nil))
 	assert.Equal(t, http.StatusAccepted, response.Code)
 	assert.Equal(t, "/setup/status", response.Body.String())
-}
-
-type exhaustedSetupRateCache struct {
-	cache.Store
-}
-
-func (exhaustedSetupRateCache) Increment(context.Context, string, time.Duration) (int64, error) {
-	return authRateLimit + 1, nil
-}
-
-func TestInitialAdministratorCreationUsesAuthenticationRateLimit(t *testing.T) {
-	cfg := &conf.Config{
-		HTTP: conf.ListenerConfig{
-			Address: ":0",
-			Timeout: 1000,
-		},
-	}
-	logger, err := infra.NewLoggerWithWriter(io.Discard, conf.LogConfig{Level: "info"})
-	require.NoError(t, err)
-	server, err := NewHTTPServer(&Dependencies{
-		Config: cfg,
-		Logger: logger,
-		Store: &infra.Storage{
-			Cache: exhaustedSetupRateCache{Store: cache.NewMemory()},
-		},
-	}, nil, nil)
-	require.NoError(t, err)
-	request := httptest.NewRequest(http.MethodPost, "https://kirby.example.com/api/setup/admin", strings.NewReader(`{"username":"owner","nickname":"Owner","email":"owner@example.com","password":"initial-password"}`))
-	request.Header.Set("Content-Type", "application/json")
-	request.Header.Set("Origin", "https://kirby.example.com")
-	response := httptest.NewRecorder()
-	server.ServeHTTP(response, request)
-	assert.Equal(t, http.StatusTooManyRequests, response.Code, response.Body.String())
-}
-
-func TestInvitationPageDoesNotInvokeInvitationAPI(t *testing.T) {
-	web := http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
-		writer.Header().Set("Content-Type", "text/html")
-		_, _ = io.WriteString(writer, "<html>Kirby</html>")
-	})
-	api := http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		assert.True(t, isAPIRequest(request))
-		_, _ = io.WriteString(writer, "API")
-	})
-	handler := browserInvitations(web)(APIPrefix()(api))
-	response := httptest.NewRecorder()
-	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/invitations/private-token", nil))
-	assert.Equal(t, "text/html", response.Header().Get("Content-Type"))
-	assert.Contains(t, response.Body.String(), "Kirby")
-	response = httptest.NewRecorder()
-	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/invitations/private-token", nil))
-	assert.Equal(t, "API", response.Body.String())
-	response = httptest.NewRecorder()
-	handler.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/invitations/private-token/accept", nil))
-	assert.Equal(t, http.StatusNotFound, response.Code)
-}
-
-func TestInvitationTokensAreExcludedFromRequestLogs(t *testing.T) {
-	assert.Equal(t, "/api/invitations/[redacted]", logRequestPath("/api/invitations/private-token/accept"))
-	assert.Equal(t, "/invitations/[redacted]", logRequestPath("/invitations/private-token"))
-	assert.Equal(t, "/projects", logRequestPath("/projects"))
 }

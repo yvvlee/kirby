@@ -3,7 +3,6 @@ package conf
 
 import (
 	"fmt"
-	"net"
 	"net/netip"
 	"net/url"
 	"path"
@@ -11,46 +10,14 @@ import (
 	"strings"
 )
 
-// App 全局应用配置，由 NewConfig 在加载完成后赋值。
-var App *AppConfig
-
-// DeploymentMode controls whether process-local dependencies are permitted.
-type DeploymentMode string
-
-const (
-	ModeSingle DeploymentMode = "single"
-	ModeMulti  DeploymentMode = "multi"
-)
-
-// Env 部署环境
-type Env string
-
-const (
-	EnvProduction Env = "prod"
-	EnvTest       Env = "test"
-	EnvDev        Env = "dev"
-	EnvLocal      Env = "local"
-)
-
 // AppConfig 应用基本配置
 type AppConfig struct {
 	Name    string `json:"name"`
 	Version string `json:"version"`
-	Env     Env    `json:"env"`
-}
-
-// IsProduction 是否生产环境
-//
-// Parameters: none.
-// Returns: whether the deployment environment is production.
-// Throws: none.
-func (a *AppConfig) IsProduction() bool {
-	return a.Env == EnvProduction
 }
 
 // Config 全局Config，时长字段一律使用毫秒
 type Config struct {
-	Mode          DeploymentMode      `json:"mode"`
 	App           *AppConfig          `json:"app"`
 	HTTP          ListenerConfig      `json:"http"`
 	GRPC          ListenerConfig      `json:"grpc"`
@@ -64,8 +31,8 @@ type Config struct {
 
 // ListenerConfig configures one network listener.
 type ListenerConfig struct {
-	Address string `json:"address"`
-	Timeout int    `json:"timeout"`
+	Port    int `json:"port"`
+	Timeout int `json:"timeout"`
 }
 
 // DatabaseDriver selects the relational database dialect.
@@ -85,7 +52,7 @@ type DatabaseConfig struct {
 	ConnMaxLifetime int            `json:"conn_max_lifetime"`
 }
 
-// CacheConfig selects a process-local or shared cache.
+// CacheConfig configures the shared Redis cache.
 type CacheConfig struct {
 	Driver string      `json:"driver"`
 	Redis  RedisConfig `json:"redis"`
@@ -112,16 +79,10 @@ type SecurityConfig struct {
 	TrustedProxies []string `json:"trusted_proxies"`
 }
 
-// ObjectStorageConfig selects local or S3-compatible object storage.
+// ObjectStorageConfig configures S3-compatible object storage.
 type ObjectStorageConfig struct {
-	Driver string      `json:"driver"`
-	Local  LocalConfig `json:"local"`
-	S3     S3Config    `json:"s3"`
-}
-
-// LocalConfig configures single-instance local object storage.
-type LocalConfig struct {
-	Directory string `json:"directory"`
+	Driver string   `json:"driver"`
+	S3     S3Config `json:"s3"`
 }
 
 // S3Config configures an S3-compatible shared object store.
@@ -146,17 +107,14 @@ type LogConfig struct {
 // Returns: nil for a valid configuration.
 // Throws: an error naming the first invalid setting.
 func (c Config) Validate() error {
-	if c.Mode != ModeSingle && c.Mode != ModeMulti {
-		return fmt.Errorf("mode must be %q or %q", ModeSingle, ModeMulti)
-	}
 	if err := validateListener("http", c.HTTP); err != nil {
 		return err
 	}
 	if err := validateListener("grpc", c.GRPC); err != nil {
 		return err
 	}
-	if listenerAddressesConflict(c.HTTP.Address, c.GRPC.Address) {
-		return fmt.Errorf("http.address and grpc.address must use different listeners")
+	if c.HTTP.Port == c.GRPC.Port {
+		return fmt.Errorf("http.port and grpc.port must be different")
 	}
 	if err := c.Database.validate(); err != nil {
 		return err
@@ -172,12 +130,6 @@ func (c Config) Validate() error {
 	}
 	if err := c.ObjectStorage.validate(); err != nil {
 		return err
-	}
-	if c.Mode == ModeMulti && c.Cache.Driver != "redis" {
-		return fmt.Errorf("mode=multi requires cache.driver=redis")
-	}
-	if c.Mode == ModeMulti && c.ObjectStorage.Driver != "s3" {
-		return fmt.Errorf("mode=multi requires object_storage.driver=s3")
 	}
 	return nil
 }
@@ -201,26 +153,9 @@ func (database DatabaseConfig) validate() error {
 	return nil
 }
 
-func listenerAddressesConflict(first, second string) bool {
-	firstHost, firstPort, firstErr := net.SplitHostPort(strings.TrimSpace(first))
-	secondHost, secondPort, secondErr := net.SplitHostPort(strings.TrimSpace(second))
-	if firstErr != nil || secondErr != nil || firstPort != secondPort {
-		return strings.TrimSpace(first) == strings.TrimSpace(second)
-	}
-	normalizeHost := func(host string) string {
-		switch strings.TrimSpace(strings.Trim(host, "[]")) {
-		case "", "0.0.0.0", "::":
-			return "*"
-		default:
-			return strings.ToLower(host)
-		}
-	}
-	return normalizeHost(firstHost) == normalizeHost(secondHost)
-}
-
 func validateListener(name string, listener ListenerConfig) error {
-	if strings.TrimSpace(listener.Address) == "" {
-		return fmt.Errorf("%s.address is required", name)
+	if listener.Port < 1 || listener.Port > 65535 {
+		return fmt.Errorf("%s.port must be between 1 and 65535", name)
 	}
 	if listener.Timeout <= 0 {
 		return fmt.Errorf("%s.timeout must be greater than zero", name)
@@ -230,8 +165,6 @@ func validateListener(name string, listener ListenerConfig) error {
 
 func (c CacheConfig) validate() error {
 	switch c.Driver {
-	case "memory":
-		return nil
 	case "redis":
 		if strings.TrimSpace(c.Redis.Address) == "" {
 			return fmt.Errorf("cache.redis.address is required")
@@ -244,7 +177,7 @@ func (c CacheConfig) validate() error {
 		}
 		return nil
 	default:
-		return fmt.Errorf("cache.driver must be %q or %q", "memory", "redis")
+		return fmt.Errorf("cache.driver must be %q", "redis")
 	}
 }
 
@@ -307,17 +240,10 @@ func ParseTrustedProxyCIDRs(values []string) ([]netip.Prefix, error) {
 }
 
 func (c ObjectStorageConfig) validate() error {
-	switch c.Driver {
-	case "local":
-		if strings.TrimSpace(c.Local.Directory) == "" {
-			return fmt.Errorf("object_storage.local.directory is required")
-		}
-		return nil
-	case "s3":
-		return c.S3.Validate()
-	default:
-		return fmt.Errorf("object_storage.driver must be %q or %q", "local", "s3")
+	if c.Driver != "s3" {
+		return fmt.Errorf("object_storage.driver must be %q", "s3")
 	}
+	return c.S3.Validate()
 }
 
 // Validate requires server-side S3 connectivity without requiring a public

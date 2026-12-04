@@ -343,11 +343,8 @@ type projectScope struct {
 // Returns: whether an active project exists in that scope.
 // Throws: database errors; a missing project returns false.
 func (p projectScope) ProjectExists(ctx context.Context, environmentID, projectID int64) (bool, error) {
-	_, err := p.projects.FindByID(ctx, environmentID, projectID)
-	if errors.Is(err, repository.ErrNotFound) {
-		return false, nil
-	}
-	return err == nil, err
+	project, err := p.projects.FindByID(ctx, environmentID, projectID)
+	return project != nil, err
 }
 
 // ProvideAssetLogic connects asset operations to their scoped dependencies.

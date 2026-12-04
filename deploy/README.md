@@ -1,15 +1,19 @@
 # Deployment
 
 Example configuration files, SQL schema references, and deployment scripts live here:
-- `config.example.yaml`: Production multi-instance configuration template (S3 object storage, multi mode).
+- `config.docker.yaml`: Default image configuration with Kratos environment placeholders.
+- `docker.env.example`: Environment variables for running the image without a configuration mount.
+- `config.example.yaml`: Production multi-instance configuration template (Redis and S3 object storage).
 - `config.compose.yaml`: Docker Compose deployment template.
-- `config.local.example.yaml`: Single-process local development template (local filesystem storage).
+- `config.local.example.yaml`: Single-process local development template (S3-compatible storage).
 - `docker-compose.yml`: Local full-stack Compose definition (Kirby, MySQL, Redis, Silo / MinIO-compatible storage).
 
 ## Before starting the image
 
 The application listens on container ports `8080` (HTTP) and `9090` (gRPC).
-Mount the edited configuration at `/etc/kirby/config.yaml`. Compose publishes
+The image includes a default configuration; use `--env-file` with values from
+`docker.env.example`. You can also mount a custom file at
+`/etc/kirby/config.yaml`. Compose publishes
 those listeners on host ports `8000` and `9000` by default.
 
 S3 must be prepared separately. Create the configured bucket before starting
@@ -41,8 +45,8 @@ the system administrator with a username, nickname, email, and password of at
 least 12 bytes. Continue to `/login` after setup completes.
 
 The database records setup completion permanently; removing all administrators
-does not reopen it. `create-admin` remains available for automation and access
-recovery. If it creates the first administrator, browser setup also closes.
+does not reopen it. Use `reset-admin-password --username <name>` to reset an
+existing administrator password. The new random password is printed after saving.
 
 ## S3 upload isolation and cleanup
 
@@ -86,3 +90,9 @@ Completing an S3 upload streams at most 64 MiB from the private upload key to
 the immutable public key. Measure this path in the deployment network. Set
 `http.timeout` above the observed worst-case copy time. The example uses two
 minutes; do not reduce it to a value that truncates valid uploads.
+
+The Docker image defaults to `KIRBY_CONFIG_PATH=/etc/kirby/config.yaml`.
+Override it with `docker run -e KIRBY_CONFIG_PATH=/custom/config.yaml` and mount
+your configuration at that container path. For the included Compose stack,
+`KIRBY_HOST_CONFIG_PATH` in `deploy/.env` selects the host file mounted at the
+default container path.

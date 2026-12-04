@@ -16,7 +16,7 @@ func TestCreateInitializesVersionAndTimestamps(t *testing.T) {
 	project := &model.Project{
 		Key: "application",
 	}
-	_, err := NewProjectRepository(storage).Create(context.Background(), 0, project)
+	_, err := NewProjectRepository(storage).Insert(context.Background(), project)
 	require.NoError(t, err)
 	require.EqualValues(t, 41, project.ID)
 	require.EqualValues(t, 0, project.Version)
@@ -25,35 +25,12 @@ func TestCreateInitializesVersionAndTimestamps(t *testing.T) {
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
-func TestConfigDeleteRemovesChildrenAndRecreateInsertsFreshRow(t *testing.T) {
+func TestConfigDeleteAndRecreateInsertsFreshRow(t *testing.T) {
 	storage, mock := newSmokeEngine(t)
 	mock.ExpectBegin()
-	mock.ExpectQuery("SELECT p.* FROM projects AS p .* FOR UPDATE").
-		WillReturnRows(smokeModelRows(t, &model.Project{
-			Meta: model.Meta{
-				ID: 3,
-			},
-		}))
 	mock.ExpectExec("INSERT INTO `configs`").WillReturnResult(sqlmock.NewResult(42, 1))
-	mock.ExpectQuery("SELECT c.* FROM configs AS c .* WHERE `c`.`id` = \\? AND `e`.`id` = \\? LIMIT 1").
-		WithArgs(int64(42), int64(5)).
-		WillReturnRows(smokeModelRows(t, &model.Config{
-			Meta:      model.Meta{ID: 42},
-			ProjectID: 3,
-			Key:       "feature",
-		}))
-	mock.ExpectExec("DELETE FROM `structures` WHERE `config_id` = \\?").
-		WithArgs(int64(42)).WillReturnResult(sqlmock.NewResult(0, 2))
-	mock.ExpectExec("DELETE FROM `config_enums` WHERE `config_id` = \\?").
-		WithArgs(int64(42)).WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("DELETE FROM `configs` WHERE `id` = \\?").
 		WithArgs(int64(42)).WillReturnResult(sqlmock.NewResult(0, 1))
-	mock.ExpectQuery("SELECT p.* FROM projects AS p .* FOR UPDATE").
-		WillReturnRows(smokeModelRows(t, &model.Project{
-			Meta: model.Meta{
-				ID: 3,
-			},
-		}))
 	mock.ExpectExec("INSERT INTO `configs`").WillReturnResult(sqlmock.NewResult(43, 1))
 	mock.ExpectCommit()
 	repository := NewConfigRepository(storage)
@@ -70,13 +47,13 @@ func TestConfigDeleteRemovesChildrenAndRecreateInsertsFreshRow(t *testing.T) {
 		Value:     `""`,
 	}
 	err := storage.CoreDB.TX(context.Background(), func(ctx context.Context) error {
-		if _, err := repository.Create(ctx, 5, 3, original); err != nil {
+		if _, err := repository.Insert(ctx, original); err != nil {
 			return err
 		}
-		if _, err := repository.Delete(ctx, 5, original.ID); err != nil {
+		if _, err := repository.Delete(ctx, original.ID); err != nil {
 			return err
 		}
-		_, err := repository.Create(ctx, 5, 3, replacement)
+		_, err := repository.Insert(ctx, replacement)
 		return err
 	})
 	require.NoError(t, err)
@@ -91,19 +68,17 @@ func TestConfigDeleteRemovesChildrenAndRecreateInsertsFreshRow(t *testing.T) {
 
 func TestConfigUpdateRejectsStaleVersion(t *testing.T) {
 	storage, mock := newSmokeEngine(t)
-	mock.ExpectQuery("SELECT c.* FROM configs AS c .*").
-		WillReturnRows(smokeModelRows(t, &model.Config{
-			Meta: model.Meta{
-				ID:      42,
-				Version: 4,
-			},
-		}))
-	mock.ExpectExec("UPDATE `configs` SET .* WHERE `id` = \\? AND `version` = \\?").
+	mock.ExpectExec("UPDATE `configs` SET .* WHERE \\(`id` = \\?\\) AND \\(`version` = \\?\\)").
 		WillReturnResult(sqlmock.NewResult(0, 0))
-	_, err := NewConfigRepository(storage).UpdateValue(context.Background(), 5, 42, ConfigValueUpdate{
-		Value:   `"changed"`,
-		Version: 3,
+	rows, err := NewConfigRepository(storage).Update(context.Background(), &model.Config{
+		Meta: model.Meta{
+			ID:      42,
+			Version: 3,
+		},
+		Value: `"changed"`,
 	})
-	require.ErrorIs(t, err, ErrNoRowsAffected)
+	require.NoError(t, err)
+	require.Zero(t, rows)
+
 	require.NoError(t, mock.ExpectationsWereMet())
 }

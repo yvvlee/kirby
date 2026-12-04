@@ -12,13 +12,16 @@ import (
 )
 
 type fakeEnvironmentRepository struct {
-	items []model.Environment
+	repository.EnvironmentRepository
+
+	items    []model.Environment
+	assigned []model.Environment
 }
 
 func (f *fakeEnvironmentRepository) List(context.Context) ([]model.Environment, error) {
 	return append([]model.Environment(nil), f.items...), nil
 }
-func (f *fakeEnvironmentRepository) FindByID(_ context.Context, id int64) (*model.Environment, error) {
+func (f *fakeEnvironmentRepository) Get(_ context.Context, id any) (*model.Environment, error) {
 	for index := range f.items {
 		if f.items[index].ID == id {
 			item := f.items[index]
@@ -27,16 +30,12 @@ func (f *fakeEnvironmentRepository) FindByID(_ context.Context, id int64) (*mode
 	}
 	return nil, errors.New("not found")
 }
-func (f *fakeEnvironmentRepository) Create(_ context.Context, item *model.Environment, audit *model.AuditLog) (rowsAffected int64, err error) {
+func (f *fakeEnvironmentRepository) Insert(_ context.Context, item *model.Environment) (rowsAffected int64, err error) {
 	item.ID = 99
 	f.items = append(f.items, *item)
-	if audit.Action != "environment.create" || audit.RequestID == "" {
-		err = errors.New("invalid create audit")
-		return
-	}
-	return
+	return 1, nil
 }
-func (*fakeEnvironmentRepository) Update(context.Context, int64, repository.EnvironmentUpdate, *model.AuditLog) (rowsAffected int64, err error) {
+func (*fakeEnvironmentRepository) Update(context.Context, *model.Environment) (rowsAffected int64, err error) {
 	return
 }
 
@@ -45,13 +44,13 @@ type fakeEnvironmentUsers struct {
 	assigned []model.Environment
 }
 
-func (*fakeEnvironmentUsers) GetByID(_ context.Context, id int64) (*model.User, error) {
+func (*fakeEnvironmentUsers) Get(_ context.Context, id any) (*model.User, error) {
 	return &model.User{
-		Meta:    model.Meta{ID: id},
+		Meta:    model.Meta{ID: id.(int64)},
 		Enabled: true,
 	}, nil
 }
-func (f *fakeEnvironmentUsers) ListEnvironments(context.Context, *model.User) ([]model.Environment, error) {
+func (f *fakeEnvironmentRepository) ListForUser(context.Context, int64) ([]model.Environment, error) {
 	return append([]model.Environment(nil), f.assigned...), nil
 }
 
@@ -89,10 +88,10 @@ func (f *fakeEnvironmentAuthorizer) Invalidate(_ context.Context, userID, enviro
 func TestListUsesMembershipForOrdinaryUsersAndSystemAdmins(t *testing.T) {
 	all := []model.Environment{{Meta: model.Meta{ID: 1}}, {Meta: model.Meta{ID: 2}}}
 	assigned := []model.Environment{{Meta: model.Meta{ID: 2}}}
-	environments := &fakeEnvironmentRepository{items: all}
+	environments := &fakeEnvironmentRepository{items: all, assigned: assigned}
 	users := &fakeEnvironmentUsers{assigned: assigned}
 	authorizer := &fakeEnvironmentAuthorizer{allowed: map[int64]bool{}}
-	logic := NewEnvironmentLogic(environments, users, authorizer, environmentTestStorage(), memberRejectRepo{actor: "OWNER"})
+	logic := NewEnvironmentLogic(environmentAuditFake{}, environmentGrantsFake{}, environments, users, authorizer, environmentTestStorage(), memberRejectRepo{actor: "OWNER"})
 
 	items, err := logic.List(context.Background(), permission.Actor{UserID: 7})
 	if err != nil || len(items) != 1 || items[0].Id != 2 {
@@ -128,4 +127,23 @@ func TestEnvironmentManagementRequiresProjectOwner(t *testing.T) {
 	if err := l.requireProjectOwner(context.Background(), 7, 2); err == nil {
 		t.Fatal("cross-project owner accepted")
 	}
+}
+
+type environmentAuditFake struct {
+	repository.AuditLogRepository
+}
+
+func (environmentAuditFake) Insert(_ context.Context, audit *model.AuditLog) (int64, error) {
+	if audit.Action != "environment.create" || audit.RequestID == "" || audit.ResourceID == "" || audit.EnvironmentID == nil || *audit.EnvironmentID == 0 {
+		return 0, errors.New("invalid create audit")
+	}
+	return 1, nil
+}
+
+type environmentGrantsFake struct {
+	repository.EnvironmentPermissionRepository
+}
+
+func (environmentGrantsFake) InsertAll(_ context.Context, items []*model.EnvironmentPermissionGrant) (int64, error) {
+	return int64(len(items)), nil
 }

@@ -1,8 +1,8 @@
 # Configuration
 
-Kirby loads its configuration through the Kratos config framework. Pass a
-local file with `--config` or set `KIRBY_CONFIG_FILE`. The explicit flag takes
-precedence. Without either, startup fails with a configuration-file error.
+Kirby loads its configuration through the Kratos config framework. Set
+`KIRBY_CONFIG_PATH` to the local configuration file path. Without it, startup
+fails with a configuration-file error. CLI configuration-path flags are not supported.
 Duration fields
 (`*.timeout`, `conn_max_lifetime`, `jwt.*_ttl`) are plain integers in
 milliseconds. Missing required values fail startup during validation.
@@ -12,33 +12,36 @@ a specific zone set the `TZ`/`TIMEZONE` environment variable and keep the
 MySQL DSN `loc` parameter (or the PostgreSQL session time zone) consistent
 with it so MySQL and PostgreSQL store the same wall clock.
 
-Start from `deploy/config.example.yaml` for production or
+Docker defaults to the bundled `/etc/kirby/config.yaml` and sets
+`KIRBY_CONFIG_PATH` to that path. For custom files, start from
+`deploy/config.example.yaml` for production or
 `deploy/config.compose.yaml` for the included Compose stack.
 Both templates listen on container ports `8080` (HTTP) and `9090` (gRPC).
 Compose maps these to host ports `8000` and `9000` by default.
+HTTP and gRPC ports must differ. All deployments require Redis and S3-compatible
+storage; there is no `mode` setting or in-memory cache backend.
+Logs always use the production JSON format; `app.env` is not supported.
 
 ## Fields
 
 | Field | Meaning |
 |---|---|
-| `mode` | `single` allows process-local dependencies; `multi` requires Redis and S3 |
-| `http.address` | Management and runtime HTTP listener |
+| `http.port` | Integer HTTP port (1–65535), listening on all interfaces |
 | `http.timeout` | Whole HTTP request timeout in milliseconds; must cover S3 completion copies |
-| `grpc.address` | Runtime gRPC listener |
+| `grpc.port` | Integer gRPC port (1–65535), listening on all interfaces |
 | `grpc.timeout` | Runtime gRPC request timeout in milliseconds |
 | `database.driver` | `mysql` or `pgsql` |
 | `database.dsn` | DSN for the selected database driver |
 | `database.max_open_conns` | Maximum database connections per backend process |
 | `database.max_idle_conns` | Idle connections per backend process |
 | `database.conn_max_lifetime` | Maximum connection lifetime in milliseconds |
-| `cache.driver` | `memory` for single-process development or `redis` |
+| `cache.driver` | `redis` |
 | `cache.redis.*` | Redis endpoint, credentials, database, and deployment-specific key prefix |
 | `jwt.issuer` | Expected JWT issuer |
 | `jwt.access_ttl` | Access-token lifetime in milliseconds; must be `900000` (15 minutes) |
 | `jwt.refresh_ttl` | Must be `604800000` milliseconds (7 days) in the current server |
 | `security.trusted_proxies` | Optional canonical proxy CIDRs; omitted/null trusts all, `[]` ignores forwarding headers |
-| `object_storage.driver` | `local` or `s3` |
-| `object_storage.local.directory` | Root used only by single-process development |
+| `object_storage.driver` | `s3` |
 | `object_storage.s3.endpoint` | Private server-to-S3 host and optional port, without scheme |
 | `object_storage.s3.public_base_url` | Optional CDN/resource base URL; omitted or empty uses the current public request origin and bucket path |
 | `log.level` | Case-insensitive `DEBUG`, `WARNING`, or `ERROR`; other values use `INFO` |
@@ -99,3 +102,51 @@ another resource domain. Uploads still use Kirby's same-origin proxy.
 The bucket must already exist. Apply `deploy/s3-public-read-policy.json` and
 `deploy/s3-upload-lifecycle.json` as described in `deploy/README.md`.
 Kirby does not create buckets or configure policies or lifecycle rules.
+
+
+## Docker environment injection
+
+The image bundles `deploy/config.docker.yaml`. Kratos reads environment
+variables with the `KIRBY_` prefix and strips that prefix before resolving
+placeholders: `KIRBY_HTTP_PORT=8081` resolves `${HTTP_PORT:8080}` to 8081.
+Defaults apply when a variable is absent; an explicitly empty required value
+fails validation. Integer and boolean fields are converted after resolution;
+passwords and keys remain strings, including numeric values with leading zeros.
+
+See `deploy/docker.env.example` for all supported port, database, Redis, and
+S3 variables. These variables populate placeholders in the bundled file;
+they do not overwrite literal values in a mounted custom YAML file.
+
+
+| Environment variable | YAML field | Default |
+|---|---|---|
+| `KIRBY_HTTP_PORT` | `http.port` | `8080` |
+| `KIRBY_GRPC_PORT` | `grpc.port` | `9090` |
+| `KIRBY_DB_DRIVER` | `database.driver` | `mysql` |
+| `KIRBY_DB_DSN` | `database.dsn` | Required |
+| `KIRBY_DB_MAX_OPEN_CONNS` | `database.max_open_conns` | `50` |
+| `KIRBY_DB_MAX_IDLE_CONNS` | `database.max_idle_conns` | `10` |
+| `KIRBY_DB_CONN_MAX_LIFETIME` | `database.conn_max_lifetime` | `300000` ms |
+| `KIRBY_REDIS_ADDRESS` | `cache.redis.address` | `redis:6379` |
+| `KIRBY_REDIS_USERNAME` | `cache.redis.username` | Empty |
+| `KIRBY_REDIS_PASSWORD` | `cache.redis.password` | Empty |
+| `KIRBY_REDIS_DB` | `cache.redis.db` | `0` |
+| `KIRBY_REDIS_KEY_PREFIX` | `cache.redis.key_prefix` | `kirby:` |
+| `KIRBY_S3_ENDPOINT` | `object_storage.s3.endpoint` | `minio:9000` |
+| `KIRBY_S3_REGION` | `object_storage.s3.region` | `us-east-1` |
+| `KIRBY_S3_BUCKET` | `object_storage.s3.bucket` | `kirby` |
+| `KIRBY_S3_ACCESS_KEY` | `object_storage.s3.access_key` | Required |
+| `KIRBY_S3_SECRET_KEY` | `object_storage.s3.secret_key` | Required |
+| `KIRBY_S3_USE_SSL` | `object_storage.s3.use_ssl` | `false` |
+| `KIRBY_S3_PUBLIC_BASE_URL` | `object_storage.s3.public_base_url` | Empty |
+
+`KIRBY_CONFIG_PATH` selects the YAML file itself. For a mounted file, the path
+is inside the container. `KIRBY_HOST_CONFIG_PATH` is only a Compose variable
+selecting the host file to mount.
+
+The included Compose stack mounts `config.compose.local.yaml`, so edit that
+file for application settings. In `deploy/.env`, `KIRBY_HTTP_PORT` and
+`KIRBY_GRPC_PORT` select **host** ports; in `docker run --env-file` they select
+application listener ports through the bundled placeholders. Do not use
+`deploy/.env.example` as the standalone image env file; use
+`deploy/docker.env.example`.

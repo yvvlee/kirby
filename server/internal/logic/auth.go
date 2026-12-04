@@ -49,6 +49,7 @@ type AuthProfile struct {
 }
 
 type AuthLogic struct {
+	environments repository.EnvironmentRepository
 	users        repository.UserRepository
 	refresh      repository.RefreshTokenRepository
 	cache        cache.Store
@@ -74,6 +75,7 @@ func NewAuthLogic(
 	hasher *password.Hasher,
 	tokens *authjwt.Manager,
 	settings repository.ApplicationSettingsRepository,
+	environments repository.EnvironmentRepository,
 ) (*AuthLogic, error) {
 	if time.Duration(cfg.JWT.RefreshTTL)*time.Millisecond != refreshTokenTTL {
 		return nil, fmt.Errorf("refresh TTL must be %s", refreshTokenTTL)
@@ -86,6 +88,7 @@ func NewAuthLogic(
 		return nil, fmt.Errorf("create constant-work password hash: %w", err)
 	}
 	return &AuthLogic{
+		environments: environments,
 		users:        users,
 		settings:     settings,
 		refresh:      refresh,
@@ -103,9 +106,12 @@ func NewAuthLogic(
 // Returns: the operation result or an error when authorization or persistence fails.
 // Throws: none; errors are returned.
 func (l *AuthLogic) Register(ctx context.Context, username, nickname, email, plainPassword string) (*AuthResult, error) {
-	settings, err := l.settings.Get(ctx)
+	settings, err := l.settings.Get(ctx, 1)
 	if err != nil {
 		return nil, authUnavailable("read registration settings", err)
+	}
+	if settings == nil {
+		return nil, repository.Missing("application settings")
 	}
 	if !settings.AllowSelfRegistration {
 		return nil, ErrRegistrationDisabled
@@ -127,7 +133,7 @@ func (l *AuthLogic) Register(ctx context.Context, username, nickname, email, pla
 		PasswordHash: hash,
 		Enabled:      true,
 	}
-	if err := l.users.CreateRegisteredUser(ctx, user); err != nil {
+	if err := writeModel("user", l.users.Insert, ctx, user); err != nil {
 		return nil, err
 	}
 	return l.createSession(ctx, user)
@@ -175,18 +181,18 @@ func (l *AuthLogic) checkLoginLimit(ctx context.Context, key string) error {
 
 func (l *AuthLogic) verifyLogin(ctx context.Context, username, plainPassword string) (*model.User, error) {
 	user, findErr := l.users.FindByIdentifier(ctx, username)
-	if findErr != nil && !errors.Is(findErr, repository.ErrUserNotFound) {
+	if findErr != nil {
 		return nil, authUnavailable("find login user", findErr)
 	}
 	encodedHash := l.dummyHash
-	if findErr == nil {
+	if user != nil {
 		encodedHash = user.PasswordHash
 	}
 	matched, needsRehash, err := l.passwords.Verify(encodedHash, plainPassword)
 	if err != nil {
 		return nil, authUnavailable("verify login password", err)
 	}
-	if findErr != nil || !matched || !user.Enabled {
+	if user == nil || !matched || !user.Enabled {
 		return nil, ErrAuthFailed
 	}
 	if needsRehash {
@@ -227,7 +233,7 @@ func (l *AuthLogic) createSession(ctx context.Context, user *model.User) (*AuthR
 		return nil, authUnavailable("issue login access token", err)
 	}
 	err = l.transactions.TX(ctx, func(txctx context.Context) error {
-		_, err := l.refresh.CreateSession(txctx, refreshToken, now)
+		err := l.persistSession(txctx, refreshToken, now)
 		return err
 	})
 	if errors.Is(err, repository.ErrUserNotFound) {
@@ -282,7 +288,7 @@ func (l *AuthLogic) rotateRefresh(ctx context.Context, tokenHash []byte, next *m
 	var rotated *model.RefreshToken
 	err := l.transactions.TX(ctx, func(txctx context.Context) error {
 		var err error
-		rotated, err = l.refresh.Rotate(txctx, tokenHash, next, now)
+		rotated, err = l.rotateSession(txctx, tokenHash, next, now)
 		return err
 	})
 	if !errors.Is(err, repository.ErrRefreshTokenReplay) {
@@ -329,7 +335,7 @@ func (l *AuthLogic) refreshedAccess(ctx context.Context, token *model.RefreshTok
 
 func (l *AuthLogic) revokeSession(ctx context.Context, tokenHash []byte, now time.Time) error {
 	return l.transactions.TX(ctx, func(txctx context.Context) error {
-		_, err := l.refresh.RevokeSessionByTokenHash(txctx, tokenHash, now)
+		err := l.revokeSessionTokens(txctx, tokenHash, now)
 		return err
 	})
 }
@@ -356,7 +362,7 @@ func (l *AuthLogic) Me(ctx context.Context, userID int64) (*AuthProfile, error) 
 	if err != nil {
 		return nil, err
 	}
-	environments, err := l.users.ListEnvironments(ctx, user)
+	environments, err := l.environments.ListForUser(ctx, user.ID)
 	if err != nil {
 		return nil, authUnavailable("list authenticated user environments", err)
 	}
@@ -379,14 +385,11 @@ func (l *AuthLogic) Me(ctx context.Context, userID int64) (*AuthProfile, error) 
 }
 
 func (l *AuthLogic) activeUser(ctx context.Context, userID int64) (*model.User, error) {
-	user, err := l.users.GetByID(ctx, userID)
-	if errors.Is(err, repository.ErrUserNotFound) {
-		return nil, ErrAuthFailed
-	}
+	user, err := l.users.Get(ctx, userID)
 	if err != nil {
 		return nil, authUnavailable("load authenticated user", err)
 	}
-	if !user.Enabled {
+	if user == nil || !user.Enabled {
 		return nil, ErrAuthFailed
 	}
 	return user, nil

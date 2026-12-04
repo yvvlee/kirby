@@ -58,7 +58,7 @@ func (environmentTestVerifier) Verify(string) (*authjwt.Claims, error) {
 
 type environmentTestUsers struct{}
 
-func (environmentTestUsers) GetByID(context.Context, int64) (*model.User, error) {
+func (environmentTestUsers) Get(context.Context, any) (*model.User, error) {
 	return &model.User{
 		Meta:    model.Meta{ID: 9},
 		Enabled: true,

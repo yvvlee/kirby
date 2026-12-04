@@ -34,12 +34,11 @@ var _ kratoslog.Logger = (*Logger)(nil)
 // Throws: an error when the log destination cannot be initialized.
 func NewLogger(cfg *conf.Config) (*Logger, func(), error) {
 	options := []zap.Option{zap.AddCaller(), zap.AddCallerSkip(3)}
-	if cfg.App != nil && cfg.App.IsProduction() {
-		// 生产环境为每条日志附加应用身份字段，便于采集平台按应用检索。
+	if cfg.App != nil {
+		// 应用身份字段始终写入日志，便于采集平台按应用检索。
 		options = append(options, zap.Fields(
 			zap.String("_APP_", cfg.App.Name),
 			zap.String("_VER_", cfg.App.Version),
-			zap.String("_DEPLOY_", string(cfg.App.Env)),
 		))
 	}
 	logger, err := NewLoggerWithWriter(os.Stderr, cfg.Log, options...)

@@ -5,36 +5,43 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/DATA-DOG/go-sqlmock"
+	"github.com/go-sql-driver/mysql"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/require"
-
-	"github.com/yvvlee/kirby/server/internal/infra"
 )
 
-func newPostgresClaimMockEngine(t *testing.T) (*infra.Storage, sqlmock.Sqlmock) {
+func TestImportInsertReturnsDriverErrors(t *testing.T) {
+	cases := []struct {
+		dialect   string
+		duplicate error
+	}{
+		{
+			dialect:   "mysql",
+			duplicate: &mysql.MySQLError{Number: 1062},
+		},
+		{
+			dialect:   "pgx",
+			duplicate: &pgconn.PgError{Code: "23505"},
+		},
+	}
+	for _, test := range cases {
+		t.Run(test.dialect, func(t *testing.T) {
+			checkImportInsertErrors(t, test.dialect, test.duplicate)
+		})
+	}
+}
+
+func checkImportInsertErrors(t *testing.T, dialect string, duplicate error) {
 	t.Helper()
-	return newDialectSmokeEngine(t, "pgx")
-}
-
-func TestPostgresImportClaimOnlyIgnoresItsIdempotencyConflict(t *testing.T) {
-	engine, mock := newPostgresClaimMockEngine(t)
-	record := claimRecordForSmoke()
-	mock.ExpectQuery(`(?s)INSERT INTO import_records.*ON CONFLICT \(user_id, target_environment_id, idempotency_key\) DO NOTHING.*RETURNING \*`).
-		WillReturnRows(sqlmock.NewRows([]string{"id"}))
-	mock.ExpectQuery(`SELECT .* FROM "import_records" WHERE .* LIMIT 1 FOR UPDATE`).
-		WillReturnRows(smokeModelRows(t, importRecordForReplay(501, record.IdempotencyKey, nil)))
-	claimed, created, err := NewImportRecordRepository(engine).Claim(context.Background(), record)
-	require.NoError(t, err)
-	require.False(t, created)
-	require.Equal(t, int64(501), claimed.ID)
-	require.NoError(t, mock.ExpectationsWereMet())
-}
-
-func TestPostgresImportClaimDoesNotSwallowOtherDatabaseErrors(t *testing.T) {
-	engine, mock := newPostgresClaimMockEngine(t)
-	failure := errors.New("database write unavailable")
-	mock.ExpectQuery(`(?s)INSERT INTO import_records.*ON CONFLICT .*DO NOTHING.*RETURNING \*`).WillReturnError(failure)
-	_, _, err := NewImportRecordRepository(engine).Claim(context.Background(), claimRecordForSmoke())
-	require.ErrorContains(t, err, failure.Error())
+	storage, mock := newDialectSmokeEngine(t, dialect)
+	for _, failure := range []error{duplicate, errors.New("database unavailable")} {
+		if dialect == "pgx" {
+			mock.ExpectQuery("INSERT INTO").WillReturnError(failure)
+		} else {
+			mock.ExpectExec("INSERT INTO").WillReturnError(failure)
+		}
+		_, err := NewImportRecordRepository(storage).Insert(context.Background(), claimRecordForSmoke())
+		require.ErrorIs(t, err, failure)
+	}
 	require.NoError(t, mock.ExpectationsWereMet())
 }

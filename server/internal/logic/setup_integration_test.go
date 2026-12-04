@@ -1,4 +1,4 @@
-package repository
+package logic
 
 import (
 	"context"
@@ -13,6 +13,7 @@ import (
 
 	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/model"
+	"github.com/yvvlee/kirby/server/internal/repository"
 )
 
 func TestInitialAdministratorLifecycle(t *testing.T) {
@@ -56,10 +57,10 @@ func runInitialAdministratorLifecycle(t *testing.T, driver, dsnEnv string) {
 	require.NoError(t, err)
 	assertSetupState(t, ctx, restarted, true, 0)
 	err = restarted.CoreDB.TX(ctx, func(txctx context.Context) error {
-		_, err := NewSetupRepository(restarted).CreateInitialAdmin(txctx, initialTestUser("replacement"))
+		err := testSetupLogic(restarted).initialize(txctx, initialTestUser("replacement"))
 		return err
 	})
-	require.ErrorIs(t, err, ErrAlreadyInitialized)
+	require.ErrorIs(t, err, repository.ErrAlreadyInitialized)
 }
 
 func openSetupEngine(t *testing.T, driver, dsn string) *infra.Storage {
@@ -72,7 +73,7 @@ func openSetupEngine(t *testing.T, driver, dsn string) *infra.Storage {
 
 func assertSetupState(t *testing.T, ctx context.Context, engine *infra.Storage, initialized bool, users int64) {
 	t.Helper()
-	actual, err := NewSetupRepository(engine).IsInitialized(ctx)
+	actual, err := testSetupLogic(engine).GetSetupStatus(ctx)
 	require.NoError(t, err)
 	require.Equal(t, initialized, actual)
 	count, err := engine.CoreDB.Query[*model.User]().Count(ctx)
@@ -84,7 +85,7 @@ func verifySetupRollback(t *testing.T, ctx context.Context, engine *infra.Storag
 	t.Helper()
 	sentinel := errors.New("operation failed after writing administrator")
 	err := engine.CoreDB.TX(ctx, func(txctx context.Context) error {
-		if _, err := NewSetupRepository(engine).CreateInitialAdmin(txctx, initialTestUser("rolled-back")); err != nil {
+		if err := testSetupLogic(engine).initialize(txctx, initialTestUser("rolled-back")); err != nil {
 			return err
 		}
 		return sentinel
@@ -92,7 +93,7 @@ func verifySetupRollback(t *testing.T, ctx context.Context, engine *infra.Storag
 	require.ErrorIs(t, err, sentinel)
 	assertSetupState(t, ctx, engine, false, 0)
 	err = engine.CoreDB.TX(ctx, func(txctx context.Context) error {
-		if _, err := NewSetupRepository(engine).MarkInitialized(txctx); err != nil {
+		if _, err := repository.NewSetupRepository(engine).Update(txctx, &model.ApplicationSecrets{ID: 1, AdminInitialized: true}); err != nil {
 			return err
 		}
 		return sentinel
@@ -110,7 +111,7 @@ func verifyConcurrentSetup(t *testing.T, ctx context.Context, engines ...*infra.
 		group.Go(func() {
 			<-start
 			results <- engine.CoreDB.TX(ctx, func(txctx context.Context) error {
-				_, err := NewSetupRepository(engine).CreateInitialAdmin(txctx, initialTestUser("first-admin"))
+				err := testSetupLogic(engine).initialize(txctx, initialTestUser("first-admin"))
 				return err
 			})
 		})
@@ -120,7 +121,7 @@ func verifyConcurrentSetup(t *testing.T, ctx context.Context, engines ...*infra.
 	close(results)
 	var successes, conflicts int
 	for err := range results {
-		if errors.Is(err, ErrAlreadyInitialized) {
+		if errors.Is(err, repository.ErrAlreadyInitialized) {
 			conflicts++
 			continue
 		}

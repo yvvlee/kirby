@@ -23,3 +23,6 @@ web/tests/
 config.yaml
 *.local.yaml
 *.local.yml
+
+!deploy/
+!deploy/config.docker.yaml

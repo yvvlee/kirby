@@ -14,14 +14,15 @@ import (
 
 // ProjectMemberRepository persists project membership and fixed roles.
 type ProjectMemberRepository interface {
+	DeleteByField(ctx context.Context, field string, value any) (int64, error)
+	Insert(ctx context.Context, item *model.ProjectMember) (int64, error)
 	GetForUpdate(ctx context.Context, projectID, userID int64) (*model.ProjectMember, error)
-	Add(ctx context.Context, member *model.ProjectMember) error
 	IsMember(ctx context.Context, projectID, userID int64) (bool, error)
 	ListProjectIDs(ctx context.Context, userID int64) ([]int64, error)
 	Get(ctx context.Context, projectID, userID int64) (*model.ProjectMember, error)
 	List(ctx context.Context, projectID int64) ([]model.ProjectMember, error)
-	UpdateRole(ctx context.Context, projectID, userID int64, role string) error
-	Remove(ctx context.Context, projectID, userID int64) error
+	Update(ctx context.Context, member *model.ProjectMember) (int64, error)
+	Delete(ctx context.Context, id any) (int64, error)
 	CountOwners(ctx context.Context, projectID int64) (int64, error)
 }
 
@@ -32,7 +33,7 @@ type ProjectMemberRepository interface {
 // Throws: none; errors are returned.
 func (r *ProjectMemberRepositoryImpl) Get(ctx context.Context, projectID, userID int64) (*model.ProjectMember, error) {
 	f := new(model.ProjectMember).LormCols()
-	item, found, err := r.Engine.Query[*model.ProjectMember]().Where(builder.Eq{
+	item, found, err := r.Engine().Query[*model.ProjectMember]().Where(builder.Eq{
 		f.ProjectID(): projectID,
 		f.UserID():    userID,
 	}).Get(ctx)
@@ -40,7 +41,7 @@ func (r *ProjectMemberRepositoryImpl) Get(ctx context.Context, projectID, userID
 		return nil, WrapDatabaseError(err)
 	}
 	if !found {
-		return nil, Missing("project member")
+		return nil, nil
 	}
 	return item, nil
 }
@@ -52,51 +53,11 @@ func (r *ProjectMemberRepositoryImpl) Get(ctx context.Context, projectID, userID
 // Throws: none; errors are returned.
 func (r *ProjectMemberRepositoryImpl) List(ctx context.Context, projectID int64) ([]model.ProjectMember, error) {
 	f := new(model.ProjectMember).LormCols()
-	items, err := r.Engine.Query[*model.ProjectMember]().Where(builder.Eq{f.ProjectID(): projectID}).Asc(f.ID()).Find(ctx)
+	items, err := r.Engine().Query[*model.ProjectMember]().Where(builder.Eq{f.ProjectID(): projectID}).Asc(f.ID()).Find(ctx)
 	if err != nil {
 		return nil, WrapDatabaseError(err)
 	}
 	return modelValues(items), nil
-}
-
-// UpdateRole maintains project membership boundaries.
-//
-// Parameters: dependencies or request context and project-scoped input.
-// Returns: the requested result or an authorization or persistence error.
-// Throws: none; errors are returned.
-func (r *ProjectMemberRepositoryImpl) UpdateRole(ctx context.Context, projectID, userID int64, role string) error {
-	f := new(model.ProjectMember).LormCols()
-	rows, err := r.Engine.Update[*model.ProjectMember]().Where(builder.Eq{
-		f.ProjectID(): projectID,
-		f.UserID():    userID,
-	}).SetMap(map[string]any{f.Role(): role}).Exec(ctx)
-	if err != nil {
-		return WrapDatabaseError(err)
-	}
-	if rows == 0 {
-		return Missing("project member")
-	}
-	return nil
-}
-
-// Remove maintains project membership boundaries.
-//
-// Parameters: dependencies or request context and project-scoped input.
-// Returns: the requested result or an authorization or persistence error.
-// Throws: none; errors are returned.
-func (r *ProjectMemberRepositoryImpl) Remove(ctx context.Context, projectID, userID int64) error {
-	f := new(model.ProjectMember).LormCols()
-	rows, err := r.Engine.Delete[*model.ProjectMember]().Where(builder.Eq{
-		f.ProjectID(): projectID,
-		f.UserID():    userID,
-	}).Exec(ctx)
-	if err != nil {
-		return WrapDatabaseError(err)
-	}
-	if rows == 0 {
-		return Missing("project member")
-	}
-	return nil
 }
 
 // CountOwners maintains project membership boundaries.
@@ -106,7 +67,7 @@ func (r *ProjectMemberRepositoryImpl) Remove(ctx context.Context, projectID, use
 // Throws: none; errors are returned.
 func (r *ProjectMemberRepositoryImpl) CountOwners(ctx context.Context, projectID int64) (int64, error) {
 	f := new(model.ProjectMember).LormCols()
-	count, err := r.Engine.Query[*model.ProjectMember]().Where(builder.Eq{
+	count, err := r.Engine().Query[*model.ProjectMember]().Where(builder.Eq{
 		f.ProjectID(): projectID,
 		f.Role():      "OWNER",
 	}).Count(ctx)
@@ -135,18 +96,6 @@ func NewProjectMemberRepository(storage *infra.Storage) *ProjectMemberRepository
 	}
 }
 
-// Add maintains project membership boundaries.
-//
-// Parameters: dependencies or request context and project-scoped input.
-// Returns: the requested result or an authorization or persistence error.
-// Throws: none; errors are returned.
-func (r *ProjectMemberRepositoryImpl) Add(ctx context.Context, member *model.ProjectMember) error {
-	if _, err := r.Insert(ctx, member); err != nil {
-		return WrapDatabaseError(err)
-	}
-	return nil
-}
-
 // IsMember maintains project membership boundaries.
 //
 // Parameters: dependencies or request context and project-scoped input.
@@ -154,7 +103,7 @@ func (r *ProjectMemberRepositoryImpl) Add(ctx context.Context, member *model.Pro
 // Throws: none; errors are returned.
 func (r *ProjectMemberRepositoryImpl) IsMember(ctx context.Context, projectID, userID int64) (bool, error) {
 	fields := new(model.ProjectMember).LormCols()
-	found, err := r.Engine.Query[*model.ProjectMember]().Where(builder.Eq{
+	found, err := r.Engine().Query[*model.ProjectMember]().Where(builder.Eq{
 		fields.ProjectID(): projectID,
 		fields.UserID():    userID,
 	}).Exist(ctx)
@@ -171,7 +120,7 @@ func (r *ProjectMemberRepositoryImpl) IsMember(ctx context.Context, projectID, u
 // Throws: none; errors are returned.
 func (r *ProjectMemberRepositoryImpl) ListProjectIDs(ctx context.Context, userID int64) ([]int64, error) {
 	fields := new(model.ProjectMember).LormCols()
-	ids, err := r.Engine.Query[*model.ProjectMember]().Select(fields.ProjectID()).Where(builder.Eq{
+	ids, err := r.Engine().Query[*model.ProjectMember]().Select(fields.ProjectID()).Where(builder.Eq{
 		fields.UserID(): userID,
 	}).Asc(fields.ProjectID()).FindCols[int64](ctx)
 	if err != nil {
@@ -185,10 +134,10 @@ var _ ProjectMemberRepository = (*ProjectMemberRepositoryImpl)(nil)
 // GetForUpdate reads current membership after the project lock is acquired.
 // Parameters: ctx carries a transaction; projectID and userID identify membership.
 // Returns: the current locked membership.
-// Throws: missing membership or database errors.
+// Throws: database errors; missing membership returns nil.
 func (r *ProjectMemberRepositoryImpl) GetForUpdate(ctx context.Context, projectID, userID int64) (*model.ProjectMember, error) {
 	f := new(model.ProjectMember).LormCols()
-	item, found, err := r.Engine.Query[*model.ProjectMember]().Where(builder.Eq{
+	item, found, err := r.Engine().Query[*model.ProjectMember]().Where(builder.Eq{
 		f.ProjectID(): projectID,
 		f.UserID():    userID,
 	}).Suffix("FOR UPDATE").Get(ctx)
@@ -196,7 +145,7 @@ func (r *ProjectMemberRepositoryImpl) GetForUpdate(ctx context.Context, projectI
 		return nil, WrapDatabaseError(err)
 	}
 	if !found {
-		return nil, Missing("project member")
+		return nil, nil
 	}
 	return item, nil
 }

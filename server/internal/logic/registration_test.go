@@ -13,10 +13,14 @@ import (
 type registrationSettingsFake struct {
 	repository.ApplicationSettingsRepository
 	enabled bool
+	missing bool
 	err     error
 }
 
-func (s registrationSettingsFake) Get(context.Context) (*model.ApplicationSettings, error) {
+func (s registrationSettingsFake) Get(context.Context, any) (*model.ApplicationSettings, error) {
+	if s.missing {
+		return nil, nil
+	}
 	return &model.ApplicationSettings{AllowSelfRegistration: s.enabled}, s.err
 }
 func TestRegistrationDisabledDoesNotTouchUsersOrHasher(t *testing.T) {
@@ -43,4 +47,18 @@ func TestRegistrationReportsSettingsStorageFailure(t *testing.T) {
 	_, err := l.Register(context.Background(), "new", "New", "new@example.com", "long-password")
 	require.ErrorIs(t, err, ErrAuthUnavailable)
 	require.ErrorIs(t, err, failure)
+}
+
+func TestMissingSettingsFailsInsteadOfEnablingRegistration(t *testing.T) {
+	settings := registrationSettingsFake{
+		missing: true,
+	}
+	status := NewSystemSettingsLogic(settings, nil)
+	_, err := status.RegistrationStatus(context.Background())
+	require.ErrorIs(t, err, repository.ErrNotFound)
+	auth := &AuthLogic{
+		settings: settings,
+	}
+	_, err = auth.Register(context.Background(), "new", "New", "new@example.com", "Password123!")
+	require.ErrorIs(t, err, repository.ErrNotFound)
 }

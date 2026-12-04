@@ -8,12 +8,11 @@ import (
 	kratoserrors "github.com/go-kratos/kratos/v2/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/yvvlee/kirby/server/internal/infra/cache"
+	"github.com/yvvlee/kirby/server/internal/testutil/cachetest"
 )
 
 func TestFixedWindowRateLimitSharesCacheCounter(t *testing.T) {
-	store := cache.NewMemory()
+	store := cachetest.New(t)
 	limit := FixedWindowRateLimit(store, "test", 2, time.Minute, func(context.Context) string { return "same-client" })
 	handler := limit(func(context.Context, any) (any, error) { return "ok", nil })
 	for range 2 {

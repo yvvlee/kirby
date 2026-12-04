@@ -65,6 +65,11 @@ Services       │  - Environment API Key Authentication                 │
 
 ## Quick Start
 
+Docker images include a default configuration at `/etc/kirby/config.yaml`.
+For an existing database, Redis, and S3 service, pass the variables in
+[`deploy/docker.env.example`](deploy/docker.env.example) using `docker run --env-file`;
+no configuration mount is required.
+
 ### Option 1: Docker Compose (Recommended)
 
 The fastest way to run a complete Kirby stack (Kirby, MySQL, Redis, and Silo / MinIO-compatible storage) locally:
@@ -75,7 +80,9 @@ git clone https://github.com/mshadow/kirby.git && cd kirby
 
 # 2. Configure environment file
 cp deploy/.env.example deploy/.env
+cp deploy/config.compose.yaml deploy/config.compose.local.yaml
 
+# Replace every CHANGE_ME value in both files and keep credentials consistent.
 # 3. Start the entire stack
 ./scripts/compose-up.sh
 ```
@@ -91,16 +98,17 @@ To run the Go backend and React frontend locally:
 **Prerequisites**:
 - Go 1.27+
 - Node.js 24+ and npm
-- Running MySQL 8.4 and Redis 7 instances
+- Running MySQL 8.4 (or PostgreSQL), Redis 7, and S3-compatible storage with a prepared bucket
 
 ```sh
-# 1. Prepare configuration and local object storage
-mkdir -p .local/objects
+# 1. Prepare configuration and S3-compatible object storage
+mkdir -p .local
 cp deploy/config.local.example.yaml .local/config.yaml
+# Configure object_storage.s3 with a prepared bucket and credentials.
 
 # 2. Start Go backend (automatically initializes database tables)
 cd server
-go run . serve --config ../.local/config.yaml
+KIRBY_CONFIG_PATH=../.local/config.yaml go run . serve
 
 # 3. Start React frontend development server (in another terminal)
 cd web
@@ -110,13 +118,14 @@ KIRBY_DEV_API_TARGET=http://127.0.0.1:8080 npm run dev
 
 Open `http://localhost:15173/setup` in your browser to complete initial setup and proceed to `/login`.
 
-> [!TIP]
-> You can also create an administrator via the CLI:
-> ```sh
-> cd server
-> go run . create-admin --config ../.local/config.yaml \
->   --username admin --nickname Administrator --email admin@example.com
-> ```
+To recover an existing administrator's password, run:
+
+```sh
+cd server
+KIRBY_CONFIG_PATH=../.local/config.yaml go run . reset-admin-password --username admin
+```
+
+The command prints a new random password after saving it successfully.
 
 ## Runtime API Usage
 

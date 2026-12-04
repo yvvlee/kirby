@@ -68,7 +68,7 @@ func TestSmokeGeneratedSQL(t *testing.T) {
 	t.Run("snapshot list counts with joins", func(t *testing.T) {
 		storage, mock := newSmokeEngine(t)
 		using := true
-		mock.ExpectQuery("SELECT COUNT\\(1\\) FROM snapshots AS s INNER JOIN configs AS c ON c\\.id = s\\.config_id AND c\\.project_id = s\\.project_id INNER JOIN projects AS p ON p\\.id = s\\.project_id INNER JOIN environments AS e ON e\\.project_id = p\\.id AND e\\.id = c\\.environment_id WHERE \\(`c`.`id` = \\? AND `e`.`id` = \\? AND `p`.`id` = \\? AND `s`.`is_using` = \\?\\)").
+		mock.ExpectQuery("SELECT COUNT\\(1\\) FROM snapshots AS s INNER JOIN configs AS c ON c\\.id = s\\.config_id AND c\\.project_id = s\\.project_id INNER JOIN projects AS p ON p\\.id = s\\.project_id INNER JOIN environments AS e ON e\\.project_id = p\\.id AND e\\.id = c\\.environment_id WHERE \\(\\(`c`.`id` = \\? AND `e`.`id` = \\? AND `p`.`id` = \\?\\) AND \\(`s`.`is_using` = \\?\\)\\)").
 			WithArgs(int64(9), int64(5), int64(3), true).
 			WillReturnRows(sqlmock.NewRows([]string{"total"}).AddRow(0))
 		_, err := NewSnapshotRepository(storage).List(ctx, 5, SnapshotFilter{
@@ -79,38 +79,8 @@ func TestSmokeGeneratedSQL(t *testing.T) {
 		require.NoError(t, err)
 		require.NoError(t, mock.ExpectationsWereMet())
 	})
-	t.Run("set current unsets others then sets target", func(t *testing.T) {
-		storage, mock := newSmokeEngine(t)
-		mock.ExpectQuery("SELECT c\\.\\* FROM configs AS c INNER JOIN projects AS p ON p\\.id = c\\.project_id INNER JOIN environments AS e ON e\\.project_id = p\\.id AND e\\.id = c\\.environment_id WHERE `c`.`id` = \\? AND `e`.`id` = \\? LIMIT 1").
-			WithArgs(int64(9), int64(5)).WillReturnRows(smokeModelRows(t, &model.Config{
-			Meta:      model.Meta{ID: 9},
-			ProjectID: 3,
-		}))
-		mock.ExpectQuery("SELECT .* FROM `snapshots` WHERE `config_id` = \\? AND `id` = \\? AND `project_id` = \\? LIMIT 1").
-			WithArgs(int64(9), int64(11), int64(3)).WillReturnRows(smokeModelRows(t, &model.Snapshot{Meta: model.Meta{ID: 11}}))
-		mock.ExpectExec("UPDATE `snapshots` SET .*version.* WHERE `config_id` = \\? AND `project_id` = \\? AND `id` <> \\? AND `is_using` = \\?").
-			WillReturnResult(sqlmock.NewResult(0, 1))
-		mock.ExpectExec("UPDATE `snapshots` SET .*version.* WHERE `id` = \\? AND `config_id` = \\? AND `project_id` = \\?").
-			WillReturnResult(sqlmock.NewResult(0, 1))
-		_, err := NewSnapshotRepository(storage).SetCurrent(ctx, 5, 9, 11, 7)
-		require.NoError(t, err)
-		require.NoError(t, mock.ExpectationsWereMet())
-	})
 	t.Run("permission identity reads", testPermissionIdentitySQL)
-	t.Run("import claim falls back to locked read on duplicate key", func(t *testing.T) {
-		storage, mock := newSmokeEngine(t)
-		record := claimRecordForSmoke()
-		mock.ExpectExec("INSERT INTO `import_records`").WillReturnError(duplicateErrorForSmoke())
-		record.ID = 501
-		mock.ExpectQuery("SELECT .* FROM `import_records` WHERE `idempotency_key` = \\? AND `target_environment_id` = \\? AND `user_id` = \\? LIMIT 1 FOR UPDATE").
-			WithArgs(record.IdempotencyKey, record.TargetEnvironmentID, record.UserID).
-			WillReturnRows(smokeModelRows(t, record))
-		claimed, created, err := NewImportRecordRepository(storage).Claim(ctx, claimRecordForSmoke())
-		require.NoError(t, err)
-		require.False(t, created)
-		require.Equal(t, int64(501), claimed.ID)
-		require.NoError(t, mock.ExpectationsWereMet())
-	})
+
 }
 
 func testPermissionIdentitySQL(t *testing.T) {

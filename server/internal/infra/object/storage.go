@@ -13,16 +13,10 @@ import (
 )
 
 const (
-	// LocalUploadPath is registered by the HTTP server for direct local uploads.
-	LocalUploadPath = "/api/assets/upload"
-	// LocalObjectPathPrefix is registered by the HTTP server for local assets.
-	LocalObjectPathPrefix = "/api/assets/objects/"
 	// DefaultUploadTTL limits how long a browser upload ticket remains valid.
 	DefaultUploadTTL = 15 * time.Minute
 	// MaxUploadSize is enforced both before signing and by the storage provider.
 	MaxUploadSize = 64 * 1024 * 1024
-	// UploadMethodPut streams a raw request body to local object storage.
-	UploadMethodPut = "PUT"
 	// UploadMethodPost sends a multipart form governed by an S3 POST policy.
 	UploadMethodPost = "POST"
 )
@@ -75,19 +69,13 @@ type ObjectStorage interface {
 	Close() error
 }
 
-// Open creates the configured adapter. It repeats the multi-instance guard so
-// callers cannot bypass it by constructing an unchecked Config value.
+// Open creates the S3-compatible adapter and checks the configured bucket.
 //
-// Parameters: ctx controls startup; mode selects deployment constraints; cfg selects the provider.
+// Parameters: ctx controls startup; cfg selects the provider.
 // Returns: the configured storage adapter.
 // Throws: an error for unsupported deployment combinations, invalid settings, or provider connectivity.
-func Open(ctx context.Context, mode conf.DeploymentMode, cfg conf.ObjectStorageConfig) (ObjectStorage, error) {
-	if mode == conf.ModeMulti && cfg.Driver == "local" {
-		return nil, fmt.Errorf("mode=multi cannot use local object storage")
-	}
+func Open(ctx context.Context, cfg conf.ObjectStorageConfig) (ObjectStorage, error) {
 	switch cfg.Driver {
-	case "local":
-		return NewLocal(cfg.Local.Directory)
 	case "s3":
 		storage, err := NewS3(cfg.S3)
 		if err != nil {

@@ -38,7 +38,7 @@ func APIPrefix() kratoshttp.FilterFunc {
 				return
 			}
 			request = request.WithContext(context.WithValue(request.Context(), apiRequestContextKey{}, true))
-			if request.URL.Path == "/api" || isLocalObjectPath(request.URL.Path) {
+			if request.URL.Path == "/api" {
 				next.ServeHTTP(writer, request)
 				return
 			}
@@ -57,10 +57,6 @@ func reservedManagementPath(requestPath string) bool {
 		}
 	}
 	return false
-}
-
-func isLocalObjectPath(requestPath string) bool {
-	return requestPath == "/api/assets/upload" || strings.HasPrefix(requestPath, "/api/assets/objects/")
 }
 
 func isAPIRequest(request *http.Request) bool {

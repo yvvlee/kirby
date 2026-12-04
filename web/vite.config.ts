@@ -5,6 +5,7 @@ import { defineConfig } from 'vite'
 import type { Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 
+const storageBucket = process.env.KIRBY_DEV_S3_BUCKET || 'kirby'
 const apiTarget = process.env.KIRBY_DEV_API_TARGET || 'http://127.0.0.1:8000'
 
 const monacoNlsPath = fileURLToPath(
@@ -58,6 +59,9 @@ export default defineConfig({
     host: '0.0.0.0',
     port: 15173,
     proxy: {
+      [`/${storageBucket}`]: {
+        target: apiTarget,
+      },
       '/api': {
         target: apiTarget,
       },

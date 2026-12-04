@@ -167,17 +167,47 @@ func (m *Environment) LormBeforeUpdate(now lorm.HookTime) (lorm.UpdatePlan, erro
 		Increment: make([]string, 0, 1),
 	}
 	plan.PrimaryKeyCount++
-	plan.Where = append(plan.Where, lorm.ColumnValue{Column: "id", Value: m.Meta.ID})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "created_by", Value: m.Meta.CreatedBy})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "updated_by", Value: m.Meta.UpdatedBy})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "updated_at", Value: now})
-	plan.Where = append(plan.Where, lorm.ColumnValue{Column: "version", Value: m.Meta.Version})
+	plan.Where = append(plan.Where, lorm.ColumnValue{
+		Column: "id",
+		Value:  m.Meta.ID,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "created_by",
+		Value:  m.Meta.CreatedBy,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "updated_by",
+		Value:  m.Meta.UpdatedBy,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "updated_at",
+		Value:  now,
+	})
+	plan.Where = append(plan.Where, lorm.ColumnValue{
+		Column: "version",
+		Value:  m.Meta.Version,
+	})
 	plan.Increment = append(plan.Increment, "version")
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "project_id", Value: m.ProjectID})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "key", Value: m.Key})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "name", Value: m.Name})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "description", Value: m.Description})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "enabled", Value: m.Enabled})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "project_id",
+		Value:  m.ProjectID,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "key",
+		Value:  m.Key,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "name",
+		Value:  m.Name,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "description",
+		Value:  m.Description,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "enabled",
+		Value:  m.Enabled,
+	})
 	return plan, nil
 }
 
@@ -424,13 +454,31 @@ func (m *ApplicationSettings) LormBeforeUpdate(now lorm.HookTime) (lorm.UpdatePl
 		Increment: make([]string, 0, 1),
 	}
 	plan.PrimaryKeyCount++
-	plan.Where = append(plan.Where, lorm.ColumnValue{Column: "id", Value: m.Meta.ID})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "created_by", Value: m.Meta.CreatedBy})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "updated_by", Value: m.Meta.UpdatedBy})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "updated_at", Value: now})
-	plan.Where = append(plan.Where, lorm.ColumnValue{Column: "version", Value: m.Meta.Version})
+	plan.Where = append(plan.Where, lorm.ColumnValue{
+		Column: "id",
+		Value:  m.Meta.ID,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "created_by",
+		Value:  m.Meta.CreatedBy,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "updated_by",
+		Value:  m.Meta.UpdatedBy,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "updated_at",
+		Value:  now,
+	})
+	plan.Where = append(plan.Where, lorm.ColumnValue{
+		Column: "version",
+		Value:  m.Meta.Version,
+	})
 	plan.Increment = append(plan.Increment, "version")
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "allow_self_registration", Value: m.AllowSelfRegistration})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "allow_self_registration",
+		Value:  m.AllowSelfRegistration,
+	})
 	return plan, nil
 }
 
@@ -685,7 +733,11 @@ func (m *User) LormBeforeInsert(now lorm.HookTime) lorm.InsertPlan {
 	plan.Values = append(plan.Values, m.Enabled)
 	plan.Values = append(plan.Values, m.IsSystemAdmin)
 	plan.Values = append(plan.Values, m.MustChangePassword)
-	plan.Values = append(plan.Values, m.LastLoginAt)
+	if m.LastLoginAt == nil {
+		plan.Values = append(plan.Values, nil)
+	} else {
+		plan.Values = append(plan.Values, m.LastLoginAt)
+	}
 	return plan
 }
 
@@ -708,20 +760,66 @@ func (m *User) LormBeforeUpdate(now lorm.HookTime) (lorm.UpdatePlan, error) {
 		Increment: make([]string, 0, 1),
 	}
 	plan.PrimaryKeyCount++
-	plan.Where = append(plan.Where, lorm.ColumnValue{Column: "id", Value: m.Meta.ID})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "created_by", Value: m.Meta.CreatedBy})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "updated_by", Value: m.Meta.UpdatedBy})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "updated_at", Value: now})
-	plan.Where = append(plan.Where, lorm.ColumnValue{Column: "version", Value: m.Meta.Version})
+	plan.Where = append(plan.Where, lorm.ColumnValue{
+		Column: "id",
+		Value:  m.Meta.ID,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "created_by",
+		Value:  m.Meta.CreatedBy,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "updated_by",
+		Value:  m.Meta.UpdatedBy,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "updated_at",
+		Value:  now,
+	})
+	plan.Where = append(plan.Where, lorm.ColumnValue{
+		Column: "version",
+		Value:  m.Meta.Version,
+	})
 	plan.Increment = append(plan.Increment, "version")
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "username", Value: m.Username})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "email", Value: m.Email})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "nickname", Value: m.Nickname})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "password_hash", Value: m.PasswordHash})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "enabled", Value: m.Enabled})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "is_system_admin", Value: m.IsSystemAdmin})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "must_change_password", Value: m.MustChangePassword})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "last_login_at", Value: m.LastLoginAt})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "username",
+		Value:  m.Username,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "email",
+		Value:  m.Email,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "nickname",
+		Value:  m.Nickname,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "password_hash",
+		Value:  m.PasswordHash,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "enabled",
+		Value:  m.Enabled,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "is_system_admin",
+		Value:  m.IsSystemAdmin,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "must_change_password",
+		Value:  m.MustChangePassword,
+	})
+	if m.LastLoginAt == nil {
+		plan.Set = append(plan.Set, lorm.ColumnValue{
+			Column: "last_login_at",
+			Value:  nil,
+		})
+	} else {
+		plan.Set = append(plan.Set, lorm.ColumnValue{
+			Column: "last_login_at",
+			Value:  m.LastLoginAt,
+		})
+	}
 	return plan, nil
 }
 
@@ -997,9 +1095,21 @@ func (m *RefreshToken) LormBeforeInsert(now lorm.HookTime) lorm.InsertPlan {
 	plan.Values = append(plan.Values, m.SessionID)
 	plan.Values = append(plan.Values, m.TokenHash)
 	plan.Values = append(plan.Values, m.ExpiresAt)
-	plan.Values = append(plan.Values, m.LastUsedAt)
-	plan.Values = append(plan.Values, m.RevokedAt)
-	plan.Values = append(plan.Values, m.ReplacedByID)
+	if m.LastUsedAt == nil {
+		plan.Values = append(plan.Values, nil)
+	} else {
+		plan.Values = append(plan.Values, m.LastUsedAt)
+	}
+	if m.RevokedAt == nil {
+		plan.Values = append(plan.Values, nil)
+	} else {
+		plan.Values = append(plan.Values, m.RevokedAt)
+	}
+	if m.ReplacedByID == nil {
+		plan.Values = append(plan.Values, nil)
+	} else {
+		plan.Values = append(plan.Values, m.ReplacedByID)
+	}
 	return plan
 }
 
@@ -1022,15 +1132,63 @@ func (m *RefreshToken) LormBeforeUpdate(now lorm.HookTime) (lorm.UpdatePlan, err
 		Increment: make([]string, 0, 1),
 	}
 	plan.PrimaryKeyCount++
-	plan.Where = append(plan.Where, lorm.ColumnValue{Column: "id", Value: m.RecordMeta.ID})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "updated_at", Value: now})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "user_id", Value: m.UserID})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "session_id", Value: m.SessionID})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "token_hash", Value: m.TokenHash})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "expires_at", Value: m.ExpiresAt})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "last_used_at", Value: m.LastUsedAt})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "revoked_at", Value: m.RevokedAt})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "replaced_by_id", Value: m.ReplacedByID})
+	plan.Where = append(plan.Where, lorm.ColumnValue{
+		Column: "id",
+		Value:  m.RecordMeta.ID,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "updated_at",
+		Value:  now,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "user_id",
+		Value:  m.UserID,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "session_id",
+		Value:  m.SessionID,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "token_hash",
+		Value:  m.TokenHash,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "expires_at",
+		Value:  m.ExpiresAt,
+	})
+	if m.LastUsedAt == nil {
+		plan.Set = append(plan.Set, lorm.ColumnValue{
+			Column: "last_used_at",
+			Value:  nil,
+		})
+	} else {
+		plan.Set = append(plan.Set, lorm.ColumnValue{
+			Column: "last_used_at",
+			Value:  m.LastUsedAt,
+		})
+	}
+	if m.RevokedAt == nil {
+		plan.Set = append(plan.Set, lorm.ColumnValue{
+			Column: "revoked_at",
+			Value:  nil,
+		})
+	} else {
+		plan.Set = append(plan.Set, lorm.ColumnValue{
+			Column: "revoked_at",
+			Value:  m.RevokedAt,
+		})
+	}
+	if m.ReplacedByID == nil {
+		plan.Set = append(plan.Set, lorm.ColumnValue{
+			Column: "replaced_by_id",
+			Value:  nil,
+		})
+	} else {
+		plan.Set = append(plan.Set, lorm.ColumnValue{
+			Column: "replaced_by_id",
+			Value:  m.ReplacedByID,
+		})
+	}
 	return plan, nil
 }
 
@@ -1140,7 +1298,7 @@ func (f *RefreshToken_Fields) All() []string {
 	}
 }
 
-const _lorm_file_identity_2de96e48_raw = `{"Path":"identity.go","LormImportAlias":"lorm","Package":"model","Imports":[{"Path":"\"time\"","Alias":""},{"Path":"\"github.com/yvvlee/lorm\"","Alias":""}],"Structs":[{"Name":"Environment","TableName":"environments","Fields":[{"Name":"ID","FullName":"Meta.ID","DBField":"id","Type":"int64","Flag":3},{"Name":"CreatedBy","FullName":"Meta.CreatedBy","DBField":"created_by","Type":"int64","Flag":0},{"Name":"UpdatedBy","FullName":"Meta.UpdatedBy","DBField":"updated_by","Type":"int64","Flag":0},{"Name":"CreatedAt","FullName":"Meta.CreatedAt","DBField":"created_at","Type":"time.Time","Flag":8},{"Name":"UpdatedAt","FullName":"Meta.UpdatedAt","DBField":"updated_at","Type":"time.Time","Flag":16},{"Name":"Version","FullName":"Meta.Version","DBField":"version","Type":"int64","Flag":32},{"Name":"ProjectID","FullName":"ProjectID","DBField":"project_id","Type":"int64","Flag":0},{"Name":"Key","FullName":"Key","DBField":"key","Type":"string","Flag":0},{"Name":"Name","FullName":"Name","DBField":"name","Type":"string","Flag":0},{"Name":"Description","FullName":"Description","DBField":"description","Type":"string","Flag":0},{"Name":"Enabled","FullName":"Enabled","DBField":"enabled","Type":"bool","Flag":0}],"PrimaryKeys":["id"]},{"Name":"ApplicationSettings","TableName":"application_settings","Fields":[{"Name":"ID","FullName":"Meta.ID","DBField":"id","Type":"int64","Flag":3},{"Name":"CreatedBy","FullName":"Meta.CreatedBy","DBField":"created_by","Type":"int64","Flag":0},{"Name":"UpdatedBy","FullName":"Meta.UpdatedBy","DBField":"updated_by","Type":"int64","Flag":0},{"Name":"CreatedAt","FullName":"Meta.CreatedAt","DBField":"created_at","Type":"time.Time","Flag":8},{"Name":"UpdatedAt","FullName":"Meta.UpdatedAt","DBField":"updated_at","Type":"time.Time","Flag":16},{"Name":"Version","FullName":"Meta.Version","DBField":"version","Type":"int64","Flag":32},{"Name":"AllowSelfRegistration","FullName":"AllowSelfRegistration","DBField":"allow_self_registration","Type":"bool","Flag":0}],"PrimaryKeys":["id"]},{"Name":"User","TableName":"users","Fields":[{"Name":"ID","FullName":"Meta.ID","DBField":"id","Type":"int64","Flag":3},{"Name":"CreatedBy","FullName":"Meta.CreatedBy","DBField":"created_by","Type":"int64","Flag":0},{"Name":"UpdatedBy","FullName":"Meta.UpdatedBy","DBField":"updated_by","Type":"int64","Flag":0},{"Name":"CreatedAt","FullName":"Meta.CreatedAt","DBField":"created_at","Type":"time.Time","Flag":8},{"Name":"UpdatedAt","FullName":"Meta.UpdatedAt","DBField":"updated_at","Type":"time.Time","Flag":16},{"Name":"Version","FullName":"Meta.Version","DBField":"version","Type":"int64","Flag":32},{"Name":"Username","FullName":"Username","DBField":"username","Type":"string","Flag":0},{"Name":"Email","FullName":"Email","DBField":"email","Type":"string","Flag":0},{"Name":"Nickname","FullName":"Nickname","DBField":"nickname","Type":"string","Flag":0},{"Name":"PasswordHash","FullName":"PasswordHash","DBField":"password_hash","Type":"string","Flag":0},{"Name":"Enabled","FullName":"Enabled","DBField":"enabled","Type":"bool","Flag":0},{"Name":"IsSystemAdmin","FullName":"IsSystemAdmin","DBField":"is_system_admin","Type":"bool","Flag":0},{"Name":"MustChangePassword","FullName":"MustChangePassword","DBField":"must_change_password","Type":"bool","Flag":0},{"Name":"LastLoginAt","FullName":"LastLoginAt","DBField":"last_login_at","Type":"*time.Time","Flag":0}],"PrimaryKeys":["id"]},{"Name":"RefreshToken","TableName":"refresh_tokens","Fields":[{"Name":"ID","FullName":"RecordMeta.ID","DBField":"id","Type":"int64","Flag":3},{"Name":"CreatedAt","FullName":"RecordMeta.CreatedAt","DBField":"created_at","Type":"time.Time","Flag":8},{"Name":"UpdatedAt","FullName":"RecordMeta.UpdatedAt","DBField":"updated_at","Type":"time.Time","Flag":16},{"Name":"UserID","FullName":"UserID","DBField":"user_id","Type":"int64","Flag":0},{"Name":"SessionID","FullName":"SessionID","DBField":"session_id","Type":"string","Flag":0},{"Name":"TokenHash","FullName":"TokenHash","DBField":"token_hash","Type":"[]byte","Flag":0},{"Name":"ExpiresAt","FullName":"ExpiresAt","DBField":"expires_at","Type":"time.Time","Flag":0},{"Name":"LastUsedAt","FullName":"LastUsedAt","DBField":"last_used_at","Type":"*time.Time","Flag":0},{"Name":"RevokedAt","FullName":"RevokedAt","DBField":"revoked_at","Type":"*time.Time","Flag":0},{"Name":"ReplacedByID","FullName":"ReplacedByID","DBField":"replaced_by_id","Type":"*int64","Flag":0}],"PrimaryKeys":["id"]}]}`
+const _lorm_file_identity_2de96e48_raw = "{\"Path\":\"identity.go\",\"LormImportAlias\":\"lorm\",\"Package\":\"model\",\"Imports\":[{\"Path\":\"\\\"time\\\"\",\"Alias\":\"\"},{\"Path\":\"\\\"github.com/yvvlee/lorm\\\"\",\"Alias\":\"\"}],\"Structs\":[{\"Name\":\"Environment\",\"TableName\":\"environments\",\"Fields\":[{\"Name\":\"ID\",\"FullName\":\"Meta.ID\",\"DBField\":\"id\",\"Type\":\"int64\",\"Flag\":3},{\"Name\":\"CreatedBy\",\"FullName\":\"Meta.CreatedBy\",\"DBField\":\"created_by\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"UpdatedBy\",\"FullName\":\"Meta.UpdatedBy\",\"DBField\":\"updated_by\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"CreatedAt\",\"FullName\":\"Meta.CreatedAt\",\"DBField\":\"created_at\",\"Type\":\"time.Time\",\"Flag\":8},{\"Name\":\"UpdatedAt\",\"FullName\":\"Meta.UpdatedAt\",\"DBField\":\"updated_at\",\"Type\":\"time.Time\",\"Flag\":16},{\"Name\":\"Version\",\"FullName\":\"Meta.Version\",\"DBField\":\"version\",\"Type\":\"int64\",\"Flag\":32},{\"Name\":\"ProjectID\",\"FullName\":\"ProjectID\",\"DBField\":\"project_id\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"Key\",\"FullName\":\"Key\",\"DBField\":\"key\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"Name\",\"FullName\":\"Name\",\"DBField\":\"name\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"Description\",\"FullName\":\"Description\",\"DBField\":\"description\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"Enabled\",\"FullName\":\"Enabled\",\"DBField\":\"enabled\",\"Type\":\"bool\",\"Flag\":0}],\"PrimaryKeys\":[\"id\"]},{\"Name\":\"ApplicationSettings\",\"TableName\":\"application_settings\",\"Fields\":[{\"Name\":\"ID\",\"FullName\":\"Meta.ID\",\"DBField\":\"id\",\"Type\":\"int64\",\"Flag\":3},{\"Name\":\"CreatedBy\",\"FullName\":\"Meta.CreatedBy\",\"DBField\":\"created_by\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"UpdatedBy\",\"FullName\":\"Meta.UpdatedBy\",\"DBField\":\"updated_by\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"CreatedAt\",\"FullName\":\"Meta.CreatedAt\",\"DBField\":\"created_at\",\"Type\":\"time.Time\",\"Flag\":8},{\"Name\":\"UpdatedAt\",\"FullName\":\"Meta.UpdatedAt\",\"DBField\":\"updated_at\",\"Type\":\"time.Time\",\"Flag\":16},{\"Name\":\"Version\",\"FullName\":\"Meta.Version\",\"DBField\":\"version\",\"Type\":\"int64\",\"Flag\":32},{\"Name\":\"AllowSelfRegistration\",\"FullName\":\"AllowSelfRegistration\",\"DBField\":\"allow_self_registration\",\"Type\":\"bool\",\"Flag\":0}],\"PrimaryKeys\":[\"id\"]},{\"Name\":\"User\",\"TableName\":\"users\",\"Fields\":[{\"Name\":\"ID\",\"FullName\":\"Meta.ID\",\"DBField\":\"id\",\"Type\":\"int64\",\"Flag\":3},{\"Name\":\"CreatedBy\",\"FullName\":\"Meta.CreatedBy\",\"DBField\":\"created_by\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"UpdatedBy\",\"FullName\":\"Meta.UpdatedBy\",\"DBField\":\"updated_by\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"CreatedAt\",\"FullName\":\"Meta.CreatedAt\",\"DBField\":\"created_at\",\"Type\":\"time.Time\",\"Flag\":8},{\"Name\":\"UpdatedAt\",\"FullName\":\"Meta.UpdatedAt\",\"DBField\":\"updated_at\",\"Type\":\"time.Time\",\"Flag\":16},{\"Name\":\"Version\",\"FullName\":\"Meta.Version\",\"DBField\":\"version\",\"Type\":\"int64\",\"Flag\":32},{\"Name\":\"Username\",\"FullName\":\"Username\",\"DBField\":\"username\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"Email\",\"FullName\":\"Email\",\"DBField\":\"email\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"Nickname\",\"FullName\":\"Nickname\",\"DBField\":\"nickname\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"PasswordHash\",\"FullName\":\"PasswordHash\",\"DBField\":\"password_hash\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"Enabled\",\"FullName\":\"Enabled\",\"DBField\":\"enabled\",\"Type\":\"bool\",\"Flag\":0},{\"Name\":\"IsSystemAdmin\",\"FullName\":\"IsSystemAdmin\",\"DBField\":\"is_system_admin\",\"Type\":\"bool\",\"Flag\":0},{\"Name\":\"MustChangePassword\",\"FullName\":\"MustChangePassword\",\"DBField\":\"must_change_password\",\"Type\":\"bool\",\"Flag\":0},{\"Name\":\"LastLoginAt\",\"FullName\":\"LastLoginAt\",\"DBField\":\"last_login_at\",\"Type\":\"*time.Time\",\"Flag\":0}],\"PrimaryKeys\":[\"id\"]},{\"Name\":\"RefreshToken\",\"TableName\":\"refresh_tokens\",\"Fields\":[{\"Name\":\"ID\",\"FullName\":\"RecordMeta.ID\",\"DBField\":\"id\",\"Type\":\"int64\",\"Flag\":3},{\"Name\":\"CreatedAt\",\"FullName\":\"RecordMeta.CreatedAt\",\"DBField\":\"created_at\",\"Type\":\"time.Time\",\"Flag\":8},{\"Name\":\"UpdatedAt\",\"FullName\":\"RecordMeta.UpdatedAt\",\"DBField\":\"updated_at\",\"Type\":\"time.Time\",\"Flag\":16},{\"Name\":\"UserID\",\"FullName\":\"UserID\",\"DBField\":\"user_id\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"SessionID\",\"FullName\":\"SessionID\",\"DBField\":\"session_id\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"TokenHash\",\"FullName\":\"TokenHash\",\"DBField\":\"token_hash\",\"Type\":\"[]byte\",\"Flag\":0},{\"Name\":\"ExpiresAt\",\"FullName\":\"ExpiresAt\",\"DBField\":\"expires_at\",\"Type\":\"time.Time\",\"Flag\":0},{\"Name\":\"LastUsedAt\",\"FullName\":\"LastUsedAt\",\"DBField\":\"last_used_at\",\"Type\":\"*time.Time\",\"Flag\":0},{\"Name\":\"RevokedAt\",\"FullName\":\"RevokedAt\",\"DBField\":\"revoked_at\",\"Type\":\"*time.Time\",\"Flag\":0},{\"Name\":\"ReplacedByID\",\"FullName\":\"ReplacedByID\",\"DBField\":\"replaced_by_id\",\"Type\":\"*int64\",\"Flag\":0}],\"PrimaryKeys\":[\"id\"]}]}"
 
 var _lorm_file_identity_2de96e48_model_descriptor_map = func() map[string]*lorm.ModelDescriptor {
 	var file lorm.FileDescriptor

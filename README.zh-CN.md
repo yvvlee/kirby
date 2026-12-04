@@ -65,6 +65,10 @@ Kirby 在架构上划分为两个独立的平面：
 
 ## 快速开始
 
+Docker 镜像已内置默认配置文件 `/etc/kirby/config.yaml`。如果已有数据库、Redis 和 S3 服务，
+可参照 [`deploy/docker.env.example`](deploy/docker.env.example) 配置环境变量，
+通过 `docker run --env-file` 启动，无需挂载配置文件。
+
 ### 方式一：Docker Compose（推荐体验）
 
 一键在本地启动完整的 Kirby 运行栈（包含 Kirby 进程、MySQL、Redis 及 MinIO）：
@@ -75,7 +79,9 @@ git clone https://github.com/mshadow/kirby.git && cd kirby
 
 # 2. 准备环境变量配置
 cp deploy/.env.example deploy/.env
+cp deploy/config.compose.yaml deploy/config.compose.local.yaml
 
+# 替换两个文件中的所有 CHANGE_ME，确保数据库、Redis、S3 凭据一致。
 # 3. 启动所有服务
 ./scripts/compose-up.sh
 ```
@@ -91,16 +97,17 @@ cp deploy/.env.example deploy/.env
 **环境要求**：
 - Go 1.27+
 - Node.js 24+ 与 npm
-- 运行中的 MySQL 8.4 和 Redis 7 实例
+- 运行中的 MySQL 8.4（或 PostgreSQL）、Redis 7，以及已创建存储桶的 S3 兼容服务
 
 ```sh
-# 1. 准备本地配置与对象存储目录
-mkdir -p .local/objects
+# 1. 准备本地配置与 S3 兼容对象存储
+mkdir -p .local
 cp deploy/config.local.example.yaml .local/config.yaml
+# 配置 object_storage.s3，填写已准备好的存储桶和凭据。
 
 # 2. 启动 Go 后端（自动完成数据库表结构与密钥初始化）
 cd server
-go run . serve --config ../.local/config.yaml
+KIRBY_CONFIG_PATH=../.local/config.yaml go run . serve
 
 # 3. 启动 React 前端开发服务器（在另一个终端窗口中执行）
 cd web
@@ -111,11 +118,11 @@ KIRBY_DEV_API_TARGET=http://127.0.0.1:8080 npm run dev
 在浏览器中打开 `http://localhost:15173/setup` 完成首次管理员初始化，然后继续登录。
 
 > [!TIP]
-> 也可以通过命令行直接创建管理员账号：
+> 重置已有超管的密码（成功后在终端输出随机密码）：
 > ```sh
 > cd server
-> go run . create-admin --config ../.local/config.yaml \
->   --username admin --nickname Administrator --email admin@example.com
+> KIRBY_CONFIG_PATH=../.local/config.yaml go run . reset-admin-password \
+>   --username admin
 > ```
 
 ## 运行时 API 读取示例

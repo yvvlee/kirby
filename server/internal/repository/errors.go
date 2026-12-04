@@ -6,9 +6,8 @@ import (
 )
 
 var (
-	// ErrNotFound deliberately covers both a missing row and a row that belongs
-	// to another environment. This prevents repositories from leaking whether a
-	// foreign-environment resource exists.
+	// ErrNotFound represents a required resource being unavailable to an operation.
+	// Read queries return nil instead; callers choose whether absence is an error.
 	ErrNotFound = errors.New("repository: resource not found")
 	// ErrNoRowsAffected reports a failed guarded write. Callers may distinguish
 	// a stale version from a missing resource by doing a scoped read first.
@@ -16,7 +15,8 @@ var (
 	ErrInvalidArgument = errors.New("repository: invalid argument")
 )
 
-// Missing returns a repository error that callers can classify.
+// Missing reports an operation that requires an unavailable resource.
+// Read queries must return nil or found=false instead.
 // Parameters: resource identifies the inaccessible resource.
 // Returns: an error wrapping ErrNotFound.
 // Throws: none.

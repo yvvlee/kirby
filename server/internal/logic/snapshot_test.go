@@ -95,6 +95,8 @@ func TestCreateRejectsInvalidDraftThenSucceedsAfterValueRepair(t *testing.T) {
 	decoded, err := entity.DecodeConfigSnapshot(created.Content)
 	require.NoError(t, err)
 	assert.Equal(t, configs.item.Value, decoded.Config.Value)
+	require.NotNil(t, audits.last.EnvironmentID)
+	assert.Equal(t, int64(1), *audits.last.EnvironmentID)
 	assert.Nil(t, audits.last.DetailsJSON, "audit details must not copy raw config content")
 }
 
@@ -270,7 +272,7 @@ type snapshotAuditRepositoryFake struct {
 	items []*model.AuditLog
 }
 
-func (f *snapshotAuditRepositoryFake) RecordForEnvironment(_ context.Context, _ int64, item *model.AuditLog) (rowsAffected int64, err error) {
+func (f *snapshotAuditRepositoryFake) Insert(_ context.Context, item *model.AuditLog) (rowsAffected int64, err error) {
 	*f.order = append(*f.order, "audit")
 	f.last = item
 	f.items = append(f.items, item)
@@ -292,13 +294,10 @@ func (f *snapshotConfigRepositoryFake) LockByID(context.Context, int64, int64) (
 	clone := *f.item
 	return &clone, nil
 }
-func (f *snapshotConfigRepositoryFake) Update(context.Context, int64, int64, repository.ConfigUpdate) (rowsAffected int64, err error) {
+func (f *snapshotConfigRepositoryFake) Update(_ context.Context, item *model.Config) (rowsAffected int64, err error) {
 	*f.order = append(*f.order, "config.update")
-	return
-}
-func (f *snapshotConfigRepositoryFake) UpdateValue(context.Context, int64, int64, repository.ConfigValueUpdate) (rowsAffected int64, err error) {
-	*f.order = append(*f.order, "config.value.update")
-	return
+	item.Version++
+	return 1, nil
 }
 
 type snapshotStructureRepositoryFake struct {
@@ -311,9 +310,18 @@ func (f *snapshotStructureRepositoryFake) ListForConfig(context.Context, int64, 
 	*f.order = append(*f.order, "structure.lock")
 	return f.items, nil
 }
-func (f *snapshotStructureRepositoryFake) Reconcile(context.Context, int64, int64, []*model.Structure, int64) (rowsAffected int64, err error) {
-	*f.order = append(*f.order, "structure.reconcile")
-	return
+func (f *snapshotStructureRepositoryFake) Update(_ context.Context, item *model.Structure) (int64, error) {
+	*f.order = append(*f.order, "structure.update")
+	item.Version++
+	return 1, nil
+}
+func (f *snapshotStructureRepositoryFake) Insert(_ context.Context, _ *model.Structure) (int64, error) {
+	*f.order = append(*f.order, "structure.insert")
+	return 1, nil
+}
+func (f *snapshotStructureRepositoryFake) Delete(context.Context, any) (int64, error) {
+	*f.order = append(*f.order, "structure.delete")
+	return 1, nil
 }
 
 type snapshotEnumRepositoryFake struct {
@@ -326,9 +334,18 @@ func (f *snapshotEnumRepositoryFake) ListForConfig(context.Context, int64, int64
 	*f.order = append(*f.order, "enum.lock")
 	return f.items, nil
 }
-func (f *snapshotEnumRepositoryFake) Reconcile(context.Context, int64, int64, []*model.ConfigEnum, int64) (rowsAffected int64, err error) {
-	*f.order = append(*f.order, "enum.reconcile")
-	return
+func (f *snapshotEnumRepositoryFake) Update(_ context.Context, item *model.ConfigEnum) (int64, error) {
+	*f.order = append(*f.order, "enum.update")
+	item.Version++
+	return 1, nil
+}
+func (f *snapshotEnumRepositoryFake) Insert(_ context.Context, _ *model.ConfigEnum) (int64, error) {
+	*f.order = append(*f.order, "enum.insert")
+	return 1, nil
+}
+func (f *snapshotEnumRepositoryFake) Delete(context.Context, any) (int64, error) {
+	*f.order = append(*f.order, "enum.delete")
+	return 1, nil
 }
 
 type snapshotRepositoryFake struct {
@@ -340,7 +357,7 @@ type snapshotRepositoryFake struct {
 	createdItems []*model.Snapshot
 }
 
-func (f *snapshotRepositoryFake) Create(_ context.Context, _, _, _ int64, item *model.Snapshot) (rowsAffected int64, err error) {
+func (f *snapshotRepositoryFake) Insert(_ context.Context, item *model.Snapshot) (rowsAffected int64, err error) {
 	*f.order = append(*f.order, "snapshot.create")
 	f.created = true
 	item.ID = int64(11 + len(f.createdItems))
@@ -352,12 +369,12 @@ func (f *snapshotRepositoryFake) Create(_ context.Context, _, _, _ int64, item *
 	if f.item == nil {
 		f.item = item
 	}
-	return
+	return 1, nil
 }
 func (f *snapshotRepositoryFake) FindByID(context.Context, int64, int64) (*model.Snapshot, error) {
 	*f.order = append(*f.order, "snapshot.find")
 	if f.item == nil {
-		return nil, repository.ErrNotFound
+		return nil, nil
 	}
 	clone := *f.item
 	return &clone, nil
@@ -366,31 +383,33 @@ func (f *snapshotRepositoryFake) List(context.Context, int64, repository.Snapsho
 	return repository.PageResult[model.Snapshot]{}, nil
 }
 func (f *snapshotRepositoryFake) FindReleasedForConfig(context.Context, int64, int64) (*model.Snapshot, error) {
-	return nil, repository.ErrNotFound
+	return nil, nil
 }
 func (f *snapshotRepositoryFake) FindCurrentForConfig(context.Context, int64, int64) (*model.Snapshot, error) {
 	*f.order = append(*f.order, "snapshot.current.find")
 	if f.current == nil {
-		return nil, repository.ErrNotFound
+		return nil, nil
 	}
 	clone := *f.current
 	return &clone, nil
 }
-func (f *snapshotRepositoryFake) Delete(context.Context, int64, int64) (rowsAffected int64, err error) {
-	return
+func (f *snapshotRepositoryFake) Delete(context.Context, any) (rowsAffected int64, err error) {
+	return 1, nil
 }
 func (f *snapshotRepositoryFake) LockByID(context.Context, int64, int64) (*model.Snapshot, error) {
 	*f.order = append(*f.order, "snapshot.lock")
 	if f.item == nil {
-		return nil, repository.ErrNotFound
+		return nil, nil
 	}
 	clone := *f.item
 	return &clone, nil
 }
-func (f *snapshotRepositoryFake) SetCurrent(context.Context, int64, int64, int64, int64) (rowsAffected int64, err error) {
+func (f *snapshotRepositoryFake) ClearCurrent(context.Context, int64, int64, int64) (int64, error) {
+	return 1, nil
+}
+func (f *snapshotRepositoryFake) Update(_ context.Context, item *model.Snapshot) (int64, error) {
 	*f.order = append(*f.order, "snapshot.current")
-	if f.item != nil {
-		f.item.IsUsing = true
-	}
-	return
+	f.current = item
+	f.item = item
+	return 1, nil
 }

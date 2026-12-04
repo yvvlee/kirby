@@ -24,10 +24,10 @@ import (
 	"github.com/yvvlee/kirby/server/internal/auth/password"
 	authsession "github.com/yvvlee/kirby/server/internal/auth/session"
 	"github.com/yvvlee/kirby/server/internal/conf"
-	"github.com/yvvlee/kirby/server/internal/infra/cache"
 	"github.com/yvvlee/kirby/server/internal/logic"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/repository"
+	"github.com/yvvlee/kirby/server/internal/testutil/cachetest"
 )
 
 type fakeUsers struct {
@@ -42,13 +42,13 @@ func (f *fakeUsers) FindByIdentifier(_ context.Context, username string) (*model
 	defer f.mu.Unlock()
 	user, ok := f.byName[username]
 	if !ok {
-		return nil, repository.ErrUserNotFound
+		return nil, nil
 	}
 	copy := *user
 	return &copy, nil
 }
 
-func (f *fakeUsers) GetByID(_ context.Context, id int64) (*model.User, error) {
+func (f *fakeUsers) Get(_ context.Context, id any) (*model.User, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, user := range f.byName {
@@ -57,11 +57,11 @@ func (f *fakeUsers) GetByID(_ context.Context, id int64) (*model.User, error) {
 			return &copy, nil
 		}
 	}
-	return nil, repository.ErrUserNotFound
+	return nil, nil
 }
 
-func (f *fakeUsers) ListEnvironments(context.Context, *model.User) ([]model.Environment, error) {
-	return append([]model.Environment(nil), f.environments...), nil
+func (f fakeAuthEnvironments) ListForUser(context.Context, int64) ([]model.Environment, error) {
+	return append([]model.Environment(nil), f.users.environments...), nil
 }
 
 func (f *fakeUsers) UpdatePasswordHash(_ context.Context, id int64, previousHash, nextHash string) (rowsAffected int64, err error) {
@@ -90,64 +90,42 @@ func newFakeRefreshTokens() *fakeRefreshTokens {
 
 func hashKey(hash []byte) string { return string(hash) }
 
-func (f *fakeRefreshTokens) CreateSession(_ context.Context, token *model.RefreshToken, _ time.Time) (rowsAffected int64, err error) {
+func (f *fakeUsers) TouchLogin(context.Context, int64, time.Time) (int64, error) { return 1, nil }
+func (f *fakeRefreshTokens) Insert(_ context.Context, token *model.RefreshToken) (int64, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	token.ID = int64(len(f.records) + 1)
+	copy := *token
+	f.records[hashKey(token.TokenHash)] = &copy
+	return 1, nil
+}
+func (f *fakeRefreshTokens) LockByHash(_ context.Context, hash []byte) (*model.RefreshToken, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	item := f.records[hashKey(hash)]
+	if item == nil {
+		return nil, nil
+	}
+	copy := *item
+	return &copy, nil
+}
+func (f *fakeRefreshTokens) Update(_ context.Context, token *model.RefreshToken) (int64, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	copy := *token
-	copy.ID = int64(len(f.records) + 1)
-	token.ID = copy.ID
 	f.records[hashKey(token.TokenHash)] = &copy
-	return
+	return 1, nil
 }
-
-func (f *fakeRefreshTokens) Rotate(_ context.Context, hash []byte, next *model.RefreshToken, now time.Time) (*model.RefreshToken, error) {
+func (f *fakeRefreshTokens) RevokeSession(_ context.Context, userID int64, sessionID string, now time.Time) (int64, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	current, ok := f.records[hashKey(hash)]
-	if !ok {
-		return nil, repository.ErrRefreshTokenNotFound
-	}
-	if current.RevokedAt != nil {
-		if current.ReplacedByID != nil {
-			f.replays++
-			for _, token := range f.records {
-				if token.UserID == current.UserID && token.SessionID == current.SessionID && token.RevokedAt == nil {
-					revoked := now
-					token.RevokedAt = &revoked
-				}
-			}
-			return nil, repository.ErrRefreshTokenReplay
-		}
-		return nil, repository.ErrRefreshTokenNotFound
-	}
-	if !now.Before(current.ExpiresAt) {
-		return nil, repository.ErrRefreshTokenExpired
-	}
-	next.ID = int64(len(f.records) + 1)
-	next.UserID = current.UserID
-	next.SessionID = current.SessionID
-	revoked := now
-	current.RevokedAt = &revoked
-	current.ReplacedByID = &next.ID
-	copy := *next
-	f.records[hashKey(next.TokenHash)] = &copy
-	return next, nil
-}
-
-func (f *fakeRefreshTokens) RevokeSessionByTokenHash(_ context.Context, hash []byte, now time.Time) (rowsAffected int64, err error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	current, ok := f.records[hashKey(hash)]
-	if !ok {
-		return
-	}
+	f.replays++
 	for _, token := range f.records {
-		if token.UserID == current.UserID && token.SessionID == current.SessionID && token.RevokedAt == nil {
-			revoked := now
-			token.RevokedAt = &revoked
+		if token.UserID == userID && token.SessionID == sessionID && token.RevokedAt == nil {
+			token.RevokedAt = &now
 		}
 	}
-	return
+	return 1, nil
 }
 
 func (f *fakeRefreshTokens) activeCount() int {
@@ -239,7 +217,7 @@ func testServiceWithTrustedProxies(t *testing.T, trustedProxies []string) (*Auth
 	if err != nil {
 		t.Fatal(err)
 	}
-	authLogic, err := logic.NewAuthLogic(cfg, users, refresh, cache.NewMemory(), serviceTransactions{}, hasher, tokens, nil)
+	authLogic, err := logic.NewAuthLogic(cfg, users, refresh, cachetest.New(t), serviceTransactions{}, hasher, tokens, nil, fakeAuthEnvironments{users: users})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -568,4 +546,9 @@ func TestRegisterRejectsForeignOriginBeforeCreatingUser(t *testing.T) {
 	if err == nil {
 		t.Fatal("registration accepted foreign origin")
 	}
+}
+
+type fakeAuthEnvironments struct {
+	repository.EnvironmentRepository
+	users *fakeUsers
 }

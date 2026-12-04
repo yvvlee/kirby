@@ -37,7 +37,10 @@ COPY --from=build /usr/share/zoneinfo /usr/share/zoneinfo
 COPY --from=build /out/kirby /kirby
 COPY --from=web-build /src/web/dist/ /srv/
 
+COPY --chmod=u=rwX,go=rX deploy/config.docker.yaml /etc/kirby/config.yaml
+
 USER 65532:65532
 EXPOSE 8080 9090
 ENTRYPOINT ["/kirby"]
-CMD ["serve", "--config", "/etc/kirby/config.yaml", "--web-root", "/srv"]
+ENV KIRBY_CONFIG_PATH=/etc/kirby/config.yaml
+CMD ["serve", "--web-root", "/srv"]

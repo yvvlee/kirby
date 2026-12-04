@@ -144,7 +144,8 @@ func newLormIntegrationFixture(t *testing.T, ctx context.Context, engine *lorm.E
 		TypeJSON:    `{"type":"string"}`,
 		Value:       "initial value",
 	}
-	_, err := NewConfigRepository(fixture.storage).Create(ctx, fixture.environment.ID, fixture.project.ID, fixture.config)
+	fixture.config.EnvironmentID = fixture.environment.ID
+	_, err := NewConfigRepository(fixture.storage).Insert(ctx, fixture.config)
 	require.NoError(t, err)
 	requireInsertedMeta(t, fixture.config.Meta)
 	return fixture
@@ -157,16 +158,17 @@ func (f *lormIntegrationFixture) createScope() (*model.Project, *model.Environme
 		Name:        "integration project",
 		Description: "initial description",
 	}
-	_, err := NewProjectRepository(f.storage).Create(f.ctx, 0, project)
+	_, err := NewProjectRepository(f.storage).Insert(f.ctx, project)
 	require.NoError(f.t, err)
 	requireInsertedMeta(f.t, project.Meta)
 	environment := &model.Environment{
+		Enabled:     true,
 		ProjectID:   project.ID,
 		Key:         "integration-" + uuid.NewString(),
 		Name:        "integration environment",
 		Description: "initial description",
 	}
-	_, err = NewEnvironmentRepository(f.storage).Create(f.ctx, environment, integrationAudit())
+	_, err = NewEnvironmentRepository(f.storage).Insert(f.ctx, environment)
 	require.NoError(f.t, err)
 	requireInsertedMeta(f.t, environment.Meta)
 	return project, environment
@@ -192,16 +194,15 @@ func verifyLormProjectEnvironment(f *lormIntegrationFixture) {
 	projects := NewProjectRepository(f.storage)
 	_, err := projects.LockByID(f.ctx, f.environment.ID, f.project.ID)
 	require.NoError(f.t, err)
-	_, err = projects.FindByID(f.ctx, f.foreign.ID, f.project.ID)
-	require.ErrorIs(f.t, err, ErrNotFound)
+	missing1, err := projects.FindByID(f.ctx, f.foreign.ID, f.project.ID)
+	require.NoError(f.t, err)
+	require.Nil(f.t, missing1)
 	page, err := projects.List(f.ctx, f.environment.ID, "", PageRequest{})
 	require.NoError(f.t, err)
 	require.EqualValues(f.t, 1, page.Total)
 	require.Len(f.t, page.Items, 1)
-	_, err = projects.Update(f.ctx, f.environment.ID, f.project.ID, ProjectUpdate{
-		Name:    f.project.Name,
-		Version: f.project.Version,
-	})
+	f.project.Description = ""
+	_, err = projects.Update(f.ctx, f.project)
 	require.NoError(f.t, err)
 	project, err := projects.FindByID(f.ctx, f.environment.ID, f.project.ID)
 	require.NoError(f.t, err)
@@ -210,13 +211,11 @@ func verifyLormProjectEnvironment(f *lormIntegrationFixture) {
 	require.Empty(f.t, project.Description)
 	require.EqualValues(f.t, 1, project.Version)
 	environments := NewEnvironmentRepository(f.storage)
-	_, err = environments.Update(f.ctx, f.environment.ID, EnvironmentUpdate{
-		Name:    f.environment.Name,
-		Enabled: false,
-		Version: f.environment.Version,
-	}, integrationAudit())
+	f.environment.Description = ""
+	f.environment.Enabled = false
+	_, err = environments.Update(f.ctx, f.environment)
 	require.NoError(f.t, err)
-	environment, err := environments.FindByID(f.ctx, f.environment.ID)
+	environment, err := environments.Get(f.ctx, f.environment.ID)
 	require.NoError(f.t, err)
 	require.Empty(f.t, environment.Description)
 	require.False(f.t, environment.Enabled)
@@ -227,41 +226,43 @@ func verifyLormConfig(f *lormIntegrationFixture) {
 	repository := NewConfigRepository(f.storage)
 	_, err := repository.LockByID(f.ctx, f.environment.ID, f.config.ID)
 	require.NoError(f.t, err)
-	_, err = repository.FindByID(f.ctx, f.foreign.ID, f.config.ID)
-	require.ErrorIs(f.t, err, ErrNotFound)
-	update := ConfigUpdate{
-		TypeJSON: `{"type":"string"}`,
-		Version:  f.config.Version,
-	}
-	_, err = repository.Update(f.ctx, f.environment.ID, f.config.ID, update)
+	missing2, err := repository.FindByID(f.ctx, f.foreign.ID, f.config.ID)
 	require.NoError(f.t, err)
-	_, err = repository.Update(f.ctx, f.environment.ID, f.config.ID, update)
-	require.ErrorIs(f.t, err, ErrNoRowsAffected)
+	require.Nil(f.t, missing2)
+	update := *f.config
+	update.TypeJSON = `{"type":"string"}`
+	update.Description = ""
+	update.IsArray = false
+	stale := update
+	_, err = repository.Update(f.ctx, &update)
+	require.NoError(f.t, err)
+	affected, err := repository.Update(f.ctx, &stale)
+	require.NoError(f.t, err)
+	require.Zero(f.t, affected)
 	config, err := repository.FindByID(f.ctx, f.environment.ID, f.config.ID)
 	require.NoError(f.t, err)
 	require.False(f.t, config.IsArray)
 	require.Empty(f.t, config.Description)
 	require.EqualValues(f.t, 1, config.Version)
-	_, err = repository.UpdateValue(f.ctx, f.environment.ID, config.ID, ConfigValueUpdate{
-		Version: config.Version,
-	})
+	config.Value = ""
+	_, err = repository.Update(f.ctx, config)
 	require.NoError(f.t, err)
 	config, err = repository.FindByID(f.ctx, f.environment.ID, config.ID)
 	require.NoError(f.t, err)
 	require.Empty(f.t, config.Value)
 	require.EqualValues(f.t, 2, config.Version)
-	f.createStructure()
-	f.createEnum()
-	_, err = repository.Delete(f.ctx, f.environment.ID, config.ID)
+	_, err = repository.Delete(f.ctx, config.ID)
 	require.NoError(f.t, err)
-	_, err = repository.FindByID(f.ctx, f.environment.ID, config.ID)
-	require.ErrorIs(f.t, err, ErrNotFound)
+	missing3, err := repository.FindByID(f.ctx, f.environment.ID, config.ID)
+	require.NoError(f.t, err)
+	require.Nil(f.t, missing3)
 	replacement := &model.Config{
-		ProjectID: f.project.ID,
-		Key:       f.config.Key,
-		TypeJSON:  `{"type":"string"}`,
+		EnvironmentID: f.environment.ID,
+		ProjectID:     f.project.ID,
+		Key:           f.config.Key,
+		TypeJSON:      `{"type":"string"}`,
 	}
-	_, err = repository.Create(f.ctx, f.environment.ID, f.project.ID, replacement)
+	_, err = repository.Insert(f.ctx, replacement)
 	require.NoError(f.t, err)
 	require.NotEqual(f.t, config.ID, replacement.ID)
 	require.EqualValues(f.t, 0, replacement.Version)
@@ -280,12 +281,13 @@ func verifyLormConfig(f *lormIntegrationFixture) {
 
 func (f *lormIntegrationFixture) createStructure() *model.Structure {
 	item := &model.Structure{
+		ConfigID:    f.config.ID,
 		Key:         "structure",
 		Name:        "Structure",
 		Description: "initial description",
 		FieldsJSON:  `[{"name":"field"}]`,
 	}
-	_, err := NewStructureRepository(f.storage).Create(f.ctx, f.environment.ID, f.config.ID, item)
+	_, err := NewStructureRepository(f.storage).Insert(f.ctx, item)
 	require.NoError(f.t, err)
 	requireInsertedMeta(f.t, item.Meta)
 	return item
@@ -294,36 +296,31 @@ func (f *lormIntegrationFixture) createStructure() *model.Structure {
 func verifyLormStructure(f *lormIntegrationFixture) {
 	repository := NewStructureRepository(f.storage)
 	item := f.createStructure()
-	_, err := repository.FindByID(f.ctx, f.foreign.ID, item.ID)
-	require.ErrorIs(f.t, err, ErrNotFound)
-	_, err = repository.Update(f.ctx, f.environment.ID, item.ID, StructureUpdate{
-		Key:        item.Key,
-		FieldsJSON: "[]",
-		Version:    item.Version,
-	})
+	item.Name = ""
+	item.Description = ""
+	item.FieldsJSON = "[]"
+	_, err := repository.Update(f.ctx, item)
 	require.NoError(f.t, err)
-	updated, err := repository.FindByID(f.ctx, f.environment.ID, item.ID)
+	updated, err := repository.Get(f.ctx, item.ID)
 	require.NoError(f.t, err)
 	require.Empty(f.t, updated.Name)
 	require.Empty(f.t, updated.Description)
 	require.JSONEq(f.t, "[]", updated.FieldsJSON)
 	require.EqualValues(f.t, 1, updated.Version)
-	_, err = repository.Delete(f.ctx, f.environment.ID, item.ID)
+	_, err = repository.Delete(f.ctx, item.ID)
 	require.NoError(f.t, err)
-	_, err = repository.FindByID(f.ctx, f.environment.ID, item.ID)
-	require.ErrorIs(f.t, err, ErrNotFound)
+	deleted, err := repository.Get(f.ctx, item.ID)
+	require.NoError(f.t, err)
+	require.Nil(f.t, deleted)
 	replacement := &model.Structure{
+		ConfigID:   f.config.ID,
 		Key:        item.Key,
 		FieldsJSON: "[]",
 	}
-	_, err = repository.Create(f.ctx, f.environment.ID, f.config.ID, replacement)
+	_, err = repository.Insert(f.ctx, replacement)
 	require.NoError(f.t, err)
 	require.NotEqual(f.t, item.ID, replacement.ID)
 	require.EqualValues(f.t, 0, replacement.Version)
-	_, err = repository.Reconcile(f.ctx, f.environment.ID, f.config.ID, nil, 0)
-	require.NoError(f.t, err)
-	_, err = repository.Reconcile(f.ctx, f.environment.ID, f.config.ID, []*model.Structure{replacement}, 0)
-	require.NoError(f.t, err)
 	page, err := repository.List(f.ctx, f.environment.ID, StructureFilter{
 		ProjectID: f.project.ID,
 		ConfigID:  f.config.ID,
@@ -337,12 +334,13 @@ func verifyLormStructure(f *lormIntegrationFixture) {
 
 func (f *lormIntegrationFixture) createEnum() *model.ConfigEnum {
 	item := &model.ConfigEnum{
+		ConfigID:    f.config.ID,
 		Key:         "enum",
 		Name:        "Enum",
 		Description: "initial description",
 		ValuesJSON:  `["initial"]`,
 	}
-	_, err := NewConfigEnumRepository(f.storage).Create(f.ctx, f.environment.ID, f.config.ID, item)
+	_, err := NewConfigEnumRepository(f.storage).Insert(f.ctx, item)
 	require.NoError(f.t, err)
 	requireInsertedMeta(f.t, item.Meta)
 	return item
@@ -351,36 +349,31 @@ func (f *lormIntegrationFixture) createEnum() *model.ConfigEnum {
 func verifyLormEnum(f *lormIntegrationFixture) {
 	repository := NewConfigEnumRepository(f.storage)
 	item := f.createEnum()
-	_, err := repository.FindByID(f.ctx, f.foreign.ID, item.ID)
-	require.ErrorIs(f.t, err, ErrNotFound)
-	_, err = repository.Update(f.ctx, f.environment.ID, item.ID, ConfigEnumUpdate{
-		Key:        item.Key,
-		ValuesJSON: "[]",
-		Version:    item.Version,
-	})
+	item.Name = ""
+	item.Description = ""
+	item.ValuesJSON = "[]"
+	_, err := repository.Update(f.ctx, item)
 	require.NoError(f.t, err)
-	updated, err := repository.FindByID(f.ctx, f.environment.ID, item.ID)
+	updated, err := repository.Get(f.ctx, item.ID)
 	require.NoError(f.t, err)
 	require.Empty(f.t, updated.Name)
 	require.Empty(f.t, updated.Description)
 	require.JSONEq(f.t, "[]", updated.ValuesJSON)
 	require.EqualValues(f.t, 1, updated.Version)
-	_, err = repository.Delete(f.ctx, f.environment.ID, item.ID)
+	_, err = repository.Delete(f.ctx, item.ID)
 	require.NoError(f.t, err)
-	_, err = repository.FindByID(f.ctx, f.environment.ID, item.ID)
-	require.ErrorIs(f.t, err, ErrNotFound)
+	deleted, err := repository.Get(f.ctx, item.ID)
+	require.NoError(f.t, err)
+	require.Nil(f.t, deleted)
 	replacement := &model.ConfigEnum{
+		ConfigID:   f.config.ID,
 		Key:        item.Key,
 		ValuesJSON: "[]",
 	}
-	_, err = repository.Create(f.ctx, f.environment.ID, f.config.ID, replacement)
+	_, err = repository.Insert(f.ctx, replacement)
 	require.NoError(f.t, err)
 	require.NotEqual(f.t, item.ID, replacement.ID)
 	require.EqualValues(f.t, 0, replacement.Version)
-	_, err = repository.Reconcile(f.ctx, f.environment.ID, f.config.ID, nil, 0)
-	require.NoError(f.t, err)
-	_, err = repository.Reconcile(f.ctx, f.environment.ID, f.config.ID, []*model.ConfigEnum{replacement}, 0)
-	require.NoError(f.t, err)
 	page, err := repository.List(f.ctx, f.environment.ID, ConfigEnumFilter{
 		ProjectID: f.project.ID,
 		ConfigID:  f.config.ID,
@@ -394,11 +387,14 @@ func verifyLormEnum(f *lormIntegrationFixture) {
 
 func (f *lormIntegrationFixture) createSnapshot() *model.Snapshot {
 	item := &model.Snapshot{
+		Status:    model.SnapshotStatusUnreleased,
+		ProjectID: f.project.ID,
+		ConfigID:  f.config.ID,
 		ConfigKey: f.config.Key,
 		Content:   "{}",
 		TagsJSON:  "[]",
 	}
-	_, err := NewSnapshotRepository(f.storage).Create(f.ctx, f.environment.ID, f.project.ID, f.config.ID, item)
+	_, err := NewSnapshotRepository(f.storage).Insert(f.ctx, item)
 	require.NoError(f.t, err)
 	requireInsertedMeta(f.t, item.Meta)
 	return item
@@ -410,11 +406,16 @@ func verifyLormSnapshot(f *lormIntegrationFixture) {
 	second := f.createSnapshot()
 	_, err := repository.LockByID(f.ctx, f.environment.ID, first.ID)
 	require.NoError(f.t, err)
-	_, err = repository.FindByID(f.ctx, f.foreign.ID, first.ID)
-	require.ErrorIs(f.t, err, ErrNotFound)
-	_, err = repository.SetCurrent(f.ctx, f.environment.ID, f.config.ID, first.ID, 0)
+	missing4, err := repository.FindByID(f.ctx, f.foreign.ID, first.ID)
 	require.NoError(f.t, err)
-	_, err = repository.SetCurrent(f.ctx, f.environment.ID, f.config.ID, second.ID, 0)
+	require.Nil(f.t, missing4)
+	first.IsUsing = true
+	_, err = repository.Update(f.ctx, first)
+	require.NoError(f.t, err)
+	_, err = repository.ClearCurrent(f.ctx, f.config.ID, second.ID, 0)
+	require.NoError(f.t, err)
+	second.IsUsing = true
+	_, err = repository.Update(f.ctx, second)
 	require.NoError(f.t, err)
 	previous, err := repository.FindByID(f.ctx, f.environment.ID, first.ID)
 	require.NoError(f.t, err)
@@ -427,10 +428,11 @@ func verifyLormSnapshot(f *lormIntegrationFixture) {
 	require.Equal(f.t, second.ID, current.ID)
 	require.EqualValues(f.t, 1, current.Version)
 	verifyLormPublicationTimes(f, current)
-	_, err = repository.Delete(f.ctx, f.environment.ID, first.ID)
+	_, err = repository.Delete(f.ctx, first.ID)
 	require.NoError(f.t, err)
-	_, err = repository.FindByID(f.ctx, f.environment.ID, first.ID)
-	require.ErrorIs(f.t, err, ErrNotFound)
+	missing5, err := repository.FindByID(f.ctx, f.environment.ID, first.ID)
+	require.NoError(f.t, err)
+	require.Nil(f.t, missing5)
 	page, err := repository.List(f.ctx, f.environment.ID, SnapshotFilter{
 		ProjectID: f.project.ID,
 		ConfigID:  f.config.ID,
@@ -440,33 +442,27 @@ func verifyLormSnapshot(f *lormIntegrationFixture) {
 }
 
 func verifyLormPublicationTimes(f *lormIntegrationFixture, snapshot *model.Snapshot) {
-	repository := NewSnapshotPublicationRepository(f.storage)
-	changedAt := time.Now().In(time.FixedZone("integration UTC+8", 8*60*60))
-	update := SnapshotPublicationUpdate{
-		EnvironmentID:   f.environment.ID,
-		ConfigID:        f.config.ID,
-		SnapshotID:      snapshot.ID,
-		ExpectedVersion: snapshot.Version,
-		ChangedAt:       changedAt,
-	}
-	_, err := repository.SetReleased(f.ctx, update)
+	snapshots := NewSnapshotRepository(f.storage)
+	changedAt := time.Now().UTC()
+	oldVersion := snapshot.Version
+	snapshot.Status = model.SnapshotStatusReleased
+	snapshot.PublishedAt = &changedAt
+	_, err := snapshots.Update(f.ctx, snapshot)
 	require.NoError(f.t, err)
-	released, err := NewSnapshotRepository(f.storage).FindByID(f.ctx, f.environment.ID, snapshot.ID)
+	released, err := snapshots.FindByID(f.ctx, f.environment.ID, snapshot.ID)
 	require.NoError(f.t, err)
-	require.NotNil(f.t, released.PublishedAt)
 	require.WithinDuration(f.t, changedAt, *released.PublishedAt, time.Microsecond)
-	require.WithinDuration(f.t, changedAt, released.UpdatedAt, time.Microsecond)
-	require.Equal(f.t, snapshot.Version+1, released.Version)
-	update.ExpectedVersion = released.Version
-	update.ChangedAt = changedAt.Add(time.Second)
-	_, err = repository.SetUnreleased(f.ctx, update)
+	require.Equal(f.t, oldVersion+1, released.Version)
+	released.Status = model.SnapshotStatusUnreleased
+	released.PublishedAt = nil
+	released.PublishedBy = nil
+	_, err = snapshots.Update(f.ctx, released)
 	require.NoError(f.t, err)
-	unreleased, err := NewSnapshotRepository(f.storage).FindByID(f.ctx, f.environment.ID, snapshot.ID)
+	unreleased, err := snapshots.FindByID(f.ctx, f.environment.ID, snapshot.ID)
 	require.NoError(f.t, err)
 	require.Nil(f.t, unreleased.PublishedAt)
 	require.Nil(f.t, unreleased.PublishedBy)
-	require.WithinDuration(f.t, update.ChangedAt, unreleased.UpdatedAt, time.Microsecond)
-	require.Equal(f.t, released.Version+1, unreleased.Version)
+	require.Equal(f.t, oldVersion+2, unreleased.Version)
 	verifyLormRuntimeVersionTime(f)
 }
 
@@ -476,7 +472,7 @@ func verifyLormRuntimeVersionTime(f *lormIntegrationFixture) {
 	_, err := f.storage.CoreDB.Update[*model.Config]().ID(f.config.ID).
 		Set(fields.UpdatedAt(), previous).Exec(f.ctx)
 	require.NoError(f.t, err)
-	_, err = NewSnapshotPublicationRepository(f.storage).IncrementRuntimeVersion(f.ctx, f.environment.ID, f.config.ID)
+	_, err = NewConfigRepository(f.storage).IncrementRuntimeVersion(f.ctx, f.environment.ID, f.config.ID)
 	require.NoError(f.t, err)
 	updated, err := NewConfigRepository(f.storage).FindByID(f.ctx, f.environment.ID, f.config.ID)
 	require.NoError(f.t, err)
@@ -488,11 +484,13 @@ func verifyLormRuntimeVersionTime(f *lormIntegrationFixture) {
 func verifyLormAPIKey(f *lormIntegrationFixture) {
 	repository := NewProjectAPIKeyRepository(f.storage)
 	key := &model.ProjectAPIKey{
-		Name:         "integration credential",
-		SecretHash:   bytes.Repeat([]byte{1}, 32),
-		SecretSuffix: "1234",
+		EnvironmentID: f.environment.ID,
+		ProjectID:     f.project.ID,
+		Name:          "integration credential",
+		SecretHash:    bytes.Repeat([]byte{1}, 32),
+		SecretSuffix:  "1234",
 	}
-	_, err := repository.Create(f.ctx, f.environment.ID, f.project.ID, key)
+	_, err := repository.Insert(f.ctx, key)
 	require.NoError(f.t, err)
 	require.Positive(f.t, key.ID)
 	require.False(f.t, key.CreatedAt.IsZero())
@@ -501,8 +499,9 @@ func verifyLormAPIKey(f *lormIntegrationFixture) {
 	require.Len(f.t, keys, 1)
 	_, err = repository.LockByID(f.ctx, f.environment.ID, f.project.ID, key.ID)
 	require.NoError(f.t, err)
-	_, err = repository.FindByID(f.ctx, f.foreign.ID, f.project.ID, key.ID)
-	require.ErrorIs(f.t, err, ErrNotFound)
+	missing6, err := repository.FindByID(f.ctx, f.foreign.ID, f.project.ID, key.ID)
+	require.NoError(f.t, err)
+	require.Nil(f.t, missing6)
 	usedAt := time.Now().In(time.FixedZone("integration UTC+8", 8*60*60))
 	_, err = repository.MarkUsed(f.ctx, key.SecretHash, usedAt)
 	require.NoError(f.t, err)
@@ -511,42 +510,24 @@ func verifyLormAPIKey(f *lormIntegrationFixture) {
 	require.NotNil(f.t, used.LastUsedAt)
 	require.WithinDuration(f.t, usedAt, *used.LastUsedAt, time.Microsecond)
 	require.WithinDuration(f.t, usedAt, used.UpdatedAt, time.Microsecond)
-	mutation := APIKeyMutation{
-		EnvironmentID:     f.foreign.ID,
-		ProjectID:         f.project.ID,
-		KeyID:             key.ID,
-		CurrentSecretHash: key.SecretHash,
-	}
-	replacement := &model.ProjectAPIKey{
-		RecordMeta: model.RecordMeta{
-			UpdatedAt: usedAt.Add(time.Second),
-		},
-		SecretHash:   bytes.Repeat([]byte{2}, 32),
-		SecretSuffix: "5678",
-	}
-	_, err = repository.Rotate(f.ctx, mutation, replacement)
-	require.ErrorIs(f.t, err, ErrNoRowsAffected)
-	mutation.EnvironmentID = f.environment.ID
-	_, err = repository.Rotate(f.ctx, mutation, replacement)
+	replacement := *used
+	replacement.SecretHash = bytes.Repeat([]byte{2}, 32)
+	replacement.SecretSuffix = "5678"
+	replacement.LastUsedAt = nil
+	_, err = repository.Update(f.ctx, &replacement)
 	require.NoError(f.t, err)
 	rotated, err := repository.FindByID(f.ctx, f.environment.ID, f.project.ID, key.ID)
 	require.NoError(f.t, err)
 	require.Equal(f.t, replacement.SecretHash, rotated.SecretHash)
 	require.Nil(f.t, rotated.LastUsedAt)
-	require.WithinDuration(f.t, replacement.UpdatedAt, rotated.UpdatedAt, time.Microsecond)
-	mutation.CurrentSecretHash = rotated.SecretHash
-	mutation.EnvironmentID = f.foreign.ID
-	revokedAt := usedAt.Add(2 * time.Second)
-	_, err = repository.Revoke(f.ctx, mutation, revokedAt)
-	require.ErrorIs(f.t, err, ErrNoRowsAffected)
-	mutation.EnvironmentID = f.environment.ID
-	_, err = repository.Revoke(f.ctx, mutation, revokedAt)
+	revokedAt := time.Now().UTC()
+	rotated.RevokedAt = &revokedAt
+	_, err = repository.Update(f.ctx, rotated)
 	require.NoError(f.t, err)
 	revoked, err := repository.FindByID(f.ctx, f.environment.ID, f.project.ID, key.ID)
 	require.NoError(f.t, err)
-	require.NotNil(f.t, revoked.RevokedAt)
 	require.WithinDuration(f.t, revokedAt, *revoked.RevokedAt, time.Microsecond)
-	require.WithinDuration(f.t, revokedAt, revoked.UpdatedAt, time.Microsecond)
+
 }
 
 func verifyLormInsertTimestamps(f *lormIntegrationFixture) {
@@ -562,13 +543,15 @@ func verifyLormInsertTimestamps(f *lormIntegrationFixture) {
 		Name: "timestamp project",
 	}
 	projects := NewProjectRepository(f.storage)
-	_, err := projects.Create(f.ctx, 0, project)
+	_, err := projects.Insert(f.ctx, project)
 	require.NoError(f.t, err)
 	loadedProject, err := projects.FindByID(f.ctx, 0, project.ID)
 	require.NoError(f.t, err)
 	require.WithinDuration(f.t, createdAt, loadedProject.CreatedAt, time.Microsecond)
 	require.WithinDuration(f.t, updatedAt, loadedProject.UpdatedAt, time.Microsecond)
 	key := &model.ProjectAPIKey{
+		EnvironmentID: f.environment.ID,
+		ProjectID:     f.project.ID,
 		RecordMeta: model.RecordMeta{
 			CreatedAt: createdAt,
 			UpdatedAt: updatedAt,
@@ -578,7 +561,7 @@ func verifyLormInsertTimestamps(f *lormIntegrationFixture) {
 		SecretSuffix: "9012",
 	}
 	keys := NewProjectAPIKeyRepository(f.storage)
-	_, err = keys.Create(f.ctx, f.environment.ID, f.project.ID, key)
+	_, err = keys.Insert(f.ctx, key)
 	require.NoError(f.t, err)
 	loadedKey, err := keys.FindByID(f.ctx, f.environment.ID, f.project.ID, key.ID)
 	require.NoError(f.t, err)
@@ -596,9 +579,9 @@ func verifyLormInsertTimestamps(f *lormIntegrationFixture) {
 		RequestHash:         bytes.Repeat([]byte{4}, 32),
 		Status:              model.ImportStatusPending,
 	}
-	_, created, err := NewImportRecordRepository(f.storage).Claim(f.ctx, record)
+	rows, err := NewImportRecordRepository(f.storage).Insert(f.ctx, record)
 	require.NoError(f.t, err)
-	require.True(f.t, created)
+	require.EqualValues(f.t, 1, rows)
 	loadedRecord, err := f.storage.CoreDB.Repository[*model.ImportRecord]().Get(f.ctx, record.ID)
 	require.NoError(f.t, err)
 	require.WithinDuration(f.t, createdAt, loadedRecord.CreatedAt, time.Microsecond)
@@ -612,58 +595,54 @@ func verifyLormSiblingEnvironment(f *lormIntegrationFixture) {
 		Name:      "Sibling",
 		Enabled:   true,
 	}
-	_, err := NewEnvironmentRepository(f.storage).Create(f.ctx, sibling, integrationAudit())
+	_, err := NewEnvironmentRepository(f.storage).Insert(f.ctx, sibling)
 	require.NoError(f.t, err)
 	configs := NewConfigRepository(f.storage)
-	_, err = configs.FindByID(f.ctx, sibling.ID, f.config.ID)
-	require.ErrorIs(f.t, err, ErrNotFound)
-	_, err = configs.UpdateValue(f.ctx, sibling.ID, f.config.ID, ConfigValueUpdate{})
-	require.ErrorIs(f.t, err, ErrNotFound)
-	_, err = configs.Delete(f.ctx, sibling.ID, f.config.ID)
-	require.ErrorIs(f.t, err, ErrNotFound)
+	missing7, err := configs.FindByID(f.ctx, sibling.ID, f.config.ID)
+	require.NoError(f.t, err)
+	require.Nil(f.t, missing7)
 	other := &model.Config{
-		ProjectID: f.project.ID,
-		Key:       f.config.Key,
-		Value:     "sibling value",
-		TypeJSON:  `{}`,
+		EnvironmentID: sibling.ID,
+		ProjectID:     f.project.ID,
+		Key:           f.config.Key,
+		Value:         "sibling value",
+		TypeJSON:      `{}`,
 	}
-	_, err = configs.Create(f.ctx, sibling.ID, f.project.ID, other)
+	_, err = configs.Insert(f.ctx, other)
 	require.NoError(f.t, err)
 	require.NotEqual(f.t, f.config.ID, other.ID)
 	snapshot := f.createSnapshot()
-	_, err = NewSnapshotRepository(f.storage).FindByID(f.ctx, sibling.ID, snapshot.ID)
-	require.ErrorIs(f.t, err, ErrNotFound)
+	missing8, err := NewSnapshotRepository(f.storage).FindByID(f.ctx, sibling.ID, snapshot.ID)
+	require.NoError(f.t, err)
+	require.Nil(f.t, missing8)
 	keys := NewProjectAPIKeyRepository(f.storage)
 	key := &model.ProjectAPIKey{
-		Name:         "isolated",
-		SecretHash:   make([]byte, 32),
-		SecretSuffix: "test",
+		EnvironmentID: f.environment.ID,
+		ProjectID:     f.project.ID,
+		Name:          "isolated",
+		SecretHash:    make([]byte, 32),
+		SecretSuffix:  "test",
 	}
-	_, err = keys.Create(f.ctx, f.environment.ID, f.project.ID, key)
+	_, err = keys.Insert(f.ctx, key)
 	require.NoError(f.t, err)
-	_, err = keys.FindByID(f.ctx, sibling.ID, f.project.ID, key.ID)
-	require.ErrorIs(f.t, err, ErrNotFound)
+	missing9, err := keys.FindByID(f.ctx, sibling.ID, f.project.ID, key.ID)
+	require.NoError(f.t, err)
+	require.Nil(f.t, missing9)
 	listed, err := keys.List(f.ctx, sibling.ID, f.project.ID)
 	require.NoError(f.t, err)
 	require.Empty(f.t, listed)
-	selected, err := keys.FindRuntimeConfig(f.ctx, sibling.ID, f.project.ID, other.Key)
+	selected, err := NewConfigRepository(f.storage).FindRuntimeConfig(f.ctx, sibling.ID, f.project.ID, other.Key)
 	require.NoError(f.t, err)
 	require.Equal(f.t, other.ID, selected.ID)
-	_, err = keys.Revoke(f.ctx, APIKeyMutation{
-		EnvironmentID:     sibling.ID,
-		ProjectID:         f.project.ID,
-		KeyID:             key.ID,
-		CurrentSecretHash: key.SecretHash,
-	}, time.Now())
-	require.ErrorIs(f.t, err, ErrNoRowsAffected)
-	_, err = keys.FindRuntimeProject(f.ctx, sibling.ID, f.project.ID)
+	locked, err := keys.LockByID(f.ctx, sibling.ID, f.project.ID, key.ID)
 	require.NoError(f.t, err)
-	_, err = NewEnvironmentRepository(f.storage).Update(f.ctx, sibling.ID, EnvironmentUpdate{
-		Name:    sibling.Name,
-		Enabled: false,
-		Version: sibling.Version,
-	}, integrationAudit())
+	require.Nil(f.t, locked)
+	_, err = NewProjectRepository(f.storage).FindRuntimeProject(f.ctx, sibling.ID, f.project.ID)
 	require.NoError(f.t, err)
-	_, err = keys.FindRuntimeProject(f.ctx, sibling.ID, f.project.ID)
-	require.ErrorIs(f.t, err, ErrNotFound)
+	sibling.Enabled = false
+	_, err = NewEnvironmentRepository(f.storage).Update(f.ctx, sibling)
+	require.NoError(f.t, err)
+	missing10, err := NewProjectRepository(f.storage).FindRuntimeProject(f.ctx, sibling.ID, f.project.ID)
+	require.NoError(f.t, err)
+	require.Nil(f.t, missing10)
 }

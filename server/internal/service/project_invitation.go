@@ -45,6 +45,9 @@ func (s *ProjectInvitationService) authorize(ctx context.Context, projectID int6
 	}
 	member, err := s.members.Get(ctx, projectID, actor.UserID)
 	if err != nil {
+		return 0, err
+	}
+	if member == nil {
 		return 0, permission.ErrForbidden
 	}
 	if member.Role != "OWNER" && member.Role != "MAINTAINER" {
@@ -65,9 +68,12 @@ func (s *ProjectInvitationService) CreateProjectInvitation(ctx context.Context, 
 	if err != nil {
 		return nil, apiError(err)
 	}
-	settings, err := s.settings.Get(ctx)
+	settings, err := s.settings.Get(ctx, 1)
 	if err != nil {
 		return nil, apiError(err)
+	}
+	if settings == nil {
+		return nil, apiError(repository.Missing("application settings"))
 	}
 	if !settings.AllowSelfRegistration {
 		return nil, apiError(permission.ErrForbidden)
@@ -86,13 +92,18 @@ func (s *ProjectInvitationService) CreateProjectInvitation(ctx context.Context, 
 		ExpiresAt: time.Now().UTC().Add(24 * time.Hour),
 	}
 	if err := s.transactions.TX(ctx, func(txctx context.Context) error {
-		if _, err := s.projects.LockByID(txctx, 0, item.ProjectID); err != nil {
+		scope, err := s.projects.LockByID(txctx, 0, item.ProjectID)
+		if err != nil {
 			return err
+		}
+		if scope == nil {
+			return repository.Missing("project")
 		}
 		if _, err := s.authorizeLocked(txctx, item.ProjectID, item.Role); err != nil {
 			return err
 		}
-		return s.invitations.Create(txctx, item)
+		_, err = s.invitations.Insert(txctx, item)
+		return repository.ClassifyKeyWriteError("project invitation", err)
 	}); err != nil {
 		return nil, apiError(err)
 	}
@@ -103,7 +114,14 @@ func (s *ProjectInvitationService) CreateProjectInvitation(ctx context.Context, 
 
 func (s *ProjectInvitationService) active(ctx context.Context, token string) (*model.ProjectInvitation, error) {
 	hash := sha256.Sum256([]byte(token))
-	return s.invitations.GetActive(ctx, hash[:], time.Now().UTC())
+	item, err := s.invitations.GetActive(ctx, hash[:], time.Now().UTC())
+	if err != nil {
+		return nil, err
+	}
+	if item == nil {
+		return nil, repository.Missing("project invitation")
+	}
+	return item, nil
 }
 
 // GetProjectInvitation previews a link without joining.
@@ -134,8 +152,12 @@ func (s *ProjectInvitationService) AcceptProjectInvitation(ctx context.Context, 
 		if err != nil {
 			return err
 		}
-		if _, err := s.projects.LockByID(txctx, 0, item.ProjectID); err != nil {
+		scope, err := s.projects.LockByID(txctx, 0, item.ProjectID)
+		if err != nil {
 			return err
+		}
+		if scope == nil {
+			return repository.Missing("project")
 		}
 		if err := s.validCreator(txctx, item); err != nil {
 			return err
@@ -143,12 +165,13 @@ func (s *ProjectInvitationService) AcceptProjectInvitation(ctx context.Context, 
 		if err := s.invitations.Accept(txctx, item.ID, actor.UserID, time.Now().UTC()); err != nil {
 			return err
 		}
-		return s.members.Add(txctx, &model.ProjectMember{
+		_, err = s.members.Insert(txctx, &model.ProjectMember{
 			ProjectID: item.ProjectID,
 			UserID:    actor.UserID,
 			Role:      item.Role,
 			CreatedBy: item.CreatedBy,
 		})
+		return repository.ClassifyKeyWriteError("project member", err)
 	})
 	if err != nil {
 		return nil, apiError(err)
@@ -169,13 +192,24 @@ func (s *ProjectInvitationService) RevokeProjectInvitation(ctx context.Context, 
 		return nil, apiError(err)
 	}
 	if err := s.transactions.TX(ctx, func(txctx context.Context) error {
-		if _, err := s.projects.LockByID(txctx, 0, item.ProjectID); err != nil {
+		scope, err := s.projects.LockByID(txctx, 0, item.ProjectID)
+		if err != nil {
 			return err
+		}
+		if scope == nil {
+			return repository.Missing("project")
 		}
 		if _, err := s.authorizeLocked(txctx, item.ProjectID, item.Role); err != nil {
 			return err
 		}
-		return s.invitations.Revoke(txctx, item.ID)
+		item, err = s.active(txctx, req.Token)
+		if err != nil {
+			return err
+		}
+		now := time.Now().UTC()
+		item.RevokedAt = &now
+		_, err = s.invitations.Update(txctx, item)
+		return repository.WrapDatabaseError(err)
 	}); err != nil {
 		return nil, apiError(err)
 	}
@@ -193,6 +227,9 @@ func invitationReply(item *model.ProjectInvitation) *adminv1.ProjectInvitationRe
 func (s *ProjectInvitationService) validCreator(ctx context.Context, item *model.ProjectInvitation) error {
 	member, err := s.members.GetForUpdate(ctx, item.ProjectID, item.CreatedBy)
 	if err != nil {
+		return err
+	}
+	if member == nil {
 		return permission.ErrForbidden
 	}
 	if member.Role != "OWNER" && member.Role != "MAINTAINER" {

@@ -65,11 +65,26 @@ func (m *ApplicationSecrets) LormBeforeUpdate(now lorm.HookTime) (lorm.UpdatePla
 		Increment: make([]string, 0, 1),
 	}
 	plan.PrimaryKeyCount++
-	plan.Where = append(plan.Where, lorm.ColumnValue{Column: "id", Value: m.ID})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "jwt_key_id", Value: m.JWTKeyID})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "jwt_signing_key", Value: m.JWTSigningKey})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "api_key_pepper", Value: m.APIKeyPepper})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "admin_initialized", Value: m.AdminInitialized})
+	plan.Where = append(plan.Where, lorm.ColumnValue{
+		Column: "id",
+		Value:  m.ID,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "jwt_key_id",
+		Value:  m.JWTKeyID,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "jwt_signing_key",
+		Value:  m.JWTSigningKey,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "api_key_pepper",
+		Value:  m.APIKeyPepper,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "admin_initialized",
+		Value:  m.AdminInitialized,
+	})
 	return plan, nil
 }
 
@@ -135,7 +150,7 @@ func (f *ApplicationSecrets_Fields) All() []string {
 	}
 }
 
-const _lorm_file_application_secrets_f98c7d86_raw = `{"Path":"application_secrets.go","LormImportAlias":"lorm","Package":"model","Imports":[{"Path":"\"context\"","Alias":""},{"Path":"\"crypto/rand\"","Alias":""},{"Path":"\"database/sql\"","Alias":""},{"Path":"\"encoding/hex\"","Alias":""},{"Path":"\"fmt\"","Alias":""},{"Path":"\"github.com/yvvlee/lorm\"","Alias":""}],"Structs":[{"Name":"ApplicationSecrets","TableName":"application_secrets","Fields":[{"Name":"ID","FullName":"ID","DBField":"id","Type":"int64","Flag":1},{"Name":"JWTKeyID","FullName":"JWTKeyID","DBField":"jwt_key_id","Type":"string","Flag":0},{"Name":"JWTSigningKey","FullName":"JWTSigningKey","DBField":"jwt_signing_key","Type":"string","Flag":0},{"Name":"APIKeyPepper","FullName":"APIKeyPepper","DBField":"api_key_pepper","Type":"string","Flag":0},{"Name":"AdminInitialized","FullName":"AdminInitialized","DBField":"admin_initialized","Type":"bool","Flag":0}],"PrimaryKeys":["id"]}]}`
+const _lorm_file_application_secrets_f98c7d86_raw = "{\"Path\":\"application_secrets.go\",\"LormImportAlias\":\"lorm\",\"Package\":\"model\",\"Imports\":[{\"Path\":\"\\\"context\\\"\",\"Alias\":\"\"},{\"Path\":\"\\\"crypto/rand\\\"\",\"Alias\":\"\"},{\"Path\":\"\\\"database/sql\\\"\",\"Alias\":\"\"},{\"Path\":\"\\\"encoding/hex\\\"\",\"Alias\":\"\"},{\"Path\":\"\\\"fmt\\\"\",\"Alias\":\"\"},{\"Path\":\"\\\"github.com/yvvlee/lorm\\\"\",\"Alias\":\"\"}],\"Structs\":[{\"Name\":\"ApplicationSecrets\",\"TableName\":\"application_secrets\",\"Fields\":[{\"Name\":\"ID\",\"FullName\":\"ID\",\"DBField\":\"id\",\"Type\":\"int64\",\"Flag\":1},{\"Name\":\"JWTKeyID\",\"FullName\":\"JWTKeyID\",\"DBField\":\"jwt_key_id\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"JWTSigningKey\",\"FullName\":\"JWTSigningKey\",\"DBField\":\"jwt_signing_key\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"APIKeyPepper\",\"FullName\":\"APIKeyPepper\",\"DBField\":\"api_key_pepper\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"AdminInitialized\",\"FullName\":\"AdminInitialized\",\"DBField\":\"admin_initialized\",\"Type\":\"bool\",\"Flag\":0}],\"PrimaryKeys\":[\"id\"]}]}"
 
 var _lorm_file_application_secrets_f98c7d86_model_descriptor_map = func() map[string]*lorm.ModelDescriptor {
 	var file lorm.FileDescriptor

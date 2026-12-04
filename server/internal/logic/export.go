@@ -45,6 +45,9 @@ func (l *ExportLogic) Export(ctx context.Context, param *entity.ExportSnapshotPa
 	if err != nil {
 		return nil, err
 	}
+	if snapshot == nil {
+		return nil, repository.Missing("snapshot")
+	}
 	content, err := ValidateSnapshot(snapshot)
 	if err != nil {
 		return nil, err

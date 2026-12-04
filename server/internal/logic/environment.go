@@ -2,6 +2,7 @@ package logic
 
 import (
 	"context"
+	"strconv"
 
 	commonv1 "github.com/yvvlee/kirby/server/api/common"
 	"github.com/yvvlee/kirby/server/internal/converter"
@@ -19,6 +20,8 @@ type environmentAuthorizer interface {
 }
 
 type EnvironmentLogic struct {
+	audits         repository.AuditLogRepository
+	grants         repository.EnvironmentPermissionRepository
 	projectMembers repository.ProjectMemberRepository
 	environments   repository.EnvironmentRepository
 	users          repository.UserRepository
@@ -28,10 +31,12 @@ type EnvironmentLogic struct {
 
 // NewEnvironmentLogic constructs the EnvironmentLogic with explicit application dependencies.
 //
-// Parameters: environments, users, and members provide persistence; permissions authorizes operations; transactions commits writes and audits together.
+// Parameters: audits records changes; grants persists the initial permission matrix; environments, users, and members provide persistence; permissions authorizes operations; transactions commits writes and audits together.
 // Returns: the configured EnvironmentLogic.
 // Throws: none.
 func NewEnvironmentLogic(
+	audits repository.AuditLogRepository,
+	grants repository.EnvironmentPermissionRepository,
 	environments repository.EnvironmentRepository,
 	users repository.UserRepository,
 	permissions environmentAuthorizer,
@@ -39,6 +44,8 @@ func NewEnvironmentLogic(
 	projectMembers repository.ProjectMemberRepository,
 ) *EnvironmentLogic {
 	return &EnvironmentLogic{
+		audits:         audits,
+		grants:         grants,
 		projectMembers: projectMembers,
 		environments:   environments,
 		users:          users,
@@ -53,11 +60,14 @@ func NewEnvironmentLogic(
 // Returns: visible environments, or an authorization, database, or conversion error.
 // Throws: none; failures are returned as errors.
 func (l *EnvironmentLogic) List(ctx context.Context, actor permission.Actor) ([]*commonv1.Environment, error) {
-	user, err := l.users.GetByID(ctx, actor.UserID)
+	user, err := l.users.Get(ctx, actor.UserID)
 	if err != nil {
 		return nil, err
 	}
-	items, err := l.users.ListEnvironments(ctx, user)
+	if user == nil {
+		return nil, repository.ErrUserNotFound
+	}
+	items, err := l.environments.ListForUser(ctx, user.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -84,14 +94,22 @@ func (l *EnvironmentLogic) Create(ctx context.Context, param *entity.CreateEnvir
 	environment.UpdatedBy = actor.UserID
 	environment.Enabled = true
 	if err := l.transactions.TX(ctx, func(txctx context.Context) error {
-		_, err := l.environments.Create(txctx, environment, environmentAudit(actor, "environment.create", "environment"))
-		return err
+		if err := writeModel("environment", l.environments.Insert, txctx, environment); err != nil {
+			return err
+		}
+		if err := l.initializeGrants(txctx, environment); err != nil {
+			return err
+		}
+		return l.recordEnvironmentAudit(txctx, actor, "environment.create", environment.ID)
 	}); err != nil {
 		return nil, err
 	}
-	created, err := l.environments.FindByID(ctx, environment.ID)
+	created, err := l.environments.Get(ctx, environment.ID)
 	if err != nil {
 		return nil, err
+	}
+	if created == nil {
+		return nil, repository.Missing("environment")
 	}
 	return converter.EnvironmentToProto(created)
 }
@@ -103,24 +121,38 @@ func (l *EnvironmentLogic) Create(ctx context.Context, param *entity.CreateEnvir
 // Throws: none; failures are returned as errors.
 func (l *EnvironmentLogic) Update(ctx context.Context, param *entity.UpdateEnvironmentParam) (*commonv1.Environment, error) {
 	actor := param.Actor
-	current, err := l.environments.FindByID(ctx, param.EnvironmentID)
+	current, err := l.environments.Get(ctx, param.EnvironmentID)
 	if err != nil {
 		return nil, err
+	}
+	if current == nil {
+		return nil, repository.Missing("environment")
 	}
 	if err := l.requireProjectOwner(ctx, actor.UserID, current.ProjectID); err != nil {
 		return nil, err
 	}
 	update := param.Update
-	update.UpdatedBy = actor.UserID
+	if current.Version != update.Version {
+		return nil, repository.Unchanged("environment")
+	}
+	current.Name = update.Name
+	current.Description = update.Description
+	current.Enabled = update.Enabled
+	current.UpdatedBy = actor.UserID
 	if err := l.transactions.TX(ctx, func(txctx context.Context) error {
-		_, err := l.environments.Update(txctx, param.EnvironmentID, update, environmentAudit(actor, "environment.update", "environment"))
-		return err
+		if err := writeModel("environment", l.environments.Update, txctx, current); err != nil {
+			return err
+		}
+		return l.recordEnvironmentAudit(txctx, actor, "environment.update", current.ID)
 	}); err != nil {
 		return nil, err
 	}
-	updated, err := l.environments.FindByID(ctx, param.EnvironmentID)
+	updated, err := l.environments.Get(ctx, param.EnvironmentID)
 	if err != nil {
 		return nil, err
+	}
+	if updated == nil {
+		return nil, repository.Missing("environment")
 	}
 	return converter.EnvironmentToProto(updated)
 }
@@ -131,9 +163,12 @@ func (l *EnvironmentLogic) Update(ctx context.Context, param *entity.UpdateEnvir
 // Returns: nil for matching ownership, ErrNotFound for mismatches, or a database error.
 // Throws: none; failures are returned as errors.
 func (l *EnvironmentLogic) VerifyProject(ctx context.Context, environmentID, projectID int64) error {
-	item, err := l.environments.FindByID(ctx, environmentID)
+	item, err := l.environments.Get(ctx, environmentID)
 	if err != nil {
 		return err
+	}
+	if item == nil {
+		return repository.Missing("environment")
 	}
 	if item.ProjectID != projectID {
 		return repository.Missing("environment")
@@ -179,8 +214,45 @@ func (l *EnvironmentLogic) requireProjectOwner(ctx context.Context, userID, proj
 	if err != nil {
 		return err
 	}
-	if member.Role != string(permission.ProjectRoleOwner) {
+	if member == nil || member.Role != string(permission.ProjectRoleOwner) {
 		return permission.ErrForbidden
 	}
 	return nil
+}
+
+func (l *EnvironmentLogic) recordEnvironmentAudit(ctx context.Context, actor permission.Actor, action string, id int64) error {
+	audit := environmentAudit(actor, action, "environment")
+	audit.ResourceID = strconv.FormatInt(id, 10)
+	audit.EnvironmentID = &id
+	_, err := l.audits.Insert(ctx, audit)
+	return err
+}
+
+func (l *EnvironmentLogic) initializeGrants(ctx context.Context, environment *model.Environment) error {
+	grants := make([]*model.EnvironmentPermissionGrant, 0, 11)
+	for _, role := range []string{"OWNER", "MAINTAINER", "MEMBER", "GUEST"} {
+		grants = append(grants, defaultEnvironmentGrants(environment, role)...)
+	}
+	_, err := l.grants.InsertAll(ctx, grants)
+	return repository.WrapDatabaseError(err)
+}
+
+func defaultEnvironmentGrants(environment *model.Environment, role string) []*model.EnvironmentPermissionGrant {
+	permissions := []string{"READ"}
+	switch role {
+	case "OWNER", "MAINTAINER":
+		permissions = []string{"READ", "WRITE", "PUBLISH", "API_KEY_MANAGE"}
+	case "MEMBER":
+		permissions = []string{"READ", "WRITE"}
+	}
+	grants := make([]*model.EnvironmentPermissionGrant, 0, len(permissions))
+	for _, name := range permissions {
+		grants = append(grants, &model.EnvironmentPermissionGrant{
+			EnvironmentID: environment.ID,
+			Role:          role,
+			Permission:    name,
+			CreatedBy:     environment.CreatedBy,
+		})
+	}
+	return grants
 }

@@ -18,7 +18,7 @@ type invitationMembersFake struct {
 
 func (m invitationMembersFake) GetForUpdate(context.Context, int64, int64) (*model.ProjectMember, error) {
 	if m.missing {
-		return nil, repository.Missing("member")
+		return nil, nil
 	}
 	return &model.ProjectMember{Role: m.role}, nil
 }

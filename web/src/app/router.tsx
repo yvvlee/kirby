@@ -21,6 +21,8 @@ const ProjectsPage = lazy(() => import('@/features/config-center/projects/Projec
 const ConfigsPage = lazy(() => import('@/features/config-center/configs/ConfigsPage'))
 const ConfigDetailPage = lazy(() => import('@/features/config-center/configs/ConfigDetailPage'))
 const ProjectMembersPage = lazy(() => import('@/features/config-center/projects/ProjectMembersPage'))
+const ProjectApiKeysPage = lazy(() => import('@/features/config-center/api-keys/ProjectApiKeysPage'))
+const ProjectSettingsPage = lazy(() => import('@/features/config-center/projects/ProjectSettingsPage'))
 const EnvironmentPermissionsPage = lazy(() => import('@/features/system/EnvironmentPermissionsPage'))
 
 const protect = (permission: string, element: React.ReactNode) => (
@@ -57,6 +59,8 @@ export function ApplicationRouter() {
         <Route path="projects/:projectId/environments" element={<EnvironmentsPage />} />
         <Route path="projects/:projectId/members" element={<ProjectMembersPage />} />
         <Route path="projects/:projectId/environments/:environmentId/permissions" element={<EnvironmentPermissionsPage />} />
+        <Route path="projects/:projectId/api-keys" element={<ProjectApiKeysPage />} />
+        <Route path="projects/:projectId/settings" element={<ProjectSettingsPage />} />
         <Route path="system" element={<SystemLayout />}>
           <Route index element={<SystemHomePage />} />
           <Route path="users" element={protect(SYSTEM_PERMISSIONS.manageUsers, <UsersPage />)} />

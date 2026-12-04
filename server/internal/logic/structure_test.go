@@ -71,7 +71,7 @@ func TestUpdateAllowsSchemaFirstValueSecondEvolution(t *testing.T) {
 		Version:       2,
 	})
 	require.NoError(t, err, "adding a required field must not force an impossible simultaneous value update")
-	assert.Equal(t, []string{"structure.find", "config.lock", "structure.lock", "enum.lock", "structure.update", "audit", "structure.find"}, order)
+	assert.Equal(t, []string{"structure.find", "config.lock", "structure.lock", "enum.lock", "structure.find", "structure.update", "audit", "structure.find"}, order)
 	order = order[:0]
 	_, err = logicLayer.Update(context.Background(), &entity.UpdateStructureParam{
 		Actor:         permission.Actor{UserID: 9},
@@ -99,7 +99,7 @@ type structureAuditRepositoryFake struct {
 	order *[]string
 }
 
-func (f *structureAuditRepositoryFake) RecordForEnvironment(context.Context, int64, *model.AuditLog) (rowsAffected int64, err error) {
+func (f *structureAuditRepositoryFake) Insert(context.Context, *model.AuditLog) (rowsAffected int64, err error) {
 	*f.order = append(*f.order, "audit")
 	return
 }
@@ -126,10 +126,10 @@ type structureRepositoryFake struct {
 	item  *model.Structure
 }
 
-func (f *structureRepositoryFake) Create(context.Context, int64, int64, *model.Structure) (rowsAffected int64, err error) {
+func (f *structureRepositoryFake) Insert(context.Context, *model.Structure) (rowsAffected int64, err error) {
 	return
 }
-func (f *structureRepositoryFake) FindByID(context.Context, int64, int64) (*model.Structure, error) {
+func (f *structureRepositoryFake) Get(context.Context, any) (*model.Structure, error) {
 	*f.order = append(*f.order, "structure.find")
 	clone := *f.item
 	return &clone, nil
@@ -141,13 +141,13 @@ func (f *structureRepositoryFake) ListForConfig(context.Context, int64, int64) (
 	*f.order = append(*f.order, "structure.lock")
 	return []model.Structure{*f.item}, nil
 }
-func (f *structureRepositoryFake) Update(_ context.Context, _, _ int64, update repository.StructureUpdate) (rowsAffected int64, err error) {
+func (f *structureRepositoryFake) Update(_ context.Context, update *model.Structure) (rowsAffected int64, err error) {
 	*f.order = append(*f.order, "structure.update")
 	f.item.Key, f.item.Name, f.item.Description, f.item.FieldsJSON = update.Key, update.Name, update.Description, update.FieldsJSON
 	f.item.Version++
-	return
+	return 1, nil
 }
-func (f *structureRepositoryFake) Delete(context.Context, int64, int64) (rowsAffected int64, err error) {
+func (f *structureRepositoryFake) Delete(context.Context, any) (rowsAffected int64, err error) {
 	return
 }
 

@@ -48,12 +48,6 @@ func TestNegotiateAcceptLanguage(t *testing.T) {
 	}
 }
 
-func TestFromLANG(t *testing.T) {
-	require.Equal(t, LocaleChinese, FromLANG("zh_CN.UTF-8"))
-	require.Equal(t, LocaleEnglish, FromLANG("en_US.UTF-8"))
-	require.Equal(t, LocaleChinese, FromLANG("C.UTF-8"))
-}
-
 func TestLocalizeErrorPreservesCodeAndReason(t *testing.T) {
 	err := kratoserrors.New(403, "FORBIDDEN", "permission denied")
 	localized := kratoserrors.FromError(LocalizeError(err, LocaleChinese))

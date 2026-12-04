@@ -19,15 +19,25 @@ type setupTestRepository struct {
 	createCtx   context.Context
 }
 
-func (r *setupTestRepository) IsInitialized(context.Context) (bool, error) {
-	return r.initialized, r.statusErr
+func (r *setupTestRepository) Get(context.Context, any) (*model.ApplicationSecrets, error) {
+	return &model.ApplicationSecrets{AdminInitialized: r.initialized}, r.statusErr
+}
+func (r *setupTestRepository) Lock(context.Context) (*model.ApplicationSecrets, error) {
+	return &model.ApplicationSecrets{AdminInitialized: r.initialized}, r.createErr
+}
+func (r *setupTestRepository) Update(context.Context, *model.ApplicationSecrets) (int64, error) {
+	return 1, nil
 }
 
-func (r *setupTestRepository) CreateInitialAdmin(ctx context.Context, user *model.User) (rowsAffected int64, err error) {
-	r.created = user
-	r.createCtx = ctx
-	err = r.createErr
-	return
+type setupTestUsers struct {
+	repository.UserRepository
+	state *setupTestRepository
+}
+
+func (r setupTestUsers) Insert(ctx context.Context, user *model.User) (int64, error) {
+	r.state.created = user
+	r.state.createCtx = ctx
+	return 1, nil
 }
 
 type setupTestHasher struct {
@@ -56,7 +66,7 @@ func setupTestPasswordHasher(t *testing.T) *password.Hasher {
 func TestSetupStatusPropagatesDatabaseFailure(t *testing.T) {
 	failure := errors.New("database unavailable")
 	repo := &setupTestRepository{statusErr: failure}
-	setup := NewSetupLogic(repo, setupTestPasswordHasher(t), directTransactions{})
+	setup := NewSetupLogic(repo, setupTestPasswordHasher(t), directTransactions{}, setupTestUsers{state: repo})
 	if _, err := setup.GetSetupStatus(context.Background()); !errors.Is(err, failure) {
 		t.Fatalf("status error = %v", err)
 	}
@@ -72,7 +82,7 @@ func TestSetupCreatesAdminWithHashedPasswordInsideTransaction(t *testing.T) {
 		called = true
 		return fn(txctx)
 	})
-	setup := NewSetupLogic(repo, hasher, store)
+	setup := NewSetupLogic(repo, hasher, store, setupTestUsers{state: repo})
 	if err := setup.CreateInitialAdmin(context.Background(), "owner", "Owner", "initial-password", "owner@example.com"); err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +107,7 @@ func TestSetupStopsBeforeTransactionWhenHashFails(t *testing.T) {
 		called = true
 		return nil
 	})
-	setup := NewSetupLogic(repo, setupTestPasswordHasher(t), store)
+	setup := NewSetupLogic(repo, setupTestPasswordHasher(t), store, setupTestUsers{state: repo})
 	setup.passwords = setupTestHasher{err: failure}
 	if err := setup.CreateInitialAdmin(context.Background(), "owner", "Owner", "initial-password", "owner@example.com"); !errors.Is(err, failure) {
 		t.Fatalf("hash error = %v", err)
@@ -110,7 +120,7 @@ func TestSetupStopsBeforeTransactionWhenHashFails(t *testing.T) {
 func TestSetupPropagatesTransactionAndAlreadyInitializedErrors(t *testing.T) {
 	failure := errors.New("transaction commit failed")
 	repo := &setupTestRepository{}
-	setup := NewSetupLogic(repo, setupTestPasswordHasher(t), transactionFunc(func(context.Context, func(context.Context) error) error { return failure }))
+	setup := NewSetupLogic(repo, setupTestPasswordHasher(t), transactionFunc(func(context.Context, func(context.Context) error) error { return failure }), setupTestUsers{state: repo})
 	if err := setup.CreateInitialAdmin(context.Background(), "owner", "Owner", "initial-password", "owner@example.com"); !errors.Is(err, failure) {
 		t.Fatalf("transaction error = %v", err)
 	}

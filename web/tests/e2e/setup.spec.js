@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test'
 
 const administrator = {
-  username: 'setup-owner',
+  username: 'admin',
   nickname: '初始管理员',
-  password: 'kirby-setup-admin-password',
+  password: 'kirby-e2e-admin-password',
 }
 
 async function fillSetup(page, username = administrator.username) {

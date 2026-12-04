@@ -15,6 +15,7 @@ import (
 	"github.com/yvvlee/kirby/server/internal/infra/cache"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/repository"
+	"github.com/yvvlee/kirby/server/internal/testutil/cachetest"
 )
 
 type authTestUsers struct {
@@ -42,19 +43,28 @@ type authTestRefreshTokens struct {
 	revokedAt   time.Time
 }
 
-func (r *authTestRefreshTokens) CreateSession(_ context.Context, token *model.RefreshToken, _ time.Time) (rowsAffected int64, err error) {
+func (*authTestUsers) TouchLogin(context.Context, int64, time.Time) (int64, error) { return 1, nil }
+func (r *authTestRefreshTokens) Insert(_ context.Context, token *model.RefreshToken) (int64, error) {
 	r.created = token
-	return
+	return 1, nil
 }
-
-func (r *authTestRefreshTokens) Rotate(context.Context, []byte, *model.RefreshToken, time.Time) (*model.RefreshToken, error) {
-	return nil, r.rotateErr
+func (r *authTestRefreshTokens) LockByHash(_ context.Context, hash []byte) (*model.RefreshToken, error) {
+	r.revokedHash = hash
+	if r.rotateErr == repository.ErrRefreshTokenReplay {
+		now := time.Now()
+		nextID := int64(2)
+		return &model.RefreshToken{
+			UserID:       1,
+			SessionID:    "session",
+			RevokedAt:    &now,
+			ReplacedByID: &nextID,
+		}, nil
+	}
+	return r.created, r.rotateErr
 }
-
-func (r *authTestRefreshTokens) RevokeSessionByTokenHash(_ context.Context, hash []byte, now time.Time) (rowsAffected int64, err error) {
-	r.revokedHash, r.revokedAt = hash, now
-	err = r.revokeErr
-	return
+func (r *authTestRefreshTokens) RevokeSession(_ context.Context, _ int64, _ string, now time.Time) (int64, error) {
+	r.revokedAt = now
+	return 1, r.revokeErr
 }
 
 func newAuthTestLogic(t *testing.T, users *authTestUsers, refresh *authTestRefreshTokens) *AuthLogic {
@@ -83,7 +93,7 @@ func newAuthTestLogic(t *testing.T, users *authTestUsers, refresh *authTestRefre
 		},
 	})
 	require.NoError(t, err)
-	logic, err := NewAuthLogic(cfg, users, refresh, cache.NewMemory(), directTransactions{}, hasher, tokens, nil)
+	logic, err := NewAuthLogic(cfg, users, refresh, cachetest.New(t), directTransactions{}, hasher, tokens, nil, nil)
 	require.NoError(t, err)
 	return logic
 }

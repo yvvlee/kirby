@@ -5,11 +5,11 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strconv"
 
-	"github.com/google/uuid"
 	"github.com/samber/lo"
 	"google.golang.org/protobuf/proto"
 
@@ -28,6 +28,8 @@ const (
 	StrategyFail    = entity.StrategyFail
 	StrategyReplace = entity.StrategyReplace
 )
+
+var errImportRequestExists = errors.New("import request already exists")
 
 type ImportResult struct {
 	Snapshot *commonv1.Snapshot
@@ -109,6 +111,9 @@ func (l *ImportLogic) Import(ctx context.Context, param *entity.ImportSnapshotPa
 		outcome, err = l.importSnapshot(txctx, actor, param, requestHash)
 		return err
 	})
+	if errors.Is(err, errImportRequestExists) {
+		outcome, err = l.replayImport(ctx, actor.UserID, param, requestHash)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -116,6 +121,9 @@ func (l *ImportLogic) Import(ctx context.Context, param *entity.ImportSnapshotPa
 	snapshot, err := l.snapshots.FindByID(ctx, param.TargetEnvironmentID, outcome.snapshotID)
 	if err != nil {
 		return nil, err
+	}
+	if snapshot == nil {
+		return nil, repository.Missing("snapshot")
 	}
 	converted, err := converter.SnapshotToProto(snapshot)
 	if err != nil {
@@ -139,21 +147,15 @@ type importTarget struct {
 }
 
 func (l *ImportLogic) importSnapshot(ctx context.Context, actor permission.Actor, param *entity.ImportSnapshotParam, requestHash [sha256.Size]byte) (importOutcome, error) {
-	record, replayed, err := l.claimImport(ctx, actor, param, requestHash)
+	record, err := l.insertImport(ctx, actor, param, requestHash)
 	if err != nil {
 		return importOutcome{}, err
-	}
-	if replayed {
-		return importOutcome{
-			snapshotID: *record.TargetSnapshotID,
-			replayed:   true,
-		}, nil
 	}
 	target, err := l.prepareImport(ctx, actor, param)
 	if err != nil {
 		return importOutcome{}, err
 	}
-	if err := l.completeImport(ctx, actor, param, record.ID, target.snapshot); err != nil {
+	if err := l.completeImport(ctx, actor, param, record, target.snapshot); err != nil {
 		return importOutcome{}, err
 	}
 	return importOutcome{
@@ -166,7 +168,7 @@ func (l *ImportLogic) importSnapshot(ctx context.Context, actor permission.Actor
 	}, nil
 }
 
-func (l *ImportLogic) claimImport(ctx context.Context, actor permission.Actor, param *entity.ImportSnapshotParam, requestHash [sha256.Size]byte) (*model.ImportRecord, bool, error) {
+func (l *ImportLogic) insertImport(ctx context.Context, actor permission.Actor, param *entity.ImportSnapshotParam, requestHash [sha256.Size]byte) (*model.ImportRecord, error) {
 	record := &model.ImportRecord{
 		UserID:              actor.UserID,
 		SourceEnvironmentID: param.SourceEnvironmentID,
@@ -176,26 +178,40 @@ func (l *ImportLogic) claimImport(ctx context.Context, actor permission.Actor, p
 		IdempotencyKey:      param.IdempotencyKey,
 		RequestHash:         requestHash[:],
 		Status:              model.ImportStatusPending,
-		ErrorMessage:        uuid.NewString(),
 		WorkflowMeta: model.WorkflowMeta{
 			CreatedBy: actor.UserID,
 			UpdatedBy: actor.UserID,
 		},
 	}
-	claimed, created, err := l.imports.Claim(ctx, record)
+	err := writeModel("import record", l.imports.Insert, ctx, record)
+	if errors.Is(err, repository.ErrKeyConflict) {
+		return nil, errImportRequestExists
+	}
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
-	if subtle.ConstantTimeCompare(claimed.RequestHash, requestHash[:]) != 1 {
-		return nil, false, entity.Conflict("idempotency key was used for a different request")
+	return record, nil
+}
+
+// replayImport runs after rollback so a failed INSERT cannot poison the replay read on PostgreSQL.
+func (l *ImportLogic) replayImport(ctx context.Context, userID int64, param *entity.ImportSnapshotParam, requestHash [sha256.Size]byte) (importOutcome, error) {
+	record, err := l.imports.FindByRequest(ctx, userID, param.TargetEnvironmentID, param.IdempotencyKey)
+	if err != nil {
+		return importOutcome{}, err
 	}
-	if claimed.Status == model.ImportStatusSucceeded && claimed.TargetSnapshotID != nil {
-		return claimed, true, nil
+	if record == nil {
+		return importOutcome{}, entity.Conflict("snapshot import record no longer exists")
 	}
-	if !created || claimed.Status != model.ImportStatusPending {
-		return nil, false, entity.Conflict("matching snapshot import is still pending")
+	if subtle.ConstantTimeCompare(record.RequestHash, requestHash[:]) != 1 {
+		return importOutcome{}, entity.Conflict("idempotency key was used for a different request")
 	}
-	return claimed, false, nil
+	if record.Status != model.ImportStatusSucceeded || record.TargetSnapshotID == nil {
+		return importOutcome{}, entity.Conflict("matching snapshot import is still pending")
+	}
+	return importOutcome{
+		snapshotID: *record.TargetSnapshotID,
+		replayed:   true,
+	}, nil
 }
 
 func (l *ImportLogic) prepareImport(ctx context.Context, actor permission.Actor, param *entity.ImportSnapshotParam) (*importTarget, error) {
@@ -203,12 +219,19 @@ func (l *ImportLogic) prepareImport(ctx context.Context, actor permission.Actor,
 	if err != nil {
 		return nil, err
 	}
+	if sourceSnapshot == nil {
+		return nil, repository.Missing("snapshot")
+	}
 	source, err := ValidateSnapshot(sourceSnapshot)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := l.projects.LockByID(ctx, param.TargetEnvironmentID, param.TargetProjectID); err != nil {
+	scope, err := l.projects.LockByID(ctx, param.TargetEnvironmentID, param.TargetProjectID)
+	if err != nil {
 		return nil, err
+	}
+	if scope == nil {
+		return nil, repository.Missing("project")
 	}
 	config, err := l.writeConfig(ctx, actor.UserID, param, source)
 	if err != nil {
@@ -225,6 +248,8 @@ func (l *ImportLogic) prepareImport(ctx context.Context, actor permission.Actor,
 	return &importTarget{
 		config: config,
 		snapshot: &model.Snapshot{
+			Status:      model.SnapshotStatusUnreleased,
+			IsUsing:     false,
 			ProjectID:   config.ProjectID,
 			ConfigID:    config.ID,
 			ConfigKey:   config.Key,
@@ -244,10 +269,18 @@ func (l *ImportLogic) importResources(ctx context.Context, actorID, environmentI
 	if err != nil {
 		return "", err
 	}
-	if _, err := l.structures.Reconcile(ctx, environmentID, config.ID, structures, actorID); err != nil {
+	if err := reconcileStructures(ctx, l.structures, replacementScope{
+		environmentID: environmentID,
+		configID:      config.ID,
+		actorID:       actorID,
+	}, structures); err != nil {
 		return "", err
 	}
-	if _, err := l.enums.Reconcile(ctx, environmentID, config.ID, enums, actorID); err != nil {
+	if err := reconcileConfigEnums(ctx, l.enums, replacementScope{
+		environmentID: environmentID,
+		configID:      config.ID,
+		actorID:       actorID,
+	}, enums); err != nil {
 		return "", err
 	}
 	content, err := canonicalTargetContent(source, config, structures, enums)
@@ -257,18 +290,21 @@ func (l *ImportLogic) importResources(ctx context.Context, actorID, environmentI
 	return entity.EncodeConfigSnapshot(content)
 }
 
-func (l *ImportLogic) completeImport(ctx context.Context, actor permission.Actor, param *entity.ImportSnapshotParam, recordID int64, snapshot *model.Snapshot) error {
-	if _, err := l.snapshots.Create(ctx, param.TargetEnvironmentID, snapshot.ProjectID, snapshot.ConfigID, snapshot); err != nil {
+func (l *ImportLogic) completeImport(ctx context.Context, actor permission.Actor, param *entity.ImportSnapshotParam, record *model.ImportRecord, snapshot *model.Snapshot) error {
+	if err := writeModel("snapshot", l.snapshots.Insert, ctx, snapshot); err != nil {
 		return err
 	}
-	if _, err := l.snapshots.SetCurrent(ctx, param.TargetEnvironmentID, snapshot.ConfigID, snapshot.ID, actor.UserID); err != nil {
+	if err := selectSnapshot(ctx, l.snapshots, snapshot, actor.UserID); err != nil {
 		return err
 	}
 	resultJSON := fmt.Sprintf(`{"target_snapshot_id":%d}`, snapshot.ID)
-	if _, err := l.imports.Complete(ctx, recordID, snapshot.ID, resultJSON); err != nil {
+	record.Status = model.ImportStatusSucceeded
+	record.TargetSnapshotID = &snapshot.ID
+	record.ResultJSON = &resultJSON
+	if err := writeModel("import record", l.imports.Update, ctx, record); err != nil {
 		return err
 	}
-	_, err := l.audits.RecordForEnvironment(ctx, param.TargetEnvironmentID, importAudit(actor, param, snapshot.ID))
+	_, err := l.audits.Insert(ctx, importAudit(actor, param, snapshot.ID))
 	return err
 }
 
@@ -289,18 +325,19 @@ func (l *ImportLogic) writeConfig(ctx context.Context, actorID int64, param *ent
 	}
 	if param.ConflictStrategy == StrategyFail {
 		item := &model.Config{
-			ProjectID:   param.TargetProjectID,
-			Key:         source.Config.Key,
-			Description: source.Config.Description,
-			IsArray:     source.Config.IsArray,
-			TypeJSON:    typeJSON,
-			Value:       source.Config.Value,
+			EnvironmentID: param.TargetEnvironmentID,
+			ProjectID:     param.TargetProjectID,
+			Key:           source.Config.Key,
+			Description:   source.Config.Description,
+			IsArray:       source.Config.IsArray,
+			TypeJSON:      typeJSON,
+			Value:         source.Config.Value,
 			Meta: model.Meta{
 				CreatedBy: actorID,
 				UpdatedBy: actorID,
 			},
 		}
-		if _, err := l.configs.Create(txctx, param.TargetEnvironmentID, param.TargetProjectID, item); err != nil {
+		if err := writeModel("config", l.configs.Insert, txctx, item); err != nil {
 			return nil, err
 		}
 		return item, nil
@@ -309,31 +346,20 @@ func (l *ImportLogic) writeConfig(ctx context.Context, actorID int64, param *ent
 	if err != nil {
 		return nil, err
 	}
+	if target == nil {
+		return nil, repository.Missing("config")
+	}
 	if target.ProjectID != param.TargetProjectID {
 		return nil, repository.Missing("target config")
-	}
-	if _, err := l.configs.Update(txctx, param.TargetEnvironmentID, target.ID, repository.ConfigUpdate{
-		Description: source.Config.Description,
-		IsArray:     source.Config.IsArray,
-		TypeJSON:    typeJSON,
-		UpdatedBy:   actorID,
-		Version:     target.Version,
-	}); err != nil {
-		return nil, err
-	}
-	if _, err := l.configs.UpdateValue(txctx, param.TargetEnvironmentID, target.ID, repository.ConfigValueUpdate{
-		Value:     source.Config.Value,
-		UpdatedBy: actorID,
-		Version:   target.Version + 1,
-	}); err != nil {
-		return nil, err
 	}
 	target.Description = source.Config.Description
 	target.IsArray = source.Config.IsArray
 	target.TypeJSON = typeJSON
 	target.Value = source.Config.Value
-	target.Version += 2
 	target.UpdatedBy = actorID
+	if err := writeModel("config", l.configs.Update, txctx, target); err != nil {
+		return nil, err
+	}
 	return target, nil
 }
 
@@ -477,12 +503,13 @@ func importAudit(actor permission.Actor, param *entity.ImportSnapshotParam, snap
 	})
 	detailsJSON := string(details)
 	return &model.AuditLog{
-		ActorUserID:  &actorID,
-		Action:       "snapshot.import",
-		ResourceType: "snapshot",
-		ResourceID:   strconv.FormatInt(snapshotID, 10),
-		Result:       model.AuditResultSucceeded,
-		RequestID:    actor.RequestID,
-		DetailsJSON:  &detailsJSON,
+		EnvironmentID: &param.TargetEnvironmentID,
+		ActorUserID:   &actorID,
+		Action:        "snapshot.import",
+		ResourceType:  "snapshot",
+		ResourceID:    strconv.FormatInt(snapshotID, 10),
+		Result:        model.AuditResultSucceeded,
+		RequestID:     actor.RequestID,
+		DetailsJSON:   &detailsJSON,
 	}
 }

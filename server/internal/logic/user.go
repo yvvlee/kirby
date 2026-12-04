@@ -21,6 +21,8 @@ type userPasswordHasher interface {
 }
 
 type UserLogic struct {
+	accounts     *AccountChanges
+	audits       repository.AuditLogRepository
 	users        repository.UserRepository
 	permissions  userAuthorizer
 	passwords    userPasswordHasher
@@ -29,16 +31,20 @@ type UserLogic struct {
 
 // NewUserLogic constructs the UserLogic with explicit application dependencies.
 //
-// Parameters: users persists accounts; permissions enforces administrative access; passwords hashes credentials; transactions commits account changes and audits together.
+// Parameters: audits records account changes; users persists accounts; permissions enforces administrative access; passwords hashes credentials; transactions commits account changes and audits together.
 // Returns: the configured UserLogic.
 // Throws: none.
 func NewUserLogic(
+	audits repository.AuditLogRepository,
 	users repository.UserRepository,
 	permissions userAuthorizer,
 	passwords userPasswordHasher,
 	transactions TransactionRunner,
+	accounts *AccountChanges,
 ) *UserLogic {
 	return &UserLogic{
+		accounts:     accounts,
+		audits:       audits,
 		users:        users,
 		permissions:  permissions,
 		passwords:    passwords,
@@ -97,14 +103,20 @@ func (l *UserLogic) Create(ctx context.Context, param *entity.UserCreateParam) (
 		},
 	}
 	if err := l.transactions.TX(ctx, func(txctx context.Context) error {
-		_, err := l.users.CreateManagedUser(txctx, user, userAudit(actor, "user.create"))
-		return err
+		err := writeModel("user", l.users.Insert, txctx, user)
+		if err != nil {
+			return err
+		}
+		return l.recordUserAudit(txctx, actor, "user.create", user.ID)
 	}); err != nil {
 		return nil, err
 	}
-	created, err := l.users.GetByID(ctx, user.ID)
+	created, err := l.users.Get(ctx, user.ID)
 	if err != nil {
 		return nil, err
+	}
+	if created == nil {
+		return nil, repository.ErrUserNotFound
 	}
 	return converter.UserToProto(created)
 }
@@ -122,14 +134,17 @@ func (l *UserLogic) Update(ctx context.Context, param *entity.UserUpdateParam) (
 	var updated *model.User
 	if err := l.transactions.TX(ctx, func(txctx context.Context) error {
 		var err error
-		updated, err = l.users.UpdateManagedUser(txctx, repository.ManagedUserUpdate{
+		updated, err = l.accounts.update(txctx, ManagedUserUpdate{
 			UserID:      param.UserID,
 			Nickname:    param.Nickname,
 			SystemAdmin: param.SystemAdmin,
 			Version:     param.Version,
 			ActorID:     actor.UserID,
-		}, userAudit(actor, "user.update"))
-		return err
+		})
+		if err != nil {
+			return err
+		}
+		return l.recordUserAudit(txctx, actor, "user.update", param.UserID)
 	}); err != nil {
 		return nil, err
 	}
@@ -152,8 +167,11 @@ func (l *UserLogic) UpdatePassword(ctx context.Context, actor permission.Actor, 
 		return fmt.Errorf("hash managed user password: %w", err)
 	}
 	return l.transactions.TX(ctx, func(txctx context.Context) error {
-		_, err := l.users.UpdateManagedPassword(txctx, userID, hash, actor.UserID, userAudit(actor, "user.password.update"))
-		return err
+		err := l.accounts.password(txctx, userID, hash, actor.UserID)
+		if err != nil {
+			return err
+		}
+		return l.recordUserAudit(txctx, actor, "user.password.update", userID)
 	})
 }
 
@@ -170,13 +188,16 @@ func (l *UserLogic) UpdateStatus(ctx context.Context, param *entity.UpdateUserSt
 	var updated *model.User
 	if err := l.transactions.TX(ctx, func(txctx context.Context) error {
 		var err error
-		updated, err = l.users.UpdateManagedStatus(txctx, repository.ManagedUserStatusUpdate{
+		updated, err = l.accounts.status(txctx, ManagedUserStatusUpdate{
 			UserID:  param.UserID,
 			Enabled: param.Enabled,
 			Version: param.Version,
 			ActorID: actor.UserID,
-		}, userAudit(actor, "user.status.update"))
-		return err
+		})
+		if err != nil {
+			return err
+		}
+		return l.recordUserAudit(txctx, actor, "user.status.update", param.UserID)
 	}); err != nil {
 		return nil, err
 	}
@@ -192,4 +213,12 @@ func userAudit(actor permission.Actor, action string) *model.AuditLog {
 		Result:       model.AuditResultSucceeded,
 		RequestID:    actor.RequestID,
 	}
+}
+
+// recordUserAudit is called inside the same transaction as the account change.
+func (l *UserLogic) recordUserAudit(ctx context.Context, actor permission.Actor, action string, userID int64) error {
+	audit := userAudit(actor, action)
+	audit.ResourceID = fmt.Sprintf("%d", userID)
+	_, err := l.audits.Insert(ctx, audit)
+	return err
 }

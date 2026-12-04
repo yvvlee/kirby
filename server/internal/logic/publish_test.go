@@ -160,7 +160,7 @@ type stateConfigRepository struct {
 func (r stateConfigRepository) LockByID(_ context.Context, environmentID, configID int64) (*model.Config, error) {
 	r.state.lockOrder = append(r.state.lockOrder, "config")
 	if environmentID != r.state.environmentID || configID != r.state.config.ID {
-		return nil, repository.Missing("config")
+		return nil, nil
 	}
 	copy := r.state.config
 	return &copy, nil
@@ -201,18 +201,16 @@ func (r stateSnapshotReader) FindByID(_ context.Context, environmentID, snapshot
 	r.state.mu.Lock()
 	defer r.state.mu.Unlock()
 	if environmentID != r.state.environmentID {
-		return nil, repository.Missing("snapshot")
+		return nil, nil
 	}
 	snapshot, exists := r.state.snapshots[snapshotID]
 	if !exists {
-		return nil, repository.Missing("snapshot")
+		return nil, nil
 	}
 	return &snapshot, nil
 }
 
-type statePublicationRepository struct{ state *publishState }
-
-func (r statePublicationRepository) LockForConfig(_ context.Context, environmentID, configID int64) ([]model.Snapshot, error) {
+func (r stateSnapshotReader) LockForConfig(_ context.Context, environmentID, configID int64) ([]model.Snapshot, error) {
 	r.state.lockOrder = append(r.state.lockOrder, "snapshots")
 	if environmentID != r.state.environmentID || configID != r.state.config.ID {
 		return nil, repository.Missing("config")
@@ -231,39 +229,17 @@ func (r statePublicationRepository) LockForConfig(_ context.Context, environment
 	return items, nil
 }
 
-func (r statePublicationRepository) SetReleased(_ context.Context, update repository.SnapshotPublicationUpdate) (rowsAffected int64, err error) {
-	snapshot, exists := r.state.snapshots[update.SnapshotID]
-	if !exists || update.EnvironmentID != r.state.environmentID || snapshot.ConfigID != update.ConfigID || snapshot.Status != model.SnapshotStatusUnreleased || snapshot.Version != update.ExpectedVersion {
-		err = repository.Unchanged("snapshot publication")
-		return
+func (r stateSnapshotReader) Update(_ context.Context, item *model.Snapshot) (int64, error) {
+	current, exists := r.state.snapshots[item.ID]
+	if !exists || current.Version != item.Version {
+		return 0, nil
 	}
-	snapshot.Status = model.SnapshotStatusReleased
-	snapshot.PublishedAt = &update.ChangedAt
-	snapshot.PublishedBy = &update.UpdatedBy
-	snapshot.UpdatedBy = update.UpdatedBy
-	snapshot.UpdatedAt = update.ChangedAt
-	snapshot.Version++
-	r.state.snapshots[update.SnapshotID] = snapshot
-	return
+	item.Version++
+	r.state.snapshots[item.ID] = *item
+	return 1, nil
 }
 
-func (r statePublicationRepository) SetUnreleased(_ context.Context, update repository.SnapshotPublicationUpdate) (rowsAffected int64, err error) {
-	snapshot, exists := r.state.snapshots[update.SnapshotID]
-	if !exists || update.EnvironmentID != r.state.environmentID || snapshot.ConfigID != update.ConfigID || snapshot.Status != model.SnapshotStatusReleased || snapshot.Version != update.ExpectedVersion {
-		err = repository.Unchanged("snapshot unpublication")
-		return
-	}
-	snapshot.Status = model.SnapshotStatusUnreleased
-	snapshot.PublishedAt = nil
-	snapshot.PublishedBy = nil
-	snapshot.UpdatedBy = update.UpdatedBy
-	snapshot.UpdatedAt = update.ChangedAt
-	snapshot.Version++
-	r.state.snapshots[update.SnapshotID] = snapshot
-	return
-}
-
-func (r statePublicationRepository) IncrementRuntimeVersion(_ context.Context, environmentID, configID int64) (rowsAffected int64, err error) {
+func (r stateConfigRepository) IncrementRuntimeVersion(_ context.Context, environmentID, configID int64) (rowsAffected int64, err error) {
 	if r.state.failRuntime != nil {
 		err = r.state.failRuntime
 		return
@@ -281,12 +257,12 @@ type stateAuditRepository struct {
 	state *publishState
 }
 
-func (r stateAuditRepository) RecordForEnvironment(_ context.Context, environmentID int64, audit *model.AuditLog) (rowsAffected int64, err error) {
+func (r stateAuditRepository) Insert(_ context.Context, audit *model.AuditLog) (rowsAffected int64, err error) {
 	if r.state.failAudit != nil {
 		err = r.state.failAudit
 		return
 	}
-	if environmentID != r.state.environmentID {
+	if audit.EnvironmentID == nil || *audit.EnvironmentID != r.state.environmentID {
 		err = repository.Missing("environment")
 		return
 	}
@@ -335,7 +311,7 @@ func publishNewTestLogic(t *testing.T, state *publishState, authorizer *testAuth
 	store := transactionFunc(state.tx)
 	logicLayer := NewPublishLogic(
 		stateConfigRepository{state: state}, stateStructureRepository{state: state}, stateEnumRepository{state: state},
-		stateSnapshotReader{state: state}, statePublicationRepository{state: state}, authorizer,
+		stateSnapshotReader{state: state}, authorizer,
 		stateAuditRepository{state: state}, store, cache, newContentTestLogger(t),
 	)
 	return logicLayer

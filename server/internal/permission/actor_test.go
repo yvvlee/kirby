@@ -24,7 +24,7 @@ func (actorVerifier) Verify(string) (*authjwt.Claims, error) {
 
 type actorUsers struct{}
 
-func (actorUsers) GetByID(context.Context, int64) (*model.User, error) {
+func (actorUsers) Get(context.Context, any) (*model.User, error) {
 	return &model.User{Meta: model.Meta{ID: 7}, Enabled: true}, nil
 }
 

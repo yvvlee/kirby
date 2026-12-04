@@ -193,11 +193,19 @@ func (m *ImportRecord) LormBeforeInsert(now lorm.HookTime) lorm.InsertPlan {
 	plan.Values = append(plan.Values, m.TargetEnvironmentID)
 	plan.Values = append(plan.Values, m.SourceSnapshotID)
 	plan.Values = append(plan.Values, m.TargetProjectID)
-	plan.Values = append(plan.Values, m.TargetSnapshotID)
+	if m.TargetSnapshotID == nil {
+		plan.Values = append(plan.Values, nil)
+	} else {
+		plan.Values = append(plan.Values, m.TargetSnapshotID)
+	}
 	plan.Values = append(plan.Values, m.IdempotencyKey)
 	plan.Values = append(plan.Values, m.RequestHash)
 	plan.Values = append(plan.Values, m.Status)
-	plan.Values = append(plan.Values, m.ResultJSON)
+	if m.ResultJSON == nil {
+		plan.Values = append(plan.Values, nil)
+	} else {
+		plan.Values = append(plan.Values, m.ResultJSON)
+	}
 	plan.Values = append(plan.Values, m.ErrorMessage)
 	return plan
 }
@@ -221,23 +229,85 @@ func (m *ImportRecord) LormBeforeUpdate(now lorm.HookTime) (lorm.UpdatePlan, err
 		Increment: make([]string, 0, 1),
 	}
 	plan.PrimaryKeyCount++
-	plan.Where = append(plan.Where, lorm.ColumnValue{Column: "id", Value: m.WorkflowMeta.ID})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "created_by", Value: m.WorkflowMeta.CreatedBy})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "updated_by", Value: m.WorkflowMeta.UpdatedBy})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "updated_at", Value: now})
-	plan.Where = append(plan.Where, lorm.ColumnValue{Column: "version", Value: m.WorkflowMeta.Version})
+	plan.Where = append(plan.Where, lorm.ColumnValue{
+		Column: "id",
+		Value:  m.WorkflowMeta.ID,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "created_by",
+		Value:  m.WorkflowMeta.CreatedBy,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "updated_by",
+		Value:  m.WorkflowMeta.UpdatedBy,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "updated_at",
+		Value:  now,
+	})
+	plan.Where = append(plan.Where, lorm.ColumnValue{
+		Column: "version",
+		Value:  m.WorkflowMeta.Version,
+	})
 	plan.Increment = append(plan.Increment, "version")
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "user_id", Value: m.UserID})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "source_environment_id", Value: m.SourceEnvironmentID})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "target_environment_id", Value: m.TargetEnvironmentID})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "source_snapshot_id", Value: m.SourceSnapshotID})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "target_project_id", Value: m.TargetProjectID})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "target_snapshot_id", Value: m.TargetSnapshotID})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "idempotency_key", Value: m.IdempotencyKey})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "request_hash", Value: m.RequestHash})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "status", Value: m.Status})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "result_json", Value: m.ResultJSON})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "error_message", Value: m.ErrorMessage})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "user_id",
+		Value:  m.UserID,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "source_environment_id",
+		Value:  m.SourceEnvironmentID,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "target_environment_id",
+		Value:  m.TargetEnvironmentID,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "source_snapshot_id",
+		Value:  m.SourceSnapshotID,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "target_project_id",
+		Value:  m.TargetProjectID,
+	})
+	if m.TargetSnapshotID == nil {
+		plan.Set = append(plan.Set, lorm.ColumnValue{
+			Column: "target_snapshot_id",
+			Value:  nil,
+		})
+	} else {
+		plan.Set = append(plan.Set, lorm.ColumnValue{
+			Column: "target_snapshot_id",
+			Value:  m.TargetSnapshotID,
+		})
+	}
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "idempotency_key",
+		Value:  m.IdempotencyKey,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "request_hash",
+		Value:  m.RequestHash,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "status",
+		Value:  m.Status,
+	})
+	if m.ResultJSON == nil {
+		plan.Set = append(plan.Set, lorm.ColumnValue{
+			Column: "result_json",
+			Value:  nil,
+		})
+	} else {
+		plan.Set = append(plan.Set, lorm.ColumnValue{
+			Column: "result_json",
+			Value:  m.ResultJSON,
+		})
+	}
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "error_message",
+		Value:  m.ErrorMessage,
+	})
 	return plan, nil
 }
 
@@ -537,14 +607,26 @@ func (m *AuditLog) LormBeforeInsert(now lorm.HookTime) lorm.InsertPlan {
 	}
 	plan.Values = append(plan.Values, m.RecordMeta.CreatedAt)
 	plan.Values = append(plan.Values, m.RecordMeta.UpdatedAt)
-	plan.Values = append(plan.Values, m.ActorUserID)
-	plan.Values = append(plan.Values, m.EnvironmentID)
+	if m.ActorUserID == nil {
+		plan.Values = append(plan.Values, nil)
+	} else {
+		plan.Values = append(plan.Values, m.ActorUserID)
+	}
+	if m.EnvironmentID == nil {
+		plan.Values = append(plan.Values, nil)
+	} else {
+		plan.Values = append(plan.Values, m.EnvironmentID)
+	}
 	plan.Values = append(plan.Values, m.Action)
 	plan.Values = append(plan.Values, m.ResourceType)
 	plan.Values = append(plan.Values, m.ResourceID)
 	plan.Values = append(plan.Values, m.Result)
 	plan.Values = append(plan.Values, m.RequestID)
-	plan.Values = append(plan.Values, m.DetailsJSON)
+	if m.DetailsJSON == nil {
+		plan.Values = append(plan.Values, nil)
+	} else {
+		plan.Values = append(plan.Values, m.DetailsJSON)
+	}
 	return plan
 }
 
@@ -567,16 +649,67 @@ func (m *AuditLog) LormBeforeUpdate(now lorm.HookTime) (lorm.UpdatePlan, error) 
 		Increment: make([]string, 0, 1),
 	}
 	plan.PrimaryKeyCount++
-	plan.Where = append(plan.Where, lorm.ColumnValue{Column: "id", Value: m.RecordMeta.ID})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "updated_at", Value: now})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "actor_user_id", Value: m.ActorUserID})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "environment_id", Value: m.EnvironmentID})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "action", Value: m.Action})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "resource_type", Value: m.ResourceType})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "resource_id", Value: m.ResourceID})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "result", Value: m.Result})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "request_id", Value: m.RequestID})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "details_json", Value: m.DetailsJSON})
+	plan.Where = append(plan.Where, lorm.ColumnValue{
+		Column: "id",
+		Value:  m.RecordMeta.ID,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "updated_at",
+		Value:  now,
+	})
+	if m.ActorUserID == nil {
+		plan.Set = append(plan.Set, lorm.ColumnValue{
+			Column: "actor_user_id",
+			Value:  nil,
+		})
+	} else {
+		plan.Set = append(plan.Set, lorm.ColumnValue{
+			Column: "actor_user_id",
+			Value:  m.ActorUserID,
+		})
+	}
+	if m.EnvironmentID == nil {
+		plan.Set = append(plan.Set, lorm.ColumnValue{
+			Column: "environment_id",
+			Value:  nil,
+		})
+	} else {
+		plan.Set = append(plan.Set, lorm.ColumnValue{
+			Column: "environment_id",
+			Value:  m.EnvironmentID,
+		})
+	}
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "action",
+		Value:  m.Action,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "resource_type",
+		Value:  m.ResourceType,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "resource_id",
+		Value:  m.ResourceID,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "result",
+		Value:  m.Result,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "request_id",
+		Value:  m.RequestID,
+	})
+	if m.DetailsJSON == nil {
+		plan.Set = append(plan.Set, lorm.ColumnValue{
+			Column: "details_json",
+			Value:  nil,
+		})
+	} else {
+		plan.Set = append(plan.Set, lorm.ColumnValue{
+			Column: "details_json",
+			Value:  m.DetailsJSON,
+		})
+	}
 	return plan, nil
 }
 
@@ -693,7 +826,7 @@ func (f *AuditLog_Fields) All() []string {
 	}
 }
 
-const _lorm_file_operations_98f5e4af_raw = `{"Path":"operations.go","LormImportAlias":"lorm","Package":"model","Imports":[{"Path":"\"github.com/yvvlee/lorm\"","Alias":""}],"Structs":[{"Name":"ImportRecord","TableName":"import_records","Fields":[{"Name":"ID","FullName":"WorkflowMeta.ID","DBField":"id","Type":"int64","Flag":3},{"Name":"CreatedBy","FullName":"WorkflowMeta.CreatedBy","DBField":"created_by","Type":"int64","Flag":0},{"Name":"UpdatedBy","FullName":"WorkflowMeta.UpdatedBy","DBField":"updated_by","Type":"int64","Flag":0},{"Name":"CreatedAt","FullName":"WorkflowMeta.CreatedAt","DBField":"created_at","Type":"time.Time","Flag":8},{"Name":"UpdatedAt","FullName":"WorkflowMeta.UpdatedAt","DBField":"updated_at","Type":"time.Time","Flag":16},{"Name":"Version","FullName":"WorkflowMeta.Version","DBField":"version","Type":"int64","Flag":32},{"Name":"UserID","FullName":"UserID","DBField":"user_id","Type":"int64","Flag":0},{"Name":"SourceEnvironmentID","FullName":"SourceEnvironmentID","DBField":"source_environment_id","Type":"int64","Flag":0},{"Name":"TargetEnvironmentID","FullName":"TargetEnvironmentID","DBField":"target_environment_id","Type":"int64","Flag":0},{"Name":"SourceSnapshotID","FullName":"SourceSnapshotID","DBField":"source_snapshot_id","Type":"int64","Flag":0},{"Name":"TargetProjectID","FullName":"TargetProjectID","DBField":"target_project_id","Type":"int64","Flag":0},{"Name":"TargetSnapshotID","FullName":"TargetSnapshotID","DBField":"target_snapshot_id","Type":"*int64","Flag":0},{"Name":"IdempotencyKey","FullName":"IdempotencyKey","DBField":"idempotency_key","Type":"string","Flag":0},{"Name":"RequestHash","FullName":"RequestHash","DBField":"request_hash","Type":"[]byte","Flag":0},{"Name":"Status","FullName":"Status","DBField":"status","Type":"ImportStatus","Flag":0},{"Name":"ResultJSON","FullName":"ResultJSON","DBField":"result_json","Type":"*string","Flag":0},{"Name":"ErrorMessage","FullName":"ErrorMessage","DBField":"error_message","Type":"string","Flag":0}],"PrimaryKeys":["id"]},{"Name":"AuditLog","TableName":"audit_logs","Fields":[{"Name":"ID","FullName":"RecordMeta.ID","DBField":"id","Type":"int64","Flag":3},{"Name":"CreatedAt","FullName":"RecordMeta.CreatedAt","DBField":"created_at","Type":"time.Time","Flag":8},{"Name":"UpdatedAt","FullName":"RecordMeta.UpdatedAt","DBField":"updated_at","Type":"time.Time","Flag":16},{"Name":"ActorUserID","FullName":"ActorUserID","DBField":"actor_user_id","Type":"*int64","Flag":0},{"Name":"EnvironmentID","FullName":"EnvironmentID","DBField":"environment_id","Type":"*int64","Flag":0},{"Name":"Action","FullName":"Action","DBField":"action","Type":"string","Flag":0},{"Name":"ResourceType","FullName":"ResourceType","DBField":"resource_type","Type":"string","Flag":0},{"Name":"ResourceID","FullName":"ResourceID","DBField":"resource_id","Type":"string","Flag":0},{"Name":"Result","FullName":"Result","DBField":"result","Type":"AuditResult","Flag":0},{"Name":"RequestID","FullName":"RequestID","DBField":"request_id","Type":"string","Flag":0},{"Name":"DetailsJSON","FullName":"DetailsJSON","DBField":"details_json","Type":"*string","Flag":0}],"PrimaryKeys":["id"]}]}`
+const _lorm_file_operations_98f5e4af_raw = "{\"Path\":\"operations.go\",\"LormImportAlias\":\"lorm\",\"Package\":\"model\",\"Imports\":[{\"Path\":\"\\\"github.com/yvvlee/lorm\\\"\",\"Alias\":\"\"}],\"Structs\":[{\"Name\":\"ImportRecord\",\"TableName\":\"import_records\",\"Fields\":[{\"Name\":\"ID\",\"FullName\":\"WorkflowMeta.ID\",\"DBField\":\"id\",\"Type\":\"int64\",\"Flag\":3},{\"Name\":\"CreatedBy\",\"FullName\":\"WorkflowMeta.CreatedBy\",\"DBField\":\"created_by\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"UpdatedBy\",\"FullName\":\"WorkflowMeta.UpdatedBy\",\"DBField\":\"updated_by\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"CreatedAt\",\"FullName\":\"WorkflowMeta.CreatedAt\",\"DBField\":\"created_at\",\"Type\":\"time.Time\",\"Flag\":8},{\"Name\":\"UpdatedAt\",\"FullName\":\"WorkflowMeta.UpdatedAt\",\"DBField\":\"updated_at\",\"Type\":\"time.Time\",\"Flag\":16},{\"Name\":\"Version\",\"FullName\":\"WorkflowMeta.Version\",\"DBField\":\"version\",\"Type\":\"int64\",\"Flag\":32},{\"Name\":\"UserID\",\"FullName\":\"UserID\",\"DBField\":\"user_id\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"SourceEnvironmentID\",\"FullName\":\"SourceEnvironmentID\",\"DBField\":\"source_environment_id\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"TargetEnvironmentID\",\"FullName\":\"TargetEnvironmentID\",\"DBField\":\"target_environment_id\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"SourceSnapshotID\",\"FullName\":\"SourceSnapshotID\",\"DBField\":\"source_snapshot_id\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"TargetProjectID\",\"FullName\":\"TargetProjectID\",\"DBField\":\"target_project_id\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"TargetSnapshotID\",\"FullName\":\"TargetSnapshotID\",\"DBField\":\"target_snapshot_id\",\"Type\":\"*int64\",\"Flag\":0},{\"Name\":\"IdempotencyKey\",\"FullName\":\"IdempotencyKey\",\"DBField\":\"idempotency_key\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"RequestHash\",\"FullName\":\"RequestHash\",\"DBField\":\"request_hash\",\"Type\":\"[]byte\",\"Flag\":0},{\"Name\":\"Status\",\"FullName\":\"Status\",\"DBField\":\"status\",\"Type\":\"ImportStatus\",\"Flag\":0},{\"Name\":\"ResultJSON\",\"FullName\":\"ResultJSON\",\"DBField\":\"result_json\",\"Type\":\"*string\",\"Flag\":0},{\"Name\":\"ErrorMessage\",\"FullName\":\"ErrorMessage\",\"DBField\":\"error_message\",\"Type\":\"string\",\"Flag\":0}],\"PrimaryKeys\":[\"id\"]},{\"Name\":\"AuditLog\",\"TableName\":\"audit_logs\",\"Fields\":[{\"Name\":\"ID\",\"FullName\":\"RecordMeta.ID\",\"DBField\":\"id\",\"Type\":\"int64\",\"Flag\":3},{\"Name\":\"CreatedAt\",\"FullName\":\"RecordMeta.CreatedAt\",\"DBField\":\"created_at\",\"Type\":\"time.Time\",\"Flag\":8},{\"Name\":\"UpdatedAt\",\"FullName\":\"RecordMeta.UpdatedAt\",\"DBField\":\"updated_at\",\"Type\":\"time.Time\",\"Flag\":16},{\"Name\":\"ActorUserID\",\"FullName\":\"ActorUserID\",\"DBField\":\"actor_user_id\",\"Type\":\"*int64\",\"Flag\":0},{\"Name\":\"EnvironmentID\",\"FullName\":\"EnvironmentID\",\"DBField\":\"environment_id\",\"Type\":\"*int64\",\"Flag\":0},{\"Name\":\"Action\",\"FullName\":\"Action\",\"DBField\":\"action\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"ResourceType\",\"FullName\":\"ResourceType\",\"DBField\":\"resource_type\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"ResourceID\",\"FullName\":\"ResourceID\",\"DBField\":\"resource_id\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"Result\",\"FullName\":\"Result\",\"DBField\":\"result\",\"Type\":\"AuditResult\",\"Flag\":0},{\"Name\":\"RequestID\",\"FullName\":\"RequestID\",\"DBField\":\"request_id\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"DetailsJSON\",\"FullName\":\"DetailsJSON\",\"DBField\":\"details_json\",\"Type\":\"*string\",\"Flag\":0}],\"PrimaryKeys\":[\"id\"]}]}"
 
 var _lorm_file_operations_98f5e4af_model_descriptor_map = func() map[string]*lorm.ModelDescriptor {
 	var file lorm.FileDescriptor

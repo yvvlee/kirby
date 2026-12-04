@@ -38,7 +38,7 @@ type AccessTokenVerifier interface {
 }
 
 type AuthenticatedUserReader interface {
-	GetByID(ctx context.Context, userID int64) (*model.User, error)
+	Get(ctx context.Context, userID any) (*model.User, error)
 }
 
 // AdminAuth validates access JWTs and current user status. A later selector
@@ -66,14 +66,14 @@ func AdminAuth(tokens AccessTokenVerifier, users AuthenticatedUserReader) kratos
 			if err != nil {
 				return nil, errorsv1.ErrorUnauthorized("authentication failed")
 			}
-			user, err := users.GetByID(ctx, userID)
+			user, err := users.Get(ctx, userID)
 			if err != nil {
 				if errors.Is(err, repository.ErrUserNotFound) {
 					return nil, errorsv1.ErrorUnauthorized("authentication failed")
 				}
 				return nil, errorsv1.ErrorInternal("authentication is unavailable")
 			}
-			if !user.Enabled {
+			if user == nil || !user.Enabled {
 				return nil, errorsv1.ErrorUnauthorized("authentication failed")
 			}
 			if user.MustChangePassword && serverTransport.Operation() != "/kirby.admin.v1.UserService/UpdateUserPassword" {

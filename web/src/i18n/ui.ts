@@ -1,4 +1,5 @@
 export const uiMessages: Record<string, string> = {
+  '返回': 'Back',
   '系统管理': 'System administration',
   '返回项目列表': 'Back to projects',
   '用户管理': 'User management',
@@ -17,7 +18,6 @@ export const uiMessages: Record<string, string> = {
   '启用': 'Enabled',
   '用户状态已更新': 'User status updated',
   '系统用户': 'System users',
-  '用户状态和系统管理员标记是全局设置。': 'User status and system administrator access are global settings.',
   '新建用户': 'Create user',
   '执行用户操作': 'perform user action',
   '读取用户': 'load users',
@@ -57,7 +57,6 @@ export const uiMessages: Record<string, string> = {
   '复用': 'Reuse',
   '项目': 'Projects',
   '环境': 'Environment',
-  '环境属于当前项目，用于隔离配置数据和 API Key。': 'Environments belong to this project and isolate configuration data and API keys.',
   '项目配置': 'Project configuration',
   '新建环境': 'Create environment',
   '读取环境': 'load environments',
@@ -163,7 +162,6 @@ export const uiMessages: Record<string, string> = {
   '注册新账号': 'Create an account',
   '创建管理员失败': 'Could not create administrator',
   '创建初始管理员': 'Create the initial administrator',
-  '设置管理员账号后，即可登录配置管理平台。': 'Create an administrator account to sign in to Kirby.',
   '请再次输入密码': 'Enter the password again',
   '两次输入的密码不一致': 'Passwords do not match',
   '创建管理员': 'Create administrator',
@@ -210,5 +208,7 @@ export const uiMessages: Record<string, string> = {
   '不支持的 API 基本类型: {{type}}': 'Unsupported API base type: {{type}}',
   '不支持的编辑器基本类型: {{type}}': 'Unsupported editor base type: {{type}}',
   '检测到递归模型': 'Recursive model detected',
+  '正在检查注册状态…': 'Checking registration status…',
+  '正在加载邀请…': 'Loading invitation…',
   'Schema 节点 {{key}} 没有可用类型': 'Schema node {{key}} has no usable type',
 }

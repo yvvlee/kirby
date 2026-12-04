@@ -2,7 +2,6 @@ package logic
 
 import (
 	"context"
-	"errors"
 
 	adminv1 "github.com/yvvlee/kirby/server/api/admin"
 	"github.com/yvvlee/kirby/server/internal/model"
@@ -11,6 +10,7 @@ import (
 )
 
 type EnvironmentPermissionLogic struct {
+	projects     repository.ProjectRepository
 	grants       repository.EnvironmentPermissionRepository
 	environments repository.EnvironmentRepository
 	members      repository.ProjectMemberRepository
@@ -21,8 +21,9 @@ type EnvironmentPermissionLogic struct {
 // Parameters: context and the explicitly scoped input or dependencies.
 // Returns: the requested result or a persistence or authorization error.
 // Throws: none; failures are returned.
-func NewEnvironmentPermissionLogic(grants repository.EnvironmentPermissionRepository, environments repository.EnvironmentRepository, members repository.ProjectMemberRepository, transactions TransactionRunner) *EnvironmentPermissionLogic {
+func NewEnvironmentPermissionLogic(grants repository.EnvironmentPermissionRepository, environments repository.EnvironmentRepository, members repository.ProjectMemberRepository, transactions TransactionRunner, projects repository.ProjectRepository) *EnvironmentPermissionLogic {
 	return &EnvironmentPermissionLogic{
+		projects:     projects,
 		grants:       grants,
 		environments: environments,
 		members:      members,
@@ -51,13 +52,18 @@ func (l *EnvironmentPermissionLogic) Matrix(ctx context.Context, actor permissio
 // Throws: none; failures are returned.
 func (l *EnvironmentPermissionLogic) Update(ctx context.Context, actor permission.Actor, environmentID int64, roles []*adminv1.EnvironmentPermissionRole) ([]*adminv1.EnvironmentPermissionRole, error) {
 	err := l.transactions.TX(ctx, func(txctx context.Context) error {
-		if err := l.grants.LockScope(txctx, environmentID); err != nil {
+		environment, err := l.lockEnvironment(txctx, environmentID)
+		if err != nil {
 			return err
 		}
 		if err := l.requireManager(txctx, actor.UserID, environmentID); err != nil {
 			return err
 		}
-		return l.replaceRoles(txctx, actor.UserID, environmentID, roles)
+		if err := l.replaceRoles(txctx, actor.UserID, environmentID, roles); err != nil {
+			return err
+		}
+		environment.UpdatedBy = actor.UserID
+		return writeModel("environment", l.environments.Update, txctx, environment)
 	})
 	if err != nil {
 		return nil, err
@@ -67,7 +73,7 @@ func (l *EnvironmentPermissionLogic) Update(ctx context.Context, actor permissio
 
 func (l *EnvironmentPermissionLogic) replaceRoles(ctx context.Context, actorID, environmentID int64, roles []*adminv1.EnvironmentPermissionRole) error {
 	for _, role := range roles {
-		if err := l.grants.Replace(ctx, environmentID, role.Role, role.Permissions, actorID); err != nil {
+		if err := l.replaceRole(ctx, actorID, environmentID, role); err != nil {
 			return err
 		}
 	}
@@ -75,16 +81,19 @@ func (l *EnvironmentPermissionLogic) replaceRoles(ctx context.Context, actorID, 
 }
 
 func (l *EnvironmentPermissionLogic) requireManager(ctx context.Context, userID, environmentID int64) error {
-	environment, err := l.environments.FindByID(ctx, environmentID)
+	environment, err := l.environments.Get(ctx, environmentID)
 	if err != nil {
 		return err
 	}
+	if environment == nil {
+		return repository.Missing("environment")
+	}
 	member, err := l.members.Get(ctx, environment.ProjectID, userID)
 	if err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
-			return permission.ErrForbidden
-		}
 		return err
+	}
+	if member == nil {
+		return permission.ErrForbidden
 	}
 	if member.Role != string(permission.ProjectRoleOwner) && member.Role != string(permission.ProjectRoleMaintainer) {
 		return permission.ErrForbidden
@@ -108,4 +117,48 @@ func matrixToProto(items []model.EnvironmentPermissionGrant) []*adminv1.Environm
 	}
 	byRole["OWNER"].Permissions = []string{"READ", "WRITE", "PUBLISH", "API_KEY_MANAGE"}
 	return result
+}
+
+func (l *EnvironmentPermissionLogic) replaceRole(ctx context.Context, actorID, environmentID int64, role *adminv1.EnvironmentPermissionRole) error {
+	if _, err := l.grants.DeleteRole(ctx, environmentID, role.Role); err != nil {
+		return err
+	}
+	grants := make([]*model.EnvironmentPermissionGrant, 0, len(role.Permissions))
+	for _, point := range role.Permissions {
+		grants = append(grants, &model.EnvironmentPermissionGrant{
+			EnvironmentID: environmentID,
+			Role:          role.Role,
+			Permission:    point,
+			CreatedBy:     actorID,
+		})
+	}
+	if len(grants) == 0 {
+		return nil
+	}
+	return writeModel("environment grants", l.grants.InsertAll, ctx, grants)
+}
+
+func (l *EnvironmentPermissionLogic) lockEnvironment(ctx context.Context, environmentID int64) (*model.Environment, error) {
+	environment, err := l.environments.Get(ctx, environmentID)
+	if err != nil {
+		return nil, err
+	}
+	if environment == nil {
+		return nil, repository.Missing("environment")
+	}
+	project, err := l.projects.LockByID(ctx, 0, environment.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	if project == nil {
+		return nil, repository.Missing("project")
+	}
+	environment, err = l.environments.LockByID(ctx, environmentID)
+	if err != nil {
+		return nil, err
+	}
+	if environment == nil {
+		return nil, repository.Missing("environment")
+	}
+	return environment, nil
 }

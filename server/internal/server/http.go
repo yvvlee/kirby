@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -17,7 +18,6 @@ import (
 	authsession "github.com/yvvlee/kirby/server/internal/auth/session"
 	"github.com/yvvlee/kirby/server/internal/health"
 	"github.com/yvvlee/kirby/server/internal/i18n"
-	"github.com/yvvlee/kirby/server/internal/infra/object"
 	adminmiddleware "github.com/yvvlee/kirby/server/internal/middleware"
 )
 
@@ -42,7 +42,7 @@ func NewHTTPServer(deps *Dependencies, webHandler http.Handler, probe *health.Pr
 	runtimeHTTPSelector := selector.Server(runtimeRate, adminmiddleware.HTTPAPIKey).Path(runtimev1.OperationApiConfig).Build()
 
 	httpServer := kratoshttp.NewServer(
-		kratoshttp.Address(deps.Config.HTTP.Address),
+		kratoshttp.Address(":"+strconv.Itoa(deps.Config.HTTP.Port)),
 		kratoshttp.Timeout(time.Duration(deps.Config.HTTP.Timeout)*time.Millisecond),
 		kratoshttp.Filter(HTTPBoundary(deps.Logger), browserInvitations(webHandler), APIPrefix(), SameOrigin(origins)),
 		kratoshttp.Middleware(recovery.Recovery(), adminmiddleware.ValidateRequest(), authSelector, adminSelector, runtimeHTTPSelector),
@@ -52,10 +52,6 @@ func NewHTTPServer(deps *Dependencies, webHandler http.Handler, probe *health.Pr
 	)
 	registerHTTP(httpServer, deps)
 	health.Register(httpServer, probe)
-	if local, ok := deps.Object.(*object.LocalStorage); ok {
-		httpServer.Handle(object.LocalUploadPath, local)
-		httpServer.HandlePrefix(object.LocalObjectPathPrefix, local)
-	}
 	if deps.Config.ObjectStorage.Driver == "s3" {
 		proxy, prefix, err := newObjectStorageProxy(deps.Config.ObjectStorage.S3, deps.Logger)
 		if err != nil {

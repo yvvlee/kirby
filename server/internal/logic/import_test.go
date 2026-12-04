@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/go-sql-driver/mysql"
 	"sync"
 	"testing"
 
@@ -186,41 +187,41 @@ func (s *importState) tx(_ context.Context, operation func(context.Context) erro
 	return nil
 }
 
-type stateImports struct{ state *importState }
+type stateImports struct {
+	repository.ImportRecordRepository
+	state *importState
+}
 
 func importRecordKey(record *model.ImportRecord) string {
 	return fmt.Sprintf("%d:%d:%s", record.UserID, record.TargetEnvironmentID, record.IdempotencyKey)
 }
 
-func (r stateImports) Claim(_ context.Context, record *model.ImportRecord) (*model.ImportRecord, bool, error) {
+func (r stateImports) Insert(_ context.Context, record *model.ImportRecord) (int64, error) {
 	key := importRecordKey(record)
-	if existing, ok := r.state.records[key]; ok {
-		clone := existing
-		return &clone, false, nil
+	if _, ok := r.state.records[key]; ok {
+		return 0, &mysql.MySQLError{Number: 1062}
 	}
-	if r.state.snapshotEnv[record.SourceSnapshotID] != record.SourceEnvironmentID || r.state.projects[record.TargetProjectID].EnvironmentID != record.TargetEnvironmentID {
-		return nil, false, repository.Missing("import scope")
-	}
-	clone := *record
-	clone.ID = r.state.nextRecordID
+	record.ID = r.state.nextRecordID
 	r.state.nextRecordID++
+	clone := *record
 	clone.RequestHash = append([]byte(nil), record.RequestHash...)
 	r.state.records[key] = clone
-	return &clone, true, nil
+	return 1, nil
 }
 
-func (r stateImports) Complete(_ context.Context, recordID, targetSnapshotID int64, resultJSON string) (rowsAffected int64, err error) {
-	for key, record := range r.state.records {
-		if record.ID == recordID {
-			record.Status = model.ImportStatusSucceeded
-			record.TargetSnapshotID = &targetSnapshotID
-			record.ResultJSON = &resultJSON
-			r.state.records[key] = record
-			return
-		}
+func (r stateImports) FindByRequest(_ context.Context, userID, environmentID int64, key string) (*model.ImportRecord, error) {
+	r.state.mu.Lock()
+	defer r.state.mu.Unlock()
+	record, found := r.state.records[fmt.Sprintf("%d:%d:%s", userID, environmentID, key)]
+	if !found {
+		return nil, nil
 	}
-	err = repository.Missing("import record")
-	return
+	return &record, nil
+}
+
+func (r stateImports) Update(_ context.Context, item *model.ImportRecord) (int64, error) {
+	r.state.records[importRecordKey(item)] = *item
+	return 1, nil
 }
 
 type stateProjects struct {
@@ -231,7 +232,7 @@ type stateProjects struct {
 func (r stateProjects) LockByID(_ context.Context, environmentID, projectID int64) (*model.Project, error) {
 	item, ok := r.state.projects[projectID]
 	if !ok || item.EnvironmentID != environmentID {
-		return nil, repository.Missing("project")
+		return nil, nil
 	}
 	return &item.Project, nil
 }
@@ -241,7 +242,8 @@ type stateConfigs struct {
 	state *importState
 }
 
-func (r stateConfigs) Create(_ context.Context, environmentID, projectID int64, item *model.Config) (rowsAffected int64, err error) {
+func (r stateConfigs) Insert(_ context.Context, item *model.Config) (rowsAffected int64, err error) {
+	environmentID, projectID := item.EnvironmentID, item.ProjectID
 	if r.state.projects[projectID].EnvironmentID != environmentID {
 		err = repository.Missing("project")
 		return
@@ -256,40 +258,26 @@ func (r stateConfigs) Create(_ context.Context, environmentID, projectID int64, 
 	r.state.nextConfigID++
 	item.ProjectID = projectID
 	r.state.configs[item.ID] = *item
-	return
+	return 1, nil
 }
 
 func (r stateConfigs) LockByID(_ context.Context, environmentID, configID int64) (*model.Config, error) {
 	item, ok := r.state.configs[configID]
 	project, projectOK := r.state.projects[item.ProjectID]
 	if !ok || !projectOK || project.EnvironmentID != environmentID {
-		return nil, repository.Missing("config")
+		return nil, nil
 	}
 	return &item, nil
 }
 
-func (r stateConfigs) Update(_ context.Context, _ int64, configID int64, update repository.ConfigUpdate) (rowsAffected int64, err error) {
-	item := r.state.configs[configID]
-	if item.Version != update.Version {
-		err = repository.ErrNoRowsAffected
-		return
+func (r stateConfigs) Update(_ context.Context, item *model.Config) (int64, error) {
+	current := r.state.configs[item.ID]
+	if current.Version != item.Version {
+		return 0, nil
 	}
-	item.Description, item.IsArray, item.TypeJSON, item.UpdatedBy = update.Description, update.IsArray, update.TypeJSON, update.UpdatedBy
 	item.Version++
-	r.state.configs[configID] = item
-	return
-}
-
-func (r stateConfigs) UpdateValue(_ context.Context, _ int64, configID int64, update repository.ConfigValueUpdate) (rowsAffected int64, err error) {
-	item := r.state.configs[configID]
-	if item.Version != update.Version {
-		err = repository.ErrNoRowsAffected
-		return
-	}
-	item.Value, item.UpdatedBy = update.Value, update.UpdatedBy
-	item.Version++
-	r.state.configs[configID] = item
-	return
+	r.state.configs[item.ID] = *item
+	return 1, nil
 }
 
 type stateStructures struct {
@@ -297,15 +285,14 @@ type stateStructures struct {
 	state *importState
 }
 
-func (r stateStructures) Reconcile(_ context.Context, _ int64, configID int64, items []*model.Structure, _ int64) (rowsAffected int64, err error) {
-	result := make([]model.Structure, 0, len(items))
-	for _, item := range items {
-		item.ID = r.state.nextStructureID
-		r.state.nextStructureID++
-		result = append(result, *item)
-	}
-	r.state.structures[configID] = result
-	return
+func (r stateStructures) ListForConfig(_ context.Context, _ int64, configID int64) ([]model.Structure, error) {
+	return r.state.structures[configID], nil
+}
+func (r stateStructures) Insert(_ context.Context, item *model.Structure) (int64, error) {
+	item.ID = r.state.nextStructureID
+	r.state.nextStructureID++
+	r.state.structures[item.ConfigID] = append(r.state.structures[item.ConfigID], *item)
+	return 1, nil
 }
 
 type stateEnums struct {
@@ -313,15 +300,14 @@ type stateEnums struct {
 	state *importState
 }
 
-func (r stateEnums) Reconcile(_ context.Context, _ int64, configID int64, items []*model.ConfigEnum, _ int64) (rowsAffected int64, err error) {
-	result := make([]model.ConfigEnum, 0, len(items))
-	for _, item := range items {
-		item.ID = r.state.nextEnumID
-		r.state.nextEnumID++
-		result = append(result, *item)
-	}
-	r.state.enums[configID] = result
-	return
+func (r stateEnums) ListForConfig(_ context.Context, _ int64, configID int64) ([]model.ConfigEnum, error) {
+	return r.state.enums[configID], nil
+}
+func (r stateEnums) Insert(_ context.Context, item *model.ConfigEnum) (int64, error) {
+	item.ID = r.state.nextEnumID
+	r.state.nextEnumID++
+	r.state.enums[item.ConfigID] = append(r.state.enums[item.ConfigID], *item)
+	return 1, nil
 }
 
 type stateSnapshots struct {
@@ -334,7 +320,7 @@ func (r stateSnapshots) FindByID(_ context.Context, environmentID, snapshotID in
 	defer r.state.mu.Unlock()
 	item, ok := r.state.snapshots[snapshotID]
 	if !ok || r.state.snapshotEnv[snapshotID] != environmentID {
-		return nil, repository.Missing("snapshot")
+		return nil, nil
 	}
 	return &item, nil
 }
@@ -342,28 +328,32 @@ func (r stateSnapshots) FindByID(_ context.Context, environmentID, snapshotID in
 func (r stateSnapshots) LockByID(_ context.Context, environmentID, snapshotID int64) (*model.Snapshot, error) {
 	item, ok := r.state.snapshots[snapshotID]
 	if !ok || r.state.snapshotEnv[snapshotID] != environmentID {
-		return nil, repository.Missing("snapshot")
+		return nil, nil
 	}
 	return &item, nil
 }
 
-func (r stateSnapshots) Create(_ context.Context, environmentID, projectID, configID int64, item *model.Snapshot) (rowsAffected int64, err error) {
+func (r stateSnapshots) Insert(_ context.Context, item *model.Snapshot) (rowsAffected int64, err error) {
 	item.ID = r.state.nextSnapshotID
 	r.state.nextSnapshotID++
-	item.ProjectID, item.ConfigID, item.Status = projectID, configID, model.SnapshotStatusUnreleased
+
 	r.state.snapshots[item.ID] = *item
-	r.state.snapshotEnv[item.ID] = environmentID
-	return
+	r.state.snapshotEnv[item.ID] = r.state.projects[item.ProjectID].EnvironmentID
+	return 1, nil
 }
 
-func (r stateSnapshots) SetCurrent(_ context.Context, environmentID, configID, snapshotID, _ int64) (rowsAffected int64, err error) {
+func (r stateSnapshots) ClearCurrent(_ context.Context, configID, exceptID, _ int64) (int64, error) {
 	for id, item := range r.state.snapshots {
-		if r.state.snapshotEnv[id] == environmentID && item.ConfigID == configID {
-			item.IsUsing = id == snapshotID
+		if item.ConfigID == configID && id != exceptID && item.IsUsing {
+			item.IsUsing = false
 			r.state.snapshots[id] = item
 		}
 	}
-	return
+	return 1, nil
+}
+func (r stateSnapshots) Update(_ context.Context, item *model.Snapshot) (int64, error) {
+	r.state.snapshots[item.ID] = *item
+	return 1, nil
 }
 
 type statePermissions struct {
@@ -389,7 +379,7 @@ type stateAudits struct {
 	state *importState
 }
 
-func (a stateAudits) RecordForEnvironment(_ context.Context, _ int64, item *model.AuditLog) (rowsAffected int64, err error) {
+func (a stateAudits) Insert(_ context.Context, item *model.AuditLog) (rowsAffected int64, err error) {
 	if a.state.failAudit != nil {
 		err = a.state.failAudit
 		return
@@ -575,7 +565,7 @@ func TestReplaceRequiresExplicitTargetAndPreservesTargetKey(t *testing.T) {
 	assert.Equal(t, "existingFeature", decoded.Config.Key)
 	assert.Equal(t, uint64(7), decoded.Config.RuntimeVersion)
 	state.mu.Lock()
-	assert.Equal(t, int64(5), state.configs[50].Version)
+	assert.Equal(t, int64(4), state.configs[50].Version)
 	state.mu.Unlock()
 	cache.mu.Lock()
 	assert.Equal(t, []importCleanupCall{{

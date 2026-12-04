@@ -11,6 +11,7 @@ import (
 
 // SetupLogic creates the first administrator through the shared database lock.
 type SetupLogic struct {
+	users        repository.UserRepository
 	repo         repository.SetupRepository
 	passwords    userPasswordHasher
 	transactions TransactionRunner
@@ -20,8 +21,9 @@ type SetupLogic struct {
 // Parameters: repo persists setup state; hasher hashes passwords; transactions runs atomic database operations.
 // Returns: the initial administrator setup logic.
 // Throws: none.
-func NewSetupLogic(repo repository.SetupRepository, hasher *password.Hasher, transactions TransactionRunner) *SetupLogic {
+func NewSetupLogic(repo repository.SetupRepository, hasher *password.Hasher, transactions TransactionRunner, users repository.UserRepository) *SetupLogic {
 	return &SetupLogic{
+		users:        users,
 		repo:         repo,
 		passwords:    hasher,
 		transactions: transactions,
@@ -33,7 +35,14 @@ func NewSetupLogic(repo repository.SetupRepository, hasher *password.Hasher, tra
 // Returns: whether administrator setup has completed.
 // Throws: the repository error when persistent state cannot be read.
 func (l *SetupLogic) GetSetupStatus(ctx context.Context) (bool, error) {
-	return l.repo.IsInitialized(ctx)
+	state, err := l.repo.Get(ctx, 1)
+	if err != nil {
+		return false, err
+	}
+	if state == nil {
+		return false, fmt.Errorf("installation initialization state is missing")
+	}
+	return state.AdminInitialized, nil
 }
 
 // CreateInitialAdmin hashes credentials before acquiring the database setup lock.
@@ -54,7 +63,24 @@ func (l *SetupLogic) CreateInitialAdmin(ctx context.Context, username, nickname,
 		IsSystemAdmin: true,
 	}
 	return l.transactions.TX(ctx, func(txctx context.Context) error {
-		_, err := l.repo.CreateInitialAdmin(txctx, user)
-		return err
+		return l.initialize(txctx, user)
 	})
+}
+
+func (l *SetupLogic) initialize(ctx context.Context, user *model.User) error {
+	state, err := l.repo.Lock(ctx)
+	if err != nil {
+		return err
+	}
+	if state == nil {
+		return fmt.Errorf("installation initialization state is missing")
+	}
+	if state.AdminInitialized {
+		return repository.ErrAlreadyInitialized
+	}
+	if err := writeModel("initial administrator", l.users.Insert, ctx, user); err != nil {
+		return err
+	}
+	state.AdminInitialized = true
+	return writeModel("installation state", l.repo.Update, ctx, state)
 }

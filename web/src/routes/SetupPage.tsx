@@ -1,4 +1,4 @@
-import { LockOutlined, UserOutlined } from '@ant-design/icons'
+import { LockOutlined, MailOutlined, UserOutlined } from '@ant-design/icons'
 import { Alert, Button, Form, Input, Typography } from 'antd'
 import axios from 'axios'
 import { useState } from 'react'
@@ -60,29 +60,32 @@ export default function SetupPage() {
   return (
     <main className="login-page" aria-labelledby="setup-title">
       <section className="login-panel">
-        <LanguageSwitcher />
-        <p className="login-brand">Kirby</p>
+        <div className="auth-header">
+          <p className="login-brand">Kirby</p>
+          <LanguageSwitcher />
+        </div>
         <Typography.Title id="setup-title" level={1}>{t('创建初始管理员')}</Typography.Title>
-        <Typography.Paragraph>{t('设置管理员账号后，即可登录配置管理平台。')}</Typography.Paragraph>
         {error ? <Alert type="error" showIcon message={getApiErrorMessage(error, t('创建管理员失败'))} /> : null}
-        <Form<SetupForm> layout="vertical" onFinish={submit} requiredMark={false} autoComplete="off">
+        <Form<SetupForm> layout="vertical" onFinish={submit} requiredMark={false}>
           <Form.Item name="username" label={t('用户名')} rules={[{
             required: true,
             whitespace: true,
             message: t('请输入用户名'),
           }]}>
-            <Input prefix={<UserOutlined />} autoComplete="off" autoFocus maxLength={128} />
+            <Input prefix={<UserOutlined />} autoComplete="username" autoFocus maxLength={128} />
           </Form.Item>
           <Form.Item name="nickname" label={t('昵称')} rules={[{
             required: true,
             whitespace: true,
             message: t('请输入昵称'),
           }]}>
-            <Input autoComplete="off" maxLength={128} />
+            <Input autoComplete="name" maxLength={128} />
           </Form.Item>
-          <Form.Item name="email" label={t('邮箱')} rules={[{required:true,type:"email", message: t('请输入有效邮箱')}]}><Input autoComplete="off" /></Form.Item>
+          <Form.Item name="email" label={t('邮箱')} rules={[{ required: true, type: 'email', message: t('请输入有效邮箱') }]}>
+            <Input prefix={<MailOutlined />} autoComplete="email" />
+          </Form.Item>
           <Form.Item name="password" label={t('密码')} rules={newPasswordRules()} extra={t(PASSWORD_POLICY_HINT)}>
-            <Input.Password prefix={<LockOutlined />} autoComplete="off" />
+            <Input.Password prefix={<LockOutlined />} autoComplete="new-password" />
           </Form.Item>
           <Form.Item name="confirm_password" label={t('确认密码')} dependencies={['password']} rules={[
             {
@@ -96,7 +99,7 @@ export default function SetupPage() {
               },
             }),
           ]}>
-            <Input.Password prefix={<LockOutlined />} autoComplete="off" />
+            <Input.Password prefix={<LockOutlined />} autoComplete="new-password" />
           </Form.Item>
           <Button block type="primary" htmlType="submit" loading={busy}>{t('创建管理员')}</Button>
         </Form>

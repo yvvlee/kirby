@@ -1,4 +1,4 @@
-package repository
+package logic
 
 import (
 	"context"
@@ -7,6 +7,9 @@ import (
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/require"
+
+	"github.com/yvvlee/kirby/server/internal/model"
+	"github.com/yvvlee/kirby/server/internal/repository"
 )
 
 const setupStatusQuery = "SELECT .* FROM `application_secrets` WHERE .*`id`.*LIMIT 1"
@@ -17,7 +20,7 @@ func TestSetupStatusFailsWhenPersistentMarkerIsMissingOrUnreadable(t *testing.T)
 		engine, mock := newSmokeEngine(t)
 		mock.ExpectQuery(setupStatusQuery).WithArgs(1).
 			WillReturnRows(sqlmock.NewRows([]string{"id", "admin_initialized"}))
-		_, err := NewSetupRepository(engine).IsInitialized(context.Background())
+		_, err := testSetupLogic(engine).GetSetupStatus(context.Background())
 		require.ErrorContains(t, err, "initialization state is missing")
 		require.NoError(t, mock.ExpectationsWereMet())
 	})
@@ -25,7 +28,7 @@ func TestSetupStatusFailsWhenPersistentMarkerIsMissingOrUnreadable(t *testing.T)
 		engine, mock := newSmokeEngine(t)
 		failure := errors.New("database unavailable")
 		mock.ExpectQuery(setupStatusQuery).WithArgs(1).WillReturnError(failure)
-		_, err := NewSetupRepository(engine).IsInitialized(context.Background())
+		_, err := testSetupLogic(engine).GetSetupStatus(context.Background())
 		require.ErrorIs(t, err, failure)
 		require.NoError(t, mock.ExpectationsWereMet())
 	})
@@ -36,11 +39,11 @@ func TestSetupInsertFailureRollsBackWithoutCompletingMarker(t *testing.T) {
 	failure := errors.New("user insert failed")
 	mock.ExpectBegin()
 	mock.ExpectQuery(setupLockedQuery).WithArgs(1).
-		WillReturnRows(sqlmock.NewRows([]string{"id", "admin_initialized"}).AddRow(1, false))
+		WillReturnRows(smokeModelRows(t, &model.ApplicationSecrets{ID: 1}))
 	mock.ExpectExec("INSERT INTO `users`").WillReturnError(failure)
 	mock.ExpectRollback()
 	err := engine.CoreDB.TX(context.Background(), func(ctx context.Context) error {
-		_, err := NewSetupRepository(engine).CreateInitialAdmin(ctx, initialTestUser("owner"))
+		err := testSetupLogic(engine).initialize(ctx, initialTestUser("owner"))
 		return err
 	})
 	require.ErrorIs(t, err, failure)
@@ -52,13 +55,12 @@ func TestSetupMarkerFailureRollsBackAdministratorInsert(t *testing.T) {
 	failure := errors.New("setup marker write failed")
 	mock.ExpectBegin()
 	mock.ExpectQuery(setupLockedQuery).WithArgs(1).
-		WillReturnRows(sqlmock.NewRows([]string{"id", "admin_initialized"}).AddRow(1, false))
+		WillReturnRows(smokeModelRows(t, &model.ApplicationSecrets{ID: 1}))
 	mock.ExpectExec("INSERT INTO `users`").WillReturnResult(sqlmock.NewResult(7, 1))
-	mock.ExpectExec("UPDATE `application_secrets` SET `admin_initialized` = \\? WHERE.*`id`.*").
-		WithArgs(true, 1).WillReturnError(failure)
+	mock.ExpectExec("UPDATE `application_secrets`").WillReturnError(failure)
 	mock.ExpectRollback()
 	err := engine.CoreDB.TX(context.Background(), func(ctx context.Context) error {
-		_, err := NewSetupRepository(engine).CreateInitialAdmin(ctx, initialTestUser("owner"))
+		err := testSetupLogic(engine).initialize(ctx, initialTestUser("owner"))
 		return err
 	})
 	require.ErrorIs(t, err, failure)
@@ -69,29 +71,12 @@ func TestCompletedSetupRefusesAdministratorInsert(t *testing.T) {
 	engine, mock := newSmokeEngine(t)
 	mock.ExpectBegin()
 	mock.ExpectQuery(setupLockedQuery).WithArgs(1).
-		WillReturnRows(sqlmock.NewRows([]string{"id", "admin_initialized"}).AddRow(1, true))
+		WillReturnRows(smokeModelRows(t, &model.ApplicationSecrets{ID: 1, AdminInitialized: true}))
 	mock.ExpectRollback()
 	err := engine.CoreDB.TX(context.Background(), func(ctx context.Context) error {
-		_, err := NewSetupRepository(engine).CreateInitialAdmin(ctx, initialTestUser("owner"))
+		err := testSetupLogic(engine).initialize(ctx, initialTestUser("owner"))
 		return err
 	})
-	require.ErrorIs(t, err, ErrAlreadyInitialized)
-	require.NoError(t, mock.ExpectationsWereMet())
-}
-
-func TestCLISetupMarkerFailureRollsBackBeforeUserProvisioning(t *testing.T) {
-	engine, mock := newSmokeEngine(t)
-	failure := errors.New("marker unavailable")
-	mock.ExpectBegin()
-	mock.ExpectQuery(setupLockedQuery).WithArgs(1).
-		WillReturnRows(sqlmock.NewRows([]string{"id", "admin_initialized"}).AddRow(1, false))
-	mock.ExpectExec("UPDATE `application_secrets` SET `admin_initialized` = \\? WHERE.*`id`.*").
-		WithArgs(true, 1).WillReturnError(failure)
-	mock.ExpectRollback()
-	err := engine.CoreDB.TX(context.Background(), func(ctx context.Context) error {
-		_, err := NewSetupRepository(engine).MarkInitialized(ctx)
-		return err
-	})
-	require.ErrorIs(t, err, failure)
+	require.ErrorIs(t, err, repository.ErrAlreadyInitialized)
 	require.NoError(t, mock.ExpectationsWereMet())
 }

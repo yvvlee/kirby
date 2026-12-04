@@ -4,7 +4,6 @@ set -eu
 repo_dir=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
 work_dir=$(mktemp -d "${TMPDIR:-/tmp}/kirby-ci-integration.XXXXXX")
 config_file="$work_dir/config.yaml"
-password_file="$work_dir/admin-password"
 backend_log="$work_dir/backend.log"
 backend_pid=
 http_port=${KIRBY_CI_HTTP_PORT:-14173}
@@ -30,12 +29,11 @@ trap cleanup EXIT INT TERM
 
 umask 077
 cat > "$config_file" <<EOF
-mode: single
 http:
-  address: "127.0.0.1:$http_port"
+  port: $http_port
   timeout: 120000
 grpc:
-  address: "127.0.0.1:$grpc_port"
+  port: $grpc_port
   timeout: 10000
 database:
   driver: mysql
@@ -57,8 +55,6 @@ jwt:
   refresh_ttl: 604800000
 object_storage:
   driver: s3
-  local:
-    directory: ""
   s3:
     endpoint: "$s3_endpoint"
     region: "us-east-1"
@@ -69,12 +65,10 @@ object_storage:
 log:
   level: info
 EOF
-printf '%s\n' 'kirby-e2e-admin-password' > "$password_file"
-chmod 600 "$password_file"
 
 (cd "$repo_dir/server" && go build -trimpath -o "$work_dir/kirby" .)
 (cd "$repo_dir/web" && npm run build)
-"$work_dir/kirby" serve --config "$config_file" --web-root "$repo_dir/web/dist" \
+KIRBY_CONFIG_PATH="$config_file" "$work_dir/kirby" serve --web-root "$repo_dir/web/dist" \
   > "$backend_log" 2>&1 &
 backend_pid=$!
 
@@ -97,8 +91,6 @@ wait_for_url "http://127.0.0.1:$http_port/login" "Kirby web application"
 (cd "$repo_dir/web" && KIRBY_E2E_SETUP=1 \
   KIRBY_LOCAL_WEB_URL="http://127.0.0.1:$http_port" \
   npx playwright test --config tests/e2e/playwright.local.config.mjs)
-"$work_dir/kirby" create-admin --config "$config_file" --username admin \
-  --nickname "CI Admin" --email "admin@ci.kirby.test" --password-file "$password_file"
 (cd "$repo_dir/web" && KIRBY_LOCAL_WEB_URL="http://127.0.0.1:$http_port" \
   npx playwright test --config tests/e2e/playwright.local.config.mjs)
 echo "Single-process Kirby image topology and browser integration passed."

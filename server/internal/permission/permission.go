@@ -291,3 +291,33 @@ func ownerPermissionKeys() []string {
 		SnapshotRead, SnapshotWrite, SnapshotPublish, SnapshotExport, SnapshotImport, AssetWrite,
 	}
 }
+
+// KeysForUserEnvironment translates stored permission points into API capabilities.
+// Parameters: ctx controls reads; userID and environmentID identify membership.
+// Returns: normalized capabilities or a database error.
+// Throws: none.
+func (s repositorySource) KeysForUserEnvironment(ctx context.Context, userID, environmentID int64) ([]string, error) {
+	points, err := s.PointsForUserEnvironment(ctx, userID, environmentID)
+	if err != nil {
+		return nil, err
+	}
+	var keys []string
+	for _, point := range points {
+		keys = append(keys, permissionKeysForPoint(point)...)
+	}
+	return normalize(keys), nil
+}
+func permissionKeysForPoint(point string) []string {
+	switch point {
+	case "READ":
+		return []string{"project:read", "project:api_key:read", "config:read", "structure:read", "enum:read", "snapshot:read", "snapshot:export"}
+	case "WRITE":
+		return []string{"project:write", "config:write", "structure:write", "enum:write", "snapshot:write", "asset:write", "snapshot:import"}
+	case "PUBLISH":
+		return []string{"snapshot:publish"}
+	case "API_KEY_MANAGE":
+		return []string{"project:api_key:read", "project:api_key:manage"}
+	default:
+		return nil
+	}
+}

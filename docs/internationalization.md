@@ -46,7 +46,6 @@ See the server's localization tests for language negotiation and stable error
 codes. Configuration payloads remain byte-for-byte business data regardless of
 request language.
 
-The command-line tool uses `LANG` for its help, administrator prompts and
-success messages. For example, `LANG=en_US.UTF-8 ./kirby --help` uses English;
-`LANG=zh_CN.UTF-8 ./kirby --help` uses Simplified Chinese. Command names, flag
-names, operational logs and low-level configuration/IO diagnostics stay stable.
+The command-line tool always uses English for help, prompts, success messages,
+and diagnostics, regardless of `LANG`. Localization applies to the web UI and
+API responses only.

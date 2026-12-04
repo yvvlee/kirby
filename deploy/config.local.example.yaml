@@ -1,12 +1,11 @@
-# Local development configuration (single-node, local file storage)
-mode: single
+# Local development configuration (single-node, S3-compatible storage)
 
 http:
-  address: "127.0.0.1:8080"
+  port: 8080
   timeout: 120000
 
 grpc:
-  address: "127.0.0.1:9090"
+  port: 9090
   timeout: 10000
 
 database:
@@ -31,15 +30,13 @@ jwt:
   refresh_ttl: 604800000
 
 object_storage:
-  driver: local
-  local:
-    directory: "../.local/objects"
+  driver: s3
   s3:
-    endpoint: ""
-    region: ""
-    bucket: ""
-    access_key: ""
-    secret_key: ""
+    endpoint: "127.0.0.1:19000"
+    region: "us-east-1"
+    bucket: "kirby"
+    access_key: "kirby-ci-minio"
+    secret_key: "kirby-ci-minio-password"
     use_ssl: false
 
 log:

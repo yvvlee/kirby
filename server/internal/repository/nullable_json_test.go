@@ -13,12 +13,10 @@ func TestImportReplayReadsNullableJSONResultAsRawText(t *testing.T) {
 	for _, rawJSON := range []any{`{"target_snapshot_id":42}`, nil} {
 		engine, mock := newSmokeEngine(t)
 		record := claimRecordForSmoke()
-		mock.ExpectExec("INSERT INTO `import_records`").WillReturnError(duplicateErrorForSmoke())
-		mock.ExpectQuery("SELECT .* FROM `import_records` WHERE .* LIMIT 1 FOR UPDATE").
+		mock.ExpectQuery("SELECT .* FROM `import_records` WHERE .* LIMIT 1").
 			WillReturnRows(smokeModelRows(t, importRecordForReplay(501, record.IdempotencyKey, rawJSON)))
-		claimed, created, err := NewImportRecordRepository(engine).Claim(context.Background(), record)
+		claimed, err := NewImportRecordRepository(engine).FindByRequest(context.Background(), record.UserID, record.TargetEnvironmentID, record.IdempotencyKey)
 		require.NoError(t, err)
-		require.False(t, created)
 		assertRawJSONValue(t, claimed.ResultJSON, rawJSON)
 		require.NoError(t, mock.ExpectationsWereMet())
 	}

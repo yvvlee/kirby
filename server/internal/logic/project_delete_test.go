@@ -18,7 +18,7 @@ type deleteProjects struct {
 func (r *deleteProjects) LockByID(context.Context, int64, int64) (*model.Project, error) {
 	return &model.Project{}, nil
 }
-func (r *deleteProjects) Delete(context.Context, int64) error { r.deleted = true; return nil }
+func (r *deleteProjects) Delete(context.Context, any) (int64, error) { r.deleted = true; return 1, nil }
 
 type deleteMembers struct {
 	repository.ProjectMemberRepository
@@ -27,19 +27,19 @@ type deleteMembers struct {
 
 func (r deleteMembers) Get(context.Context, int64, int64) (*model.ProjectMember, error) {
 	if r.role == "" {
-		return nil, repository.Missing("member")
+		return nil, nil
 	}
 	return &model.ProjectMember{Role: r.role}, nil
 }
 
 type deleteAudits struct{ repository.AuditLogRepository }
 
-func (deleteAudits) RecordSystem(context.Context, *model.AuditLog) (int64, error) { return 1, nil }
+func (deleteAudits) Insert(context.Context, *model.AuditLog) (int64, error) { return 1, nil }
 func TestDeleteProjectOwnerOnly(t *testing.T) {
 	for _, role := range []string{"OWNER", "MAINTAINER", "MEMBER", "GUEST", ""} {
 		t.Run(role, func(t *testing.T) {
 			projects := &deleteProjects{}
-			logic := NewProjectLogicWithMembers(projects, nil, deleteAudits{}, matrixTX{}, deleteMembers{role: role})
+			logic := NewProjectLogicWithMembers(projects, nil, deleteAudits{}, matrixTX{}, deleteMembers{role: role}, emptyProjectChildren{})
 			err := logic.Delete(context.Background(), permission.Actor{UserID: 2}, 9)
 			if role == "OWNER" {
 				if err != nil || !projects.deleted {
@@ -53,3 +53,7 @@ func TestDeleteProjectOwnerOnly(t *testing.T) {
 		})
 	}
 }
+
+type emptyProjectChildren struct{}
+
+func (emptyProjectChildren) removeChildren(context.Context, int64) error { return nil }

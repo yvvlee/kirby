@@ -36,11 +36,13 @@ scripts/test-local-dev.sh
 
 The script expects running containers named `mysql` and `redis`. Override them
 with `KIRBY_TEST_MYSQL_CONTAINER` and `KIRBY_TEST_REDIS_CONTAINER`.
+It starts and removes a disposable S3-compatible container on port 29300
+(override with `KIRBY_TEST_S3_PORT`).
 
 The CI browser regression, `scripts/ci/integration.sh`, requires a disposable,
 empty MySQL database plus Redis and prepared S3 storage. It starts the backend
 without an administrator, runs the `/setup` browser tests to create
-`setup-owner`, then creates the `admin` automation account with the CLI and runs
+`admin`, then runs
 the existing user journey. Do not point this script at an existing deployment;
 its setup tests require an uninitialized database.
 
@@ -117,8 +119,9 @@ npm run build
 npm run test:e2e
 ```
 
-Vite proxies `/api` to `KIRBY_DEV_API_TARGET`. It also proxies local signed
-asset paths, so the browser workflow works with the development object store.
+Vite proxies `/api` and the S3 bucket path to `KIRBY_DEV_API_TARGET`.
+The bucket defaults to `kirby`; set `KIRBY_DEV_S3_BUCKET` to match a different
+configured bucket. Kirby forwards storage requests to S3.
 
 ## Source boundary
 

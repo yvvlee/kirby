@@ -94,31 +94,15 @@ describe('asset direct upload contract', () => {
     )
   })
 
-  it('supports local PUT tickets without form fields', async () => {
-    managementClient.post
-      .mockResolvedValueOnce({
-        data: {
-          ...ticket,
-          objectKey: finalKey,
-          uploadUrl: '/api/assets/upload?token=signed',
-          uploadMethod: 'PUT',
-          headers: { 'Content-Type': 'image/png' },
-          formFields: {},
-        },
-      })
-      .mockResolvedValueOnce(completedAsset())
-    objectTransport.put.mockResolvedValue({ status: 204 })
-
-    await uploadAsset(11, 7, file())
-
-    expect(objectTransport.put).toHaveBeenCalledWith(
-      '/api/assets/upload?token=signed',
-      expect.any(File),
-      expect.objectContaining({
-        headers: { 'Content-Type': 'image/png' },
-        withCredentials: false,
-      }),
-    )
+  it('rejects obsolete local PUT tickets', async () => {
+    managementClient.post.mockResolvedValueOnce({
+      data: {
+        ...ticket,
+        uploadMethod: 'PUT',
+      },
+    })
+    await expect(uploadAsset(11, 7, file())).rejects.toThrow('asset uploadMethod is not supported')
+    expect(objectTransport.post).not.toHaveBeenCalled()
   })
 
   it.each(['Authorization', 'Cookie', 'X-Kirby-API-Key'])(

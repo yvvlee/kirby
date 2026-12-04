@@ -25,7 +25,7 @@ func (actorVerifier) Verify(string) (*authjwt.Claims, error) {
 
 type actorUsers struct{}
 
-func (actorUsers) GetByID(context.Context, int64) (*model.User, error) {
+func (actorUsers) Get(context.Context, any) (*model.User, error) {
 	return &model.User{Meta: model.Meta{ID: 7}, Enabled: true}, nil
 }
 
@@ -76,7 +76,7 @@ func (r memberRejectRepo) Get(_ context.Context, projectID, userID int64) (*mode
 		return nil, r.getErr
 	}
 	if projectID != 1 {
-		return nil, repository.Missing("member")
+		return nil, nil
 	}
 	role := r.target
 	if userID == 7 {

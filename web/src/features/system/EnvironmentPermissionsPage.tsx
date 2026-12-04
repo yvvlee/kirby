@@ -1,8 +1,10 @@
-import { Alert, Button, Checkbox, Space, Table } from 'antd'
+import { Alert, App, Button, Checkbox, Table } from 'antd'
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import { getApiErrorMessage } from '@/api/errors'
+import { useEnvironment } from '@/auth/environment-state'
+import ProjectWorkspaceHeader from '@/features/config-center/projects/ProjectWorkspaceHeader'
 import { useTranslation } from '@/i18n'
 import { projectRoleLabel } from '@/i18n/project-roles'
 import {
@@ -12,6 +14,9 @@ import {
 } from '@/api/environment-permissions'
 export default function EnvironmentPermissionsPage() {
   const { t } = useTranslation()
+  const { message } = App.useApp()
+  const navigate = useNavigate()
+  const environmentState = useEnvironment()
   const points = [
     {
       key: 'READ',
@@ -50,9 +55,13 @@ export default function EnvironmentPermissionsPage() {
   }, [matrix.data])
   const save = useMutation({
     mutationFn: () => updateEnvironmentPermissionMatrix(environmentId, roles),
-    onSuccess: () => cache.invalidateQueries(),
+    onSuccess: async () => {
+      await cache.invalidateQueries()
+      void message.success(t('权限已保存'))
+    },
   })
-  const toggle = (role: string, point: string, enabled: boolean) =>
+  const toggle = (role: string, point: string, enabled: boolean) => {
+    if (save.error || save.isSuccess) save.reset()
     setRoles((current) =>
       current.map((item) =>
         item.role === role
@@ -65,20 +74,32 @@ export default function EnvironmentPermissionsPage() {
           : item,
       ),
     )
+  }
   const error = matrix.error ?? save.error
   return (
     <section className="catalog-page">
-      <Link to={`/projects/${projectId}/environments`}>{t('返回项目环境')}</Link>
-      <h1>
-        {t('项目 {{projectId}} / 环境 {{environmentId}} 权限', { projectId, environmentId })}
-      </h1>
+      <ProjectWorkspaceHeader
+        projectId={projectId}
+        activeTab="permissions"
+        routeEnvironmentId={environmentId}
+        onEnvironmentChange={(nextEnvironmentId) => {
+          const target = environmentState.available.find(
+            (item) => String(item.id) === String(nextEnvironmentId),
+          )
+          if (target?.enabled) void environmentState.select(nextEnvironmentId)
+          navigate(`/projects/${projectId}/environments/${nextEnvironmentId}/permissions`)
+        }}
+      />
       {error ? (
         <Alert
           type="error"
+          showIcon
           message={getApiErrorMessage(error, t('权限操作失败'))}
         />
       ) : null}
-      <p>{t('Owner 始终拥有所有权限。更改仅影响当前环境。')}</p>
+      <p className="secondary-text" style={{ margin: 0 }}>
+        {t('Owner 始终拥有所有权限。更改仅影响当前环境。')}
+      </p>
       <Table<PermissionRole>
         rowKey="role"
         loading={matrix.isLoading}
@@ -107,7 +128,7 @@ export default function EnvironmentPermissionsPage() {
           })),
         ]}
       />
-      <Space>
+      <div>
         <Button
           type="primary"
           loading={save.isPending}
@@ -116,8 +137,7 @@ export default function EnvironmentPermissionsPage() {
         >
           {t('保存权限')}
         </Button>
-        {save.isSuccess ? <span>{t('权限已保存')}</span> : null}
-      </Space>
+      </div>
     </section>
   )
 }

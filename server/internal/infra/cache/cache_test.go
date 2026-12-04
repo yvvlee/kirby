@@ -2,7 +2,6 @@ package cache
 
 import (
 	"context"
-	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -13,26 +12,6 @@ import (
 
 	"github.com/yvvlee/kirby/server/internal/conf"
 )
-
-func TestMemoryCopiesValuesAndExpiresThem(t *testing.T) {
-	ctx := context.Background()
-	store := NewMemory()
-	value := []byte("original")
-	require.NoError(t, store.Set(ctx, "key", value, 5*time.Millisecond))
-	value[0] = 'X'
-
-	stored, err := store.Get(ctx, "key")
-	require.NoError(t, err)
-	assert.Equal(t, []byte("original"), stored)
-	stored[0] = 'X'
-	storedAgain, err := store.Get(ctx, "key")
-	require.NoError(t, err)
-	assert.Equal(t, []byte("original"), storedAgain)
-
-	time.Sleep(10 * time.Millisecond)
-	_, err = store.Get(ctx, "key")
-	assert.ErrorIs(t, err, ErrNotFound)
-}
 
 func TestRedisUsesConfiguredPrefix(t *testing.T) {
 	server := miniredis.RunT(t)
@@ -51,68 +30,6 @@ func TestRedisUsesConfiguredPrefix(t *testing.T) {
 	stored, err := server.Get("kirby:environment:1")
 	require.NoError(t, err)
 	assert.Equal(t, "value", stored)
-}
-
-func TestMemoryIncrementIsAtomicUnderConcurrency(t *testing.T) {
-	const workers = 500
-	ctx := context.Background()
-	store := NewMemory()
-	results := make(chan int64, workers)
-	errors := make(chan error, workers)
-	var group sync.WaitGroup
-	group.Add(workers)
-	for range workers {
-		go func() {
-			defer group.Done()
-			value, err := store.Increment(ctx, "login:user-1", time.Minute)
-			if err != nil {
-				errors <- err
-				return
-			}
-			results <- value
-		}()
-	}
-	group.Wait()
-	close(results)
-	close(errors)
-	for err := range errors {
-		require.NoError(t, err)
-	}
-	seen := make(map[int64]struct{}, workers)
-	for result := range results {
-		seen[result] = struct{}{}
-	}
-	assert.Len(t, seen, workers)
-	for expected := int64(1); expected <= workers; expected++ {
-		_, ok := seen[expected]
-		assert.True(t, ok, "missing atomic increment result %d", expected)
-	}
-	stored, err := store.Get(ctx, "login:user-1")
-	require.NoError(t, err)
-	assert.Equal(t, fmt.Sprint(workers), string(stored))
-}
-
-func TestMemoryIncrementKeepsFirstTTL(t *testing.T) {
-	store := newMemory()
-	ctx := context.Background()
-
-	value, err := store.Increment(ctx, "login:user-1", 50*time.Millisecond)
-	require.NoError(t, err)
-	assert.Equal(t, int64(1), value)
-	firstExpiry := store.entries["login:user-1"].expiresAt
-
-	time.Sleep(10 * time.Millisecond)
-	value, err = store.Increment(ctx, "login:user-1", 50*time.Millisecond)
-	require.NoError(t, err)
-	assert.Equal(t, int64(2), value)
-	assert.Equal(t, firstExpiry, store.entries["login:user-1"].expiresAt)
-
-	time.Sleep(50 * time.Millisecond)
-	before := time.Now()
-	value, err = store.Increment(ctx, "login:user-1", 50*time.Millisecond)
-	require.NoError(t, err)
-	assert.Equal(t, int64(1), value)
-	assert.True(t, !store.entries["login:user-1"].expiresAt.Before(before), "expired entry must receive a fresh TTL")
 }
 
 func TestRedisIncrementIsAtomicAndKeepsFirstTTL(t *testing.T) {
@@ -190,6 +107,44 @@ func TestRedisIncrementIsAtomicUnderConcurrency(t *testing.T) {
 }
 
 func TestIncrementRequiresPositiveTTL(t *testing.T) {
-	_, err := NewMemory().Increment(context.Background(), "key", 0)
+	server := miniredis.RunT(t)
+	store, err := Open(context.Background(), conf.CacheConfig{
+		Driver: "redis",
+		Redis: conf.RedisConfig{
+			Address:   server.Addr(),
+			KeyPrefix: "test:",
+		},
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, store.Close()) })
+	_, err = store.Increment(context.Background(), "key", 0)
 	assert.ErrorIs(t, err, ErrInvalidTTL)
+}
+
+func TestRedisValuesExpireAndDelete(t *testing.T) {
+	server := miniredis.RunT(t)
+	ctx := context.Background()
+	store, err := Open(ctx, conf.CacheConfig{
+		Driver: "redis",
+		Redis: conf.RedisConfig{
+			Address:   server.Addr(),
+			KeyPrefix: "test:",
+		},
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, store.Close()) })
+
+	require.NoError(t, store.Set(ctx, "key", []byte("value"), time.Minute))
+	value, err := store.Get(ctx, "key")
+	require.NoError(t, err)
+	assert.Equal(t, []byte("value"), value)
+
+	server.FastForward(time.Minute)
+	_, err = store.Get(ctx, "key")
+	require.ErrorIs(t, err, ErrNotFound)
+
+	require.NoError(t, store.Set(ctx, "key", []byte("value"), 0))
+	require.NoError(t, store.Delete(ctx, "key"))
+	_, err = store.Get(ctx, "key")
+	require.ErrorIs(t, err, ErrNotFound)
 }

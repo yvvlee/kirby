@@ -24,7 +24,7 @@ func (storage *serviceStorage) PresignUpload(_ context.Context, input object.Pre
 	return &object.UploadTicket{
 		Key:       input.Key,
 		URL:       "https://upload.example.test/signed",
-		Method:    object.UploadMethodPut,
+		Method:    object.UploadMethodPost,
 		Headers:   map[string]string{"Content-Type": input.ContentType},
 		ExpiresAt: time.Date(2026, 8, 17, 10, 15, 0, 0, time.UTC),
 	}, nil
@@ -75,7 +75,7 @@ func TestServicePresignAndComplete(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.Equal(t, "image/png", presign.Headers["Content-Type"])
-	assert.Equal(t, object.UploadMethodPut, presign.UploadMethod)
+	assert.Equal(t, object.UploadMethodPost, presign.UploadMethod)
 	assert.True(t, presign.ExpiresAt.AsTime().Equal(time.Date(2026, 8, 17, 10, 15, 0, 0, time.UTC)))
 
 	storage.metadata = &object.Metadata{

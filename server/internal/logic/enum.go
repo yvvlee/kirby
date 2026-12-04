@@ -83,16 +83,16 @@ func (l *EnumLogic) Create(ctx context.Context, param *entity.CreateEnumParam) (
 		if _, err := entity.NewSchema(structures, enums); err != nil {
 			return err
 		}
-		if _, err := l.enums.Create(txctx, environmentID, param.ConfigID, item); err != nil {
+		if err := writeModel("enum", l.enums.Insert, txctx, item); err != nil {
 			return err
 		}
-		_, err = l.audits.RecordForEnvironment(txctx, environmentID, enumAudit(actor, "enum.create", item.ID))
+		_, err = l.audits.Insert(txctx, enumAudit(actor, environmentID, "enum.create", item.ID))
 		return err
 	})
 	if err != nil {
 		return nil, err
 	}
-	created, err := l.enums.FindByID(ctx, environmentID, item.ID)
+	created, err := l.findModel(ctx, environmentID, item.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -119,7 +119,7 @@ func (l *EnumLogic) Update(ctx context.Context, param *entity.UpdateEnumParam) (
 	if err != nil {
 		return nil, err
 	}
-	updated, err := l.enums.FindByID(ctx, param.EnvironmentID, param.EnumID)
+	updated, err := l.findModel(ctx, param.EnvironmentID, param.EnumID)
 	if err != nil {
 		return nil, err
 	}
@@ -136,7 +136,7 @@ func (l *EnumLogic) prepareUpdate(ctx context.Context, actor permission.Actor, i
 	if err := l.permissions.Require(ctx, actor.UserID, input.EnvironmentID, permission.EnumWrite); err != nil {
 		return enumUpdateOperation{}, err
 	}
-	current, err := l.enums.FindByID(ctx, input.EnvironmentID, input.EnumID)
+	current, err := l.findModel(ctx, input.EnvironmentID, input.EnumID)
 	if err != nil {
 		return enumUpdateOperation{}, err
 	}
@@ -207,17 +207,22 @@ func enumUpdateCandidate(locked *commonv1.ConfigEnum, input *entity.UpdateEnumPa
 
 func (l *EnumLogic) saveUpdate(ctx context.Context, actor permission.Actor, environmentID int64, operation enumUpdateOperation) error {
 	input := operation.input
-	if _, err := l.enums.Update(ctx, environmentID, input.EnumID, repository.ConfigEnumUpdate{
-		Key:         input.Key,
-		Name:        input.Name,
-		Description: input.Description,
-		ValuesJSON:  operation.contentJSON,
-		UpdatedBy:   actor.UserID,
-		Version:     input.Version,
-	}); err != nil {
+	current, err := l.findModel(ctx, environmentID, input.EnumID)
+	if err != nil {
 		return err
 	}
-	_, err := l.audits.RecordForEnvironment(ctx, environmentID, enumAudit(actor, "enum.update", input.EnumID))
+	if current.Version != input.Version {
+		return repository.Unchanged("enum")
+	}
+	current.Key = input.Key
+	current.Name = input.Name
+	current.Description = input.Description
+	current.ValuesJSON = operation.contentJSON
+	current.UpdatedBy = actor.UserID
+	if err := writeModel("enum", l.enums.Update, ctx, current); err != nil {
+		return err
+	}
+	_, err = l.audits.Insert(ctx, enumAudit(actor, environmentID, "enum.update", input.EnumID))
 	return err
 }
 
@@ -234,17 +239,20 @@ func (l *EnumLogic) List(ctx context.Context, actor permission.Actor, environmen
 	if err != nil {
 		return nil, err
 	}
+	if config == nil {
+		return nil, repository.Missing("config")
+	}
 	if config.ProjectID != projectID {
 		return nil, repository.Missing("config")
 	}
 	items := make([]model.ConfigEnum, 0)
-	for offset := 0; ; offset += repository.MaxPageSize {
+	for pageNumber := 1; ; pageNumber++ {
 		page, err := l.enums.List(ctx, environmentID, repository.ConfigEnumFilter{
 			ProjectID: projectID,
 			ConfigID:  configID,
 		}, repository.PageRequest{
-			Offset: offset,
-			Limit:  repository.MaxPageSize,
+			Page:  pageNumber,
+			Limit: repository.MaxPageSize,
 		})
 		if err != nil {
 			return nil, err
@@ -265,7 +273,7 @@ func (l *EnumLogic) Delete(ctx context.Context, actor permission.Actor, environm
 	if err := l.permissions.Require(ctx, actor.UserID, environmentID, permission.EnumWrite); err != nil {
 		return err
 	}
-	current, err := l.enums.FindByID(ctx, environmentID, enumID)
+	current, err := l.findModel(ctx, environmentID, enumID)
 	if err != nil {
 		return err
 	}
@@ -294,10 +302,10 @@ func (l *EnumLogic) Delete(ctx context.Context, actor permission.Actor, environm
 		if _, err := entity.NewSchema(structures, candidate); err != nil {
 			return err
 		}
-		if _, err := l.enums.Delete(txctx, environmentID, enumID); err != nil {
+		if err := deleteModel("enum", l.enums.Delete, txctx, enumID); err != nil {
 			return err
 		}
-		_, err = l.audits.RecordForEnvironment(txctx, environmentID, enumAudit(actor, "enum.delete", enumID))
+		_, err = l.audits.Insert(txctx, enumAudit(actor, environmentID, "enum.delete", enumID))
 		return err
 	})
 }
@@ -336,14 +344,34 @@ func referencedEnum(config *model.Config, structures []*commonv1.Structure, key 
 	return false, nil
 }
 
-func enumAudit(actor permission.Actor, action string, resourceID int64) *model.AuditLog {
+func enumAudit(actor permission.Actor, environmentID int64, action string, resourceID int64) *model.AuditLog {
 	actorID := actor.UserID
 	return &model.AuditLog{
-		ActorUserID:  &actorID,
-		Action:       action,
-		ResourceType: "config_enum",
-		ResourceID:   fmt.Sprintf("%d", resourceID),
-		Result:       model.AuditResultSucceeded,
-		RequestID:    actor.RequestID,
+		EnvironmentID: &environmentID,
+		ActorUserID:   &actorID,
+		Action:        action,
+		ResourceType:  "config_enum",
+		ResourceID:    fmt.Sprintf("%d", resourceID),
+		Result:        model.AuditResultSucceeded,
+		RequestID:     actor.RequestID,
 	}
+}
+
+// findModel keeps environment ownership checks in the logic layer before CRUD.
+func (l *EnumLogic) findModel(ctx context.Context, environmentID, id int64) (*model.ConfigEnum, error) {
+	item, err := l.enums.Get(ctx, id)
+	if err != nil {
+		return nil, repository.WrapDatabaseError(err)
+	}
+	if item == nil {
+		return nil, repository.Missing("enum")
+	}
+	scope, err := l.configs.FindByID(ctx, environmentID, item.ConfigID)
+	if err != nil {
+		return nil, err
+	}
+	if scope == nil {
+		return nil, repository.Missing("config")
+	}
+	return item, nil
 }

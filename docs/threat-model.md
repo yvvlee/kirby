@@ -50,5 +50,4 @@ is shared acceleration and rate-limit state, not an authorization authority.
 - Fixed-window limits constrain abuse but are not a complete denial-of-service
   defense. The ingress still needs connection, body-size, and global traffic
   controls.
-- Local object storage is intentionally process-local and is not suitable for
-  horizontally scaled deployment.
+- All deployments require S3-compatible object storage and shared Redis caching.

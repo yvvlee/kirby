@@ -1,11 +1,9 @@
 package logic
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -24,14 +22,14 @@ type repositoryFake struct {
 	findHash      []byte
 }
 
-func (r *repositoryFake) Create(_ context.Context, _, projectID int64, item *model.ProjectAPIKey) (rowsAffected int64, err error) {
+func (r *repositoryFake) Insert(_ context.Context, item *model.ProjectAPIKey) (rowsAffected int64, err error) {
 	item.ID = 41
-	item.ProjectID = projectID
+
 	r.createdDigest = append([]byte(nil), item.SecretHash...)
 	clone := *item
 	clone.SecretHash = append([]byte(nil), item.SecretHash...)
 	r.item = &clone
-	return
+	return 1, nil
 }
 
 func (r *repositoryFake) List(context.Context, int64, int64) ([]model.ProjectAPIKey, error) {
@@ -55,24 +53,10 @@ func (r *repositoryFake) LockByID(context.Context, int64, int64, int64) (*model.
 	return &clone, nil
 }
 
-func (r *repositoryFake) Rotate(_ context.Context, mutation repository.APIKeyMutation, replacement *model.ProjectAPIKey) (rowsAffected int64, err error) {
-	if !bytes.Equal(mutation.CurrentSecretHash, r.item.SecretHash) {
-		err = errors.New("unexpected expected digest")
-		return
-	}
-	clone := *replacement
-	clone.SecretHash = append([]byte(nil), replacement.SecretHash...)
+func (r *repositoryFake) Update(_ context.Context, item *model.ProjectAPIKey) (int64, error) {
+	clone := *item
 	r.item = &clone
-	return
-}
-
-func (r *repositoryFake) Revoke(_ context.Context, mutation repository.APIKeyMutation, revokedAt time.Time) (rowsAffected int64, err error) {
-	if !bytes.Equal(mutation.CurrentSecretHash, r.item.SecretHash) {
-		err = errors.New("unexpected expected digest")
-		return
-	}
-	r.item.RevokedAt = &revokedAt
-	return
+	return 1, nil
 }
 
 type apiKeyAuthorizerFake struct {
@@ -93,10 +77,12 @@ func (a *apiKeyAuthorizerFake) Require(_ context.Context, _, _ int64, required .
 type auditFake struct {
 	repository.AuditLogRepository
 	actions []string
+	items   []*model.AuditLog
 }
 
-func (a *auditFake) RecordForEnvironment(_ context.Context, _ int64, item *model.AuditLog) (rowsAffected int64, err error) {
+func (a *auditFake) Insert(_ context.Context, item *model.AuditLog) (rowsAffected int64, err error) {
 	a.actions = append(a.actions, item.Action)
+	a.items = append(a.items, item)
 	return
 }
 
@@ -104,7 +90,7 @@ func newLogicForTest(t *testing.T, repository *repositoryFake, authorizer *apiKe
 	t.Helper()
 	manager, err := credential.New("01234567890123456789012345678901")
 	require.NoError(t, err)
-	logicLayer := NewAPIKeyLogic(repository, manager, authorizer, audits, directTransactions{})
+	logicLayer := NewAPIKeyLogic(creationProjectsFake{}, repository, manager, authorizer, audits, directTransactions{})
 	return logicLayer
 }
 
@@ -134,6 +120,8 @@ func TestCreateReturnsSecretOnceAndNeverReturnsDigest(t *testing.T) {
 	assert.Len(t, repository.createdDigest, 32)
 	assert.NotContains(t, string(repository.createdDigest), created.Secret)
 	assert.Equal(t, []string{"project_api_key.create"}, audits.actions)
+	require.NotNil(t, audits.items[0].EnvironmentID)
+	assert.Equal(t, int64(5), *audits.items[0].EnvironmentID)
 
 	listed, err := logicLayer.List(context.Background(), permission.Actor{UserID: 9}, 5, 20)
 	require.NoError(t, err)

@@ -32,7 +32,7 @@ const environmentValue: EnvironmentContextValue = {
 }
 
 describe('ApiKeysPanel', () => {
-  it('keeps a one-time secret out of query cache and clears it after acknowledgment', async () => {
+  it('renders inline without a drawer, keeps a one-time secret out of query cache, and clears it after acknowledgment', async () => {
     vi.mocked(api.listProjectApiKeys).mockResolvedValue({ list: [] })
     vi.mocked(api.createProjectApiKey).mockResolvedValue({ apiKey: { id: 5 }, secret: 'secret-visible-once' })
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -41,15 +41,15 @@ describe('ApiKeysPanel', () => {
       <AntdApp>
         <QueryClientProvider client={queryClient}>
           <EnvironmentContext.Provider value={environmentValue}>
-            <ApiKeysPanel open projectId={7} onClose={vi.fn()} />
+            <ApiKeysPanel projectId={7} />
           </EnvironmentContext.Provider>
         </QueryClientProvider>
       </AntdApp>,
     )
 
+    expect(document.querySelector('.ant-drawer')).not.toBeInTheDocument()
     await user.click(await screen.findByRole('button', { name: /创建 API Key/ }))
-    const createDialog = screen.getAllByRole('dialog')[1]
-    if (!createDialog) throw new Error('创建 API Key 对话框没有渲染')
+    const createDialog = await screen.findByRole('dialog', { name: '创建 API Key' })
     await user.type(within(createDialog).getByRole('textbox', { name: '名称' }), 'production')
     await user.click(within(createDialog).getByRole('button', { name: /创\s*建/ }))
 

@@ -151,15 +151,39 @@ func (m *Project) LormBeforeUpdate(now lorm.HookTime) (lorm.UpdatePlan, error) {
 		Increment: make([]string, 0, 1),
 	}
 	plan.PrimaryKeyCount++
-	plan.Where = append(plan.Where, lorm.ColumnValue{Column: "id", Value: m.Meta.ID})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "created_by", Value: m.Meta.CreatedBy})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "updated_by", Value: m.Meta.UpdatedBy})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "updated_at", Value: now})
-	plan.Where = append(plan.Where, lorm.ColumnValue{Column: "version", Value: m.Meta.Version})
+	plan.Where = append(plan.Where, lorm.ColumnValue{
+		Column: "id",
+		Value:  m.Meta.ID,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "created_by",
+		Value:  m.Meta.CreatedBy,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "updated_by",
+		Value:  m.Meta.UpdatedBy,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "updated_at",
+		Value:  now,
+	})
+	plan.Where = append(plan.Where, lorm.ColumnValue{
+		Column: "version",
+		Value:  m.Meta.Version,
+	})
 	plan.Increment = append(plan.Increment, "version")
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "key", Value: m.Key})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "name", Value: m.Name})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "description", Value: m.Description})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "key",
+		Value:  m.Key,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "name",
+		Value:  m.Name,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "description",
+		Value:  m.Description,
+	})
 	return plan, nil
 }
 
@@ -406,8 +430,16 @@ func (m *ProjectAPIKey) LormBeforeInsert(now lorm.HookTime) lorm.InsertPlan {
 	plan.Values = append(plan.Values, m.SecretHash)
 	plan.Values = append(plan.Values, m.SecretSuffix)
 	plan.Values = append(plan.Values, m.CreatedBy)
-	plan.Values = append(plan.Values, m.LastUsedAt)
-	plan.Values = append(plan.Values, m.RevokedAt)
+	if m.LastUsedAt == nil {
+		plan.Values = append(plan.Values, nil)
+	} else {
+		plan.Values = append(plan.Values, m.LastUsedAt)
+	}
+	if m.RevokedAt == nil {
+		plan.Values = append(plan.Values, nil)
+	} else {
+		plan.Values = append(plan.Values, m.RevokedAt)
+	}
 	return plan
 }
 
@@ -429,17 +461,61 @@ func (m *ProjectAPIKey) LormBeforeUpdate(now lorm.HookTime) (lorm.UpdatePlan, er
 		Where:     make([]lorm.ColumnValue, 0),
 		Increment: make([]string, 0, 1),
 	}
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "environment_id", Value: m.EnvironmentID})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "environment_id",
+		Value:  m.EnvironmentID,
+	})
 	plan.PrimaryKeyCount++
-	plan.Where = append(plan.Where, lorm.ColumnValue{Column: "id", Value: m.RecordMeta.ID})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "updated_at", Value: now})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "project_id", Value: m.ProjectID})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "name", Value: m.Name})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "secret_hash", Value: m.SecretHash})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "secret_suffix", Value: m.SecretSuffix})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "created_by", Value: m.CreatedBy})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "last_used_at", Value: m.LastUsedAt})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "revoked_at", Value: m.RevokedAt})
+	plan.Where = append(plan.Where, lorm.ColumnValue{
+		Column: "id",
+		Value:  m.RecordMeta.ID,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "updated_at",
+		Value:  now,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "project_id",
+		Value:  m.ProjectID,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "name",
+		Value:  m.Name,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "secret_hash",
+		Value:  m.SecretHash,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "secret_suffix",
+		Value:  m.SecretSuffix,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "created_by",
+		Value:  m.CreatedBy,
+	})
+	if m.LastUsedAt == nil {
+		plan.Set = append(plan.Set, lorm.ColumnValue{
+			Column: "last_used_at",
+			Value:  nil,
+		})
+	} else {
+		plan.Set = append(plan.Set, lorm.ColumnValue{
+			Column: "last_used_at",
+			Value:  m.LastUsedAt,
+		})
+	}
+	if m.RevokedAt == nil {
+		plan.Set = append(plan.Set, lorm.ColumnValue{
+			Column: "revoked_at",
+			Value:  nil,
+		})
+	} else {
+		plan.Set = append(plan.Set, lorm.ColumnValue{
+			Column: "revoked_at",
+			Value:  m.RevokedAt,
+		})
+	}
 	return plan, nil
 }
 
@@ -740,21 +816,60 @@ func (m *Config) LormBeforeUpdate(now lorm.HookTime) (lorm.UpdatePlan, error) {
 		Where:     make([]lorm.ColumnValue, 0),
 		Increment: make([]string, 0, 1),
 	}
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "environment_id", Value: m.EnvironmentID})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "environment_id",
+		Value:  m.EnvironmentID,
+	})
 	plan.PrimaryKeyCount++
-	plan.Where = append(plan.Where, lorm.ColumnValue{Column: "id", Value: m.Meta.ID})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "created_by", Value: m.Meta.CreatedBy})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "updated_by", Value: m.Meta.UpdatedBy})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "updated_at", Value: now})
-	plan.Where = append(plan.Where, lorm.ColumnValue{Column: "version", Value: m.Meta.Version})
+	plan.Where = append(plan.Where, lorm.ColumnValue{
+		Column: "id",
+		Value:  m.Meta.ID,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "created_by",
+		Value:  m.Meta.CreatedBy,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "updated_by",
+		Value:  m.Meta.UpdatedBy,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "updated_at",
+		Value:  now,
+	})
+	plan.Where = append(plan.Where, lorm.ColumnValue{
+		Column: "version",
+		Value:  m.Meta.Version,
+	})
 	plan.Increment = append(plan.Increment, "version")
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "project_id", Value: m.ProjectID})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "key", Value: m.Key})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "description", Value: m.Description})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "is_array", Value: m.IsArray})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "type_json", Value: m.TypeJSON})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "value", Value: m.Value})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "runtime_version", Value: m.RuntimeVersion})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "project_id",
+		Value:  m.ProjectID,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "key",
+		Value:  m.Key,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "description",
+		Value:  m.Description,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "is_array",
+		Value:  m.IsArray,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "type_json",
+		Value:  m.TypeJSON,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "value",
+		Value:  m.Value,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "runtime_version",
+		Value:  m.RuntimeVersion,
+	})
 	return plan, nil
 }
 
@@ -1054,17 +1169,47 @@ func (m *Structure) LormBeforeUpdate(now lorm.HookTime) (lorm.UpdatePlan, error)
 		Increment: make([]string, 0, 1),
 	}
 	plan.PrimaryKeyCount++
-	plan.Where = append(plan.Where, lorm.ColumnValue{Column: "id", Value: m.Meta.ID})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "created_by", Value: m.Meta.CreatedBy})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "updated_by", Value: m.Meta.UpdatedBy})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "updated_at", Value: now})
-	plan.Where = append(plan.Where, lorm.ColumnValue{Column: "version", Value: m.Meta.Version})
+	plan.Where = append(plan.Where, lorm.ColumnValue{
+		Column: "id",
+		Value:  m.Meta.ID,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "created_by",
+		Value:  m.Meta.CreatedBy,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "updated_by",
+		Value:  m.Meta.UpdatedBy,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "updated_at",
+		Value:  now,
+	})
+	plan.Where = append(plan.Where, lorm.ColumnValue{
+		Column: "version",
+		Value:  m.Meta.Version,
+	})
 	plan.Increment = append(plan.Increment, "version")
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "config_id", Value: m.ConfigID})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "key", Value: m.Key})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "name", Value: m.Name})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "description", Value: m.Description})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "fields_json", Value: m.FieldsJSON})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "config_id",
+		Value:  m.ConfigID,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "key",
+		Value:  m.Key,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "name",
+		Value:  m.Name,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "description",
+		Value:  m.Description,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "fields_json",
+		Value:  m.FieldsJSON,
+	})
 	return plan, nil
 }
 
@@ -1343,17 +1488,47 @@ func (m *ConfigEnum) LormBeforeUpdate(now lorm.HookTime) (lorm.UpdatePlan, error
 		Increment: make([]string, 0, 1),
 	}
 	plan.PrimaryKeyCount++
-	plan.Where = append(plan.Where, lorm.ColumnValue{Column: "id", Value: m.Meta.ID})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "created_by", Value: m.Meta.CreatedBy})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "updated_by", Value: m.Meta.UpdatedBy})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "updated_at", Value: now})
-	plan.Where = append(plan.Where, lorm.ColumnValue{Column: "version", Value: m.Meta.Version})
+	plan.Where = append(plan.Where, lorm.ColumnValue{
+		Column: "id",
+		Value:  m.Meta.ID,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "created_by",
+		Value:  m.Meta.CreatedBy,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "updated_by",
+		Value:  m.Meta.UpdatedBy,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "updated_at",
+		Value:  now,
+	})
+	plan.Where = append(plan.Where, lorm.ColumnValue{
+		Column: "version",
+		Value:  m.Meta.Version,
+	})
 	plan.Increment = append(plan.Increment, "version")
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "config_id", Value: m.ConfigID})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "key", Value: m.Key})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "name", Value: m.Name})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "description", Value: m.Description})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "values_json", Value: m.ValuesJSON})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "config_id",
+		Value:  m.ConfigID,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "key",
+		Value:  m.Key,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "name",
+		Value:  m.Name,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "description",
+		Value:  m.Description,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "values_json",
+		Value:  m.ValuesJSON,
+	})
 	return plan, nil
 }
 
@@ -1654,8 +1829,16 @@ func (m *Snapshot) LormBeforeInsert(now lorm.HookTime) lorm.InsertPlan {
 	plan.Values = append(plan.Values, m.Status)
 	plan.Values = append(plan.Values, m.TagsJSON)
 	plan.Values = append(plan.Values, m.IsUsing)
-	plan.Values = append(plan.Values, m.PublishedAt)
-	plan.Values = append(plan.Values, m.PublishedBy)
+	if m.PublishedAt == nil {
+		plan.Values = append(plan.Values, nil)
+	} else {
+		plan.Values = append(plan.Values, m.PublishedAt)
+	}
+	if m.PublishedBy == nil {
+		plan.Values = append(plan.Values, nil)
+	} else {
+		plan.Values = append(plan.Values, m.PublishedBy)
+	}
 	return plan
 }
 
@@ -1678,22 +1861,81 @@ func (m *Snapshot) LormBeforeUpdate(now lorm.HookTime) (lorm.UpdatePlan, error) 
 		Increment: make([]string, 0, 1),
 	}
 	plan.PrimaryKeyCount++
-	plan.Where = append(plan.Where, lorm.ColumnValue{Column: "id", Value: m.Meta.ID})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "created_by", Value: m.Meta.CreatedBy})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "updated_by", Value: m.Meta.UpdatedBy})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "updated_at", Value: now})
-	plan.Where = append(plan.Where, lorm.ColumnValue{Column: "version", Value: m.Meta.Version})
+	plan.Where = append(plan.Where, lorm.ColumnValue{
+		Column: "id",
+		Value:  m.Meta.ID,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "created_by",
+		Value:  m.Meta.CreatedBy,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "updated_by",
+		Value:  m.Meta.UpdatedBy,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "updated_at",
+		Value:  now,
+	})
+	plan.Where = append(plan.Where, lorm.ColumnValue{
+		Column: "version",
+		Value:  m.Meta.Version,
+	})
 	plan.Increment = append(plan.Increment, "version")
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "project_id", Value: m.ProjectID})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "config_id", Value: m.ConfigID})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "config_key", Value: m.ConfigKey})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "description", Value: m.Description})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "content", Value: m.Content})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "status", Value: m.Status})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "tags_json", Value: m.TagsJSON})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "is_using", Value: m.IsUsing})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "published_at", Value: m.PublishedAt})
-	plan.Set = append(plan.Set, lorm.ColumnValue{Column: "published_by", Value: m.PublishedBy})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "project_id",
+		Value:  m.ProjectID,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "config_id",
+		Value:  m.ConfigID,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "config_key",
+		Value:  m.ConfigKey,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "description",
+		Value:  m.Description,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "content",
+		Value:  m.Content,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "status",
+		Value:  m.Status,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "tags_json",
+		Value:  m.TagsJSON,
+	})
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "is_using",
+		Value:  m.IsUsing,
+	})
+	if m.PublishedAt == nil {
+		plan.Set = append(plan.Set, lorm.ColumnValue{
+			Column: "published_at",
+			Value:  nil,
+		})
+	} else {
+		plan.Set = append(plan.Set, lorm.ColumnValue{
+			Column: "published_at",
+			Value:  m.PublishedAt,
+		})
+	}
+	if m.PublishedBy == nil {
+		plan.Set = append(plan.Set, lorm.ColumnValue{
+			Column: "published_by",
+			Value:  nil,
+		})
+	} else {
+		plan.Set = append(plan.Set, lorm.ColumnValue{
+			Column: "published_by",
+			Value:  m.PublishedBy,
+		})
+	}
 	return plan, nil
 }
 
@@ -1846,7 +2088,7 @@ func (f *Snapshot_Fields) All() []string {
 	}
 }
 
-const _lorm_file_configuration_bbc90acc_raw = `{"Path":"configuration.go","LormImportAlias":"lorm","Package":"model","Imports":[{"Path":"\"time\"","Alias":""},{"Path":"\"github.com/yvvlee/lorm\"","Alias":""}],"Structs":[{"Name":"Project","TableName":"projects","Fields":[{"Name":"ID","FullName":"Meta.ID","DBField":"id","Type":"int64","Flag":3},{"Name":"CreatedBy","FullName":"Meta.CreatedBy","DBField":"created_by","Type":"int64","Flag":0},{"Name":"UpdatedBy","FullName":"Meta.UpdatedBy","DBField":"updated_by","Type":"int64","Flag":0},{"Name":"CreatedAt","FullName":"Meta.CreatedAt","DBField":"created_at","Type":"time.Time","Flag":8},{"Name":"UpdatedAt","FullName":"Meta.UpdatedAt","DBField":"updated_at","Type":"time.Time","Flag":16},{"Name":"Version","FullName":"Meta.Version","DBField":"version","Type":"int64","Flag":32},{"Name":"Key","FullName":"Key","DBField":"key","Type":"string","Flag":0},{"Name":"Name","FullName":"Name","DBField":"name","Type":"string","Flag":0},{"Name":"Description","FullName":"Description","DBField":"description","Type":"string","Flag":0}],"PrimaryKeys":["id"]},{"Name":"ProjectAPIKey","TableName":"project_api_keys","Fields":[{"Name":"EnvironmentID","FullName":"EnvironmentID","DBField":"environment_id","Type":"int64","Flag":0},{"Name":"ID","FullName":"RecordMeta.ID","DBField":"id","Type":"int64","Flag":3},{"Name":"CreatedAt","FullName":"RecordMeta.CreatedAt","DBField":"created_at","Type":"time.Time","Flag":8},{"Name":"UpdatedAt","FullName":"RecordMeta.UpdatedAt","DBField":"updated_at","Type":"time.Time","Flag":16},{"Name":"ProjectID","FullName":"ProjectID","DBField":"project_id","Type":"int64","Flag":0},{"Name":"Name","FullName":"Name","DBField":"name","Type":"string","Flag":0},{"Name":"SecretHash","FullName":"SecretHash","DBField":"secret_hash","Type":"[]byte","Flag":0},{"Name":"SecretSuffix","FullName":"SecretSuffix","DBField":"secret_suffix","Type":"string","Flag":0},{"Name":"CreatedBy","FullName":"CreatedBy","DBField":"created_by","Type":"int64","Flag":0},{"Name":"LastUsedAt","FullName":"LastUsedAt","DBField":"last_used_at","Type":"*time.Time","Flag":0},{"Name":"RevokedAt","FullName":"RevokedAt","DBField":"revoked_at","Type":"*time.Time","Flag":0}],"PrimaryKeys":["id"]},{"Name":"Config","TableName":"configs","Fields":[{"Name":"EnvironmentID","FullName":"EnvironmentID","DBField":"environment_id","Type":"int64","Flag":0},{"Name":"ID","FullName":"Meta.ID","DBField":"id","Type":"int64","Flag":3},{"Name":"CreatedBy","FullName":"Meta.CreatedBy","DBField":"created_by","Type":"int64","Flag":0},{"Name":"UpdatedBy","FullName":"Meta.UpdatedBy","DBField":"updated_by","Type":"int64","Flag":0},{"Name":"CreatedAt","FullName":"Meta.CreatedAt","DBField":"created_at","Type":"time.Time","Flag":8},{"Name":"UpdatedAt","FullName":"Meta.UpdatedAt","DBField":"updated_at","Type":"time.Time","Flag":16},{"Name":"Version","FullName":"Meta.Version","DBField":"version","Type":"int64","Flag":32},{"Name":"ProjectID","FullName":"ProjectID","DBField":"project_id","Type":"int64","Flag":0},{"Name":"Key","FullName":"Key","DBField":"key","Type":"string","Flag":0},{"Name":"Description","FullName":"Description","DBField":"description","Type":"string","Flag":0},{"Name":"IsArray","FullName":"IsArray","DBField":"is_array","Type":"bool","Flag":0},{"Name":"TypeJSON","FullName":"TypeJSON","DBField":"type_json","Type":"string","Flag":0},{"Name":"Value","FullName":"Value","DBField":"value","Type":"string","Flag":0},{"Name":"RuntimeVersion","FullName":"RuntimeVersion","DBField":"runtime_version","Type":"int64","Flag":0}],"PrimaryKeys":["id"]},{"Name":"Structure","TableName":"structures","Fields":[{"Name":"ID","FullName":"Meta.ID","DBField":"id","Type":"int64","Flag":3},{"Name":"CreatedBy","FullName":"Meta.CreatedBy","DBField":"created_by","Type":"int64","Flag":0},{"Name":"UpdatedBy","FullName":"Meta.UpdatedBy","DBField":"updated_by","Type":"int64","Flag":0},{"Name":"CreatedAt","FullName":"Meta.CreatedAt","DBField":"created_at","Type":"time.Time","Flag":8},{"Name":"UpdatedAt","FullName":"Meta.UpdatedAt","DBField":"updated_at","Type":"time.Time","Flag":16},{"Name":"Version","FullName":"Meta.Version","DBField":"version","Type":"int64","Flag":32},{"Name":"ConfigID","FullName":"ConfigID","DBField":"config_id","Type":"int64","Flag":0},{"Name":"Key","FullName":"Key","DBField":"key","Type":"string","Flag":0},{"Name":"Name","FullName":"Name","DBField":"name","Type":"string","Flag":0},{"Name":"Description","FullName":"Description","DBField":"description","Type":"string","Flag":0},{"Name":"FieldsJSON","FullName":"FieldsJSON","DBField":"fields_json","Type":"string","Flag":0}],"PrimaryKeys":["id"]},{"Name":"ConfigEnum","TableName":"config_enums","Fields":[{"Name":"ID","FullName":"Meta.ID","DBField":"id","Type":"int64","Flag":3},{"Name":"CreatedBy","FullName":"Meta.CreatedBy","DBField":"created_by","Type":"int64","Flag":0},{"Name":"UpdatedBy","FullName":"Meta.UpdatedBy","DBField":"updated_by","Type":"int64","Flag":0},{"Name":"CreatedAt","FullName":"Meta.CreatedAt","DBField":"created_at","Type":"time.Time","Flag":8},{"Name":"UpdatedAt","FullName":"Meta.UpdatedAt","DBField":"updated_at","Type":"time.Time","Flag":16},{"Name":"Version","FullName":"Meta.Version","DBField":"version","Type":"int64","Flag":32},{"Name":"ConfigID","FullName":"ConfigID","DBField":"config_id","Type":"int64","Flag":0},{"Name":"Key","FullName":"Key","DBField":"key","Type":"string","Flag":0},{"Name":"Name","FullName":"Name","DBField":"name","Type":"string","Flag":0},{"Name":"Description","FullName":"Description","DBField":"description","Type":"string","Flag":0},{"Name":"ValuesJSON","FullName":"ValuesJSON","DBField":"values_json","Type":"string","Flag":0}],"PrimaryKeys":["id"]},{"Name":"Snapshot","TableName":"snapshots","Fields":[{"Name":"ID","FullName":"Meta.ID","DBField":"id","Type":"int64","Flag":3},{"Name":"CreatedBy","FullName":"Meta.CreatedBy","DBField":"created_by","Type":"int64","Flag":0},{"Name":"UpdatedBy","FullName":"Meta.UpdatedBy","DBField":"updated_by","Type":"int64","Flag":0},{"Name":"CreatedAt","FullName":"Meta.CreatedAt","DBField":"created_at","Type":"time.Time","Flag":8},{"Name":"UpdatedAt","FullName":"Meta.UpdatedAt","DBField":"updated_at","Type":"time.Time","Flag":16},{"Name":"Version","FullName":"Meta.Version","DBField":"version","Type":"int64","Flag":32},{"Name":"ProjectID","FullName":"ProjectID","DBField":"project_id","Type":"int64","Flag":0},{"Name":"ConfigID","FullName":"ConfigID","DBField":"config_id","Type":"int64","Flag":0},{"Name":"ConfigKey","FullName":"ConfigKey","DBField":"config_key","Type":"string","Flag":0},{"Name":"Description","FullName":"Description","DBField":"description","Type":"string","Flag":0},{"Name":"Content","FullName":"Content","DBField":"content","Type":"string","Flag":0},{"Name":"Status","FullName":"Status","DBField":"status","Type":"SnapshotStatus","Flag":0},{"Name":"TagsJSON","FullName":"TagsJSON","DBField":"tags_json","Type":"string","Flag":0},{"Name":"IsUsing","FullName":"IsUsing","DBField":"is_using","Type":"bool","Flag":0},{"Name":"PublishedAt","FullName":"PublishedAt","DBField":"published_at","Type":"*time.Time","Flag":0},{"Name":"PublishedBy","FullName":"PublishedBy","DBField":"published_by","Type":"*int64","Flag":0}],"PrimaryKeys":["id"]}]}`
+const _lorm_file_configuration_bbc90acc_raw = "{\"Path\":\"configuration.go\",\"LormImportAlias\":\"lorm\",\"Package\":\"model\",\"Imports\":[{\"Path\":\"\\\"time\\\"\",\"Alias\":\"\"},{\"Path\":\"\\\"github.com/yvvlee/lorm\\\"\",\"Alias\":\"\"}],\"Structs\":[{\"Name\":\"Project\",\"TableName\":\"projects\",\"Fields\":[{\"Name\":\"ID\",\"FullName\":\"Meta.ID\",\"DBField\":\"id\",\"Type\":\"int64\",\"Flag\":3},{\"Name\":\"CreatedBy\",\"FullName\":\"Meta.CreatedBy\",\"DBField\":\"created_by\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"UpdatedBy\",\"FullName\":\"Meta.UpdatedBy\",\"DBField\":\"updated_by\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"CreatedAt\",\"FullName\":\"Meta.CreatedAt\",\"DBField\":\"created_at\",\"Type\":\"time.Time\",\"Flag\":8},{\"Name\":\"UpdatedAt\",\"FullName\":\"Meta.UpdatedAt\",\"DBField\":\"updated_at\",\"Type\":\"time.Time\",\"Flag\":16},{\"Name\":\"Version\",\"FullName\":\"Meta.Version\",\"DBField\":\"version\",\"Type\":\"int64\",\"Flag\":32},{\"Name\":\"Key\",\"FullName\":\"Key\",\"DBField\":\"key\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"Name\",\"FullName\":\"Name\",\"DBField\":\"name\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"Description\",\"FullName\":\"Description\",\"DBField\":\"description\",\"Type\":\"string\",\"Flag\":0}],\"PrimaryKeys\":[\"id\"]},{\"Name\":\"ProjectAPIKey\",\"TableName\":\"project_api_keys\",\"Fields\":[{\"Name\":\"EnvironmentID\",\"FullName\":\"EnvironmentID\",\"DBField\":\"environment_id\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"ID\",\"FullName\":\"RecordMeta.ID\",\"DBField\":\"id\",\"Type\":\"int64\",\"Flag\":3},{\"Name\":\"CreatedAt\",\"FullName\":\"RecordMeta.CreatedAt\",\"DBField\":\"created_at\",\"Type\":\"time.Time\",\"Flag\":8},{\"Name\":\"UpdatedAt\",\"FullName\":\"RecordMeta.UpdatedAt\",\"DBField\":\"updated_at\",\"Type\":\"time.Time\",\"Flag\":16},{\"Name\":\"ProjectID\",\"FullName\":\"ProjectID\",\"DBField\":\"project_id\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"Name\",\"FullName\":\"Name\",\"DBField\":\"name\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"SecretHash\",\"FullName\":\"SecretHash\",\"DBField\":\"secret_hash\",\"Type\":\"[]byte\",\"Flag\":0},{\"Name\":\"SecretSuffix\",\"FullName\":\"SecretSuffix\",\"DBField\":\"secret_suffix\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"CreatedBy\",\"FullName\":\"CreatedBy\",\"DBField\":\"created_by\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"LastUsedAt\",\"FullName\":\"LastUsedAt\",\"DBField\":\"last_used_at\",\"Type\":\"*time.Time\",\"Flag\":0},{\"Name\":\"RevokedAt\",\"FullName\":\"RevokedAt\",\"DBField\":\"revoked_at\",\"Type\":\"*time.Time\",\"Flag\":0}],\"PrimaryKeys\":[\"id\"]},{\"Name\":\"Config\",\"TableName\":\"configs\",\"Fields\":[{\"Name\":\"EnvironmentID\",\"FullName\":\"EnvironmentID\",\"DBField\":\"environment_id\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"ID\",\"FullName\":\"Meta.ID\",\"DBField\":\"id\",\"Type\":\"int64\",\"Flag\":3},{\"Name\":\"CreatedBy\",\"FullName\":\"Meta.CreatedBy\",\"DBField\":\"created_by\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"UpdatedBy\",\"FullName\":\"Meta.UpdatedBy\",\"DBField\":\"updated_by\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"CreatedAt\",\"FullName\":\"Meta.CreatedAt\",\"DBField\":\"created_at\",\"Type\":\"time.Time\",\"Flag\":8},{\"Name\":\"UpdatedAt\",\"FullName\":\"Meta.UpdatedAt\",\"DBField\":\"updated_at\",\"Type\":\"time.Time\",\"Flag\":16},{\"Name\":\"Version\",\"FullName\":\"Meta.Version\",\"DBField\":\"version\",\"Type\":\"int64\",\"Flag\":32},{\"Name\":\"ProjectID\",\"FullName\":\"ProjectID\",\"DBField\":\"project_id\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"Key\",\"FullName\":\"Key\",\"DBField\":\"key\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"Description\",\"FullName\":\"Description\",\"DBField\":\"description\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"IsArray\",\"FullName\":\"IsArray\",\"DBField\":\"is_array\",\"Type\":\"bool\",\"Flag\":0},{\"Name\":\"TypeJSON\",\"FullName\":\"TypeJSON\",\"DBField\":\"type_json\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"Value\",\"FullName\":\"Value\",\"DBField\":\"value\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"RuntimeVersion\",\"FullName\":\"RuntimeVersion\",\"DBField\":\"runtime_version\",\"Type\":\"int64\",\"Flag\":0}],\"PrimaryKeys\":[\"id\"]},{\"Name\":\"Structure\",\"TableName\":\"structures\",\"Fields\":[{\"Name\":\"ID\",\"FullName\":\"Meta.ID\",\"DBField\":\"id\",\"Type\":\"int64\",\"Flag\":3},{\"Name\":\"CreatedBy\",\"FullName\":\"Meta.CreatedBy\",\"DBField\":\"created_by\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"UpdatedBy\",\"FullName\":\"Meta.UpdatedBy\",\"DBField\":\"updated_by\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"CreatedAt\",\"FullName\":\"Meta.CreatedAt\",\"DBField\":\"created_at\",\"Type\":\"time.Time\",\"Flag\":8},{\"Name\":\"UpdatedAt\",\"FullName\":\"Meta.UpdatedAt\",\"DBField\":\"updated_at\",\"Type\":\"time.Time\",\"Flag\":16},{\"Name\":\"Version\",\"FullName\":\"Meta.Version\",\"DBField\":\"version\",\"Type\":\"int64\",\"Flag\":32},{\"Name\":\"ConfigID\",\"FullName\":\"ConfigID\",\"DBField\":\"config_id\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"Key\",\"FullName\":\"Key\",\"DBField\":\"key\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"Name\",\"FullName\":\"Name\",\"DBField\":\"name\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"Description\",\"FullName\":\"Description\",\"DBField\":\"description\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"FieldsJSON\",\"FullName\":\"FieldsJSON\",\"DBField\":\"fields_json\",\"Type\":\"string\",\"Flag\":0}],\"PrimaryKeys\":[\"id\"]},{\"Name\":\"ConfigEnum\",\"TableName\":\"config_enums\",\"Fields\":[{\"Name\":\"ID\",\"FullName\":\"Meta.ID\",\"DBField\":\"id\",\"Type\":\"int64\",\"Flag\":3},{\"Name\":\"CreatedBy\",\"FullName\":\"Meta.CreatedBy\",\"DBField\":\"created_by\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"UpdatedBy\",\"FullName\":\"Meta.UpdatedBy\",\"DBField\":\"updated_by\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"CreatedAt\",\"FullName\":\"Meta.CreatedAt\",\"DBField\":\"created_at\",\"Type\":\"time.Time\",\"Flag\":8},{\"Name\":\"UpdatedAt\",\"FullName\":\"Meta.UpdatedAt\",\"DBField\":\"updated_at\",\"Type\":\"time.Time\",\"Flag\":16},{\"Name\":\"Version\",\"FullName\":\"Meta.Version\",\"DBField\":\"version\",\"Type\":\"int64\",\"Flag\":32},{\"Name\":\"ConfigID\",\"FullName\":\"ConfigID\",\"DBField\":\"config_id\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"Key\",\"FullName\":\"Key\",\"DBField\":\"key\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"Name\",\"FullName\":\"Name\",\"DBField\":\"name\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"Description\",\"FullName\":\"Description\",\"DBField\":\"description\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"ValuesJSON\",\"FullName\":\"ValuesJSON\",\"DBField\":\"values_json\",\"Type\":\"string\",\"Flag\":0}],\"PrimaryKeys\":[\"id\"]},{\"Name\":\"Snapshot\",\"TableName\":\"snapshots\",\"Fields\":[{\"Name\":\"ID\",\"FullName\":\"Meta.ID\",\"DBField\":\"id\",\"Type\":\"int64\",\"Flag\":3},{\"Name\":\"CreatedBy\",\"FullName\":\"Meta.CreatedBy\",\"DBField\":\"created_by\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"UpdatedBy\",\"FullName\":\"Meta.UpdatedBy\",\"DBField\":\"updated_by\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"CreatedAt\",\"FullName\":\"Meta.CreatedAt\",\"DBField\":\"created_at\",\"Type\":\"time.Time\",\"Flag\":8},{\"Name\":\"UpdatedAt\",\"FullName\":\"Meta.UpdatedAt\",\"DBField\":\"updated_at\",\"Type\":\"time.Time\",\"Flag\":16},{\"Name\":\"Version\",\"FullName\":\"Meta.Version\",\"DBField\":\"version\",\"Type\":\"int64\",\"Flag\":32},{\"Name\":\"ProjectID\",\"FullName\":\"ProjectID\",\"DBField\":\"project_id\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"ConfigID\",\"FullName\":\"ConfigID\",\"DBField\":\"config_id\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"ConfigKey\",\"FullName\":\"ConfigKey\",\"DBField\":\"config_key\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"Description\",\"FullName\":\"Description\",\"DBField\":\"description\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"Content\",\"FullName\":\"Content\",\"DBField\":\"content\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"Status\",\"FullName\":\"Status\",\"DBField\":\"status\",\"Type\":\"SnapshotStatus\",\"Flag\":0},{\"Name\":\"TagsJSON\",\"FullName\":\"TagsJSON\",\"DBField\":\"tags_json\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"IsUsing\",\"FullName\":\"IsUsing\",\"DBField\":\"is_using\",\"Type\":\"bool\",\"Flag\":0},{\"Name\":\"PublishedAt\",\"FullName\":\"PublishedAt\",\"DBField\":\"published_at\",\"Type\":\"*time.Time\",\"Flag\":0},{\"Name\":\"PublishedBy\",\"FullName\":\"PublishedBy\",\"DBField\":\"published_by\",\"Type\":\"*int64\",\"Flag\":0}],\"PrimaryKeys\":[\"id\"]}]}"
 
 var _lorm_file_configuration_bbc90acc_model_descriptor_map = func() map[string]*lorm.ModelDescriptor {
 	var file lorm.FileDescriptor

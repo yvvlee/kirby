@@ -78,16 +78,16 @@ func (l *StructureLogic) Create(ctx context.Context, param *entity.CreateStructu
 		if _, err := entity.NewSchema(structures, enums); err != nil {
 			return err
 		}
-		if _, err := l.structures.Create(txctx, environmentID, param.ConfigID, item); err != nil {
+		if err := writeModel("structure", l.structures.Insert, txctx, item); err != nil {
 			return err
 		}
-		_, err = l.audits.RecordForEnvironment(txctx, environmentID, structureAudit(actor, "structure.create", item.ID))
+		_, err = l.audits.Insert(txctx, structureAudit(actor, environmentID, "structure.create", item.ID))
 		return err
 	})
 	if err != nil {
 		return nil, err
 	}
-	created, err := l.structures.FindByID(ctx, environmentID, item.ID)
+	created, err := l.findModel(ctx, environmentID, item.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -114,7 +114,7 @@ func (l *StructureLogic) Update(ctx context.Context, param *entity.UpdateStructu
 	if err != nil {
 		return nil, err
 	}
-	updated, err := l.structures.FindByID(ctx, param.EnvironmentID, param.StructureID)
+	updated, err := l.findModel(ctx, param.EnvironmentID, param.StructureID)
 	if err != nil {
 		return nil, err
 	}
@@ -131,7 +131,7 @@ func (l *StructureLogic) prepareUpdate(ctx context.Context, actor permission.Act
 	if err := l.permissions.Require(ctx, actor.UserID, input.EnvironmentID, permission.StructureWrite); err != nil {
 		return structureUpdateOperation{}, err
 	}
-	current, err := l.structures.FindByID(ctx, input.EnvironmentID, input.StructureID)
+	current, err := l.findModel(ctx, input.EnvironmentID, input.StructureID)
 	if err != nil {
 		return structureUpdateOperation{}, err
 	}
@@ -202,17 +202,22 @@ func structureUpdateCandidate(locked *commonv1.Structure, input *entity.UpdateSt
 
 func (l *StructureLogic) saveUpdate(ctx context.Context, actor permission.Actor, environmentID int64, operation structureUpdateOperation) error {
 	input := operation.input
-	if _, err := l.structures.Update(ctx, environmentID, input.StructureID, repository.StructureUpdate{
-		Key:         input.Key,
-		Name:        input.Name,
-		Description: input.Description,
-		FieldsJSON:  operation.contentJSON,
-		UpdatedBy:   actor.UserID,
-		Version:     input.Version,
-	}); err != nil {
+	current, err := l.findModel(ctx, environmentID, input.StructureID)
+	if err != nil {
 		return err
 	}
-	_, err := l.audits.RecordForEnvironment(ctx, environmentID, structureAudit(actor, "structure.update", input.StructureID))
+	if current.Version != input.Version {
+		return repository.Unchanged("structure")
+	}
+	current.Key = input.Key
+	current.Name = input.Name
+	current.Description = input.Description
+	current.FieldsJSON = operation.contentJSON
+	current.UpdatedBy = actor.UserID
+	if err := writeModel("structure", l.structures.Update, ctx, current); err != nil {
+		return err
+	}
+	_, err = l.audits.Insert(ctx, structureAudit(actor, environmentID, "structure.update", input.StructureID))
 	return err
 }
 
@@ -228,6 +233,9 @@ func (l *StructureLogic) List(ctx context.Context, param *entity.ListStructurePa
 	config, err := l.configs.FindByID(ctx, param.EnvironmentID, param.ConfigID)
 	if err != nil {
 		return nil, err
+	}
+	if config == nil {
+		return nil, repository.Missing("config")
 	}
 	if config.ProjectID != param.ProjectID {
 		return nil, repository.Missing("config")
@@ -251,7 +259,7 @@ func (l *StructureLogic) Delete(ctx context.Context, actor permission.Actor, env
 	if err := l.permissions.Require(ctx, actor.UserID, environmentID, permission.StructureWrite); err != nil {
 		return err
 	}
-	current, err := l.structures.FindByID(ctx, environmentID, structureID)
+	current, err := l.findModel(ctx, environmentID, structureID)
 	if err != nil {
 		return err
 	}
@@ -280,10 +288,10 @@ func (l *StructureLogic) Delete(ctx context.Context, actor permission.Actor, env
 		if _, err := entity.NewSchema(candidate, enums); err != nil {
 			return err
 		}
-		if _, err := l.structures.Delete(txctx, environmentID, structureID); err != nil {
+		if err := deleteModel("structure", l.structures.Delete, txctx, structureID); err != nil {
 			return err
 		}
-		_, err = l.audits.RecordForEnvironment(txctx, environmentID, structureAudit(actor, "structure.delete", structureID))
+		_, err = l.audits.Insert(txctx, structureAudit(actor, environmentID, "structure.delete", structureID))
 		return err
 	})
 }
@@ -309,13 +317,13 @@ func findStructure(items []*commonv1.Structure, id int64) (*commonv1.Structure, 
 
 func (l *StructureLogic) allStructures(ctx context.Context, environmentID, projectID, configID int64) ([]*commonv1.Structure, error) {
 	items := make([]*commonv1.Structure, 0)
-	for offset := 0; ; offset += repository.MaxPageSize {
+	for pageNumber := 1; ; pageNumber++ {
 		page, err := l.structures.List(ctx, environmentID, repository.StructureFilter{
 			ProjectID: projectID,
 			ConfigID:  configID,
 		}, repository.PageRequest{
-			Offset: offset,
-			Limit:  repository.MaxPageSize,
+			Page:  pageNumber,
+			Limit: repository.MaxPageSize,
 		})
 		if err != nil {
 			return nil, err
@@ -350,14 +358,34 @@ func referencedStructure(config *model.Config, structures []*commonv1.Structure,
 	return false, nil
 }
 
-func structureAudit(actor permission.Actor, action string, resourceID int64) *model.AuditLog {
+func structureAudit(actor permission.Actor, environmentID int64, action string, resourceID int64) *model.AuditLog {
 	actorID := actor.UserID
 	return &model.AuditLog{
-		ActorUserID:  &actorID,
-		Action:       action,
-		ResourceType: "structure",
-		ResourceID:   fmt.Sprintf("%d", resourceID),
-		Result:       model.AuditResultSucceeded,
-		RequestID:    actor.RequestID,
+		EnvironmentID: &environmentID,
+		ActorUserID:   &actorID,
+		Action:        action,
+		ResourceType:  "structure",
+		ResourceID:    fmt.Sprintf("%d", resourceID),
+		Result:        model.AuditResultSucceeded,
+		RequestID:     actor.RequestID,
 	}
+}
+
+// findModel keeps environment ownership checks in the logic layer before CRUD.
+func (l *StructureLogic) findModel(ctx context.Context, environmentID, id int64) (*model.Structure, error) {
+	item, err := l.structures.Get(ctx, id)
+	if err != nil {
+		return nil, repository.WrapDatabaseError(err)
+	}
+	if item == nil {
+		return nil, repository.Missing("structure")
+	}
+	scope, err := l.configs.FindByID(ctx, environmentID, item.ConfigID)
+	if err != nil {
+		return nil, err
+	}
+	if scope == nil {
+		return nil, repository.Missing("config")
+	}
+	return item, nil
 }

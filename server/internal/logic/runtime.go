@@ -46,6 +46,9 @@ func (c *ContentCache) DeletePublishedConfigVersion(ctx context.Context, configI
 }
 
 type RuntimeLogic struct {
+	projects     repository.ProjectRepository
+	configs      repository.ConfigRepository
+	snapshots    repository.SnapshotRepository
 	repository   repository.ProjectAPIKeyRepository
 	credentials  *credential.Manager
 	transactions TransactionRunner
@@ -62,8 +65,14 @@ func NewRuntimeLogic(
 	credentials *credential.Manager,
 	transactions TransactionRunner,
 	contentCache *ContentCache,
+	projects repository.ProjectRepository,
+	configs repository.ConfigRepository,
+	snapshots repository.SnapshotRepository,
 ) *RuntimeLogic {
 	return &RuntimeLogic{
+		projects:     projects,
+		configs:      configs,
+		snapshots:    snapshots,
 		repository:   repository,
 		credentials:  credentials,
 		transactions: transactions,
@@ -112,29 +121,29 @@ func (l *RuntimeLogic) Read(ctx context.Context, fullCredential, configKey strin
 
 func (l *RuntimeLogic) authenticate(ctx context.Context, request runtimeRead) (*model.ProjectAPIKey, error) {
 	key, err := l.repository.LockRuntimeCredential(ctx, request.secretHash)
-	if errors.Is(err, repository.ErrNotFound) {
-		return nil, ErrUnauthenticated
-	}
 	if err != nil {
 		return nil, err
 	}
-	if !l.credentials.Verify(request.fullCredential, key.SecretHash) || key.RevokedAt != nil {
+	if key == nil || !l.credentials.Verify(request.fullCredential, key.SecretHash) || key.RevokedAt != nil {
 		return nil, ErrUnauthenticated
 	}
-	_, err = l.repository.FindRuntimeProject(ctx, key.EnvironmentID, key.ProjectID)
-	if errors.Is(err, repository.ErrNotFound) {
-		return nil, ErrUnauthenticated
-	}
+	project, err := l.projects.FindRuntimeProject(ctx, key.EnvironmentID, key.ProjectID)
 	if err != nil {
 		return nil, err
+	}
+	if project == nil {
+		return nil, ErrUnauthenticated
 	}
 	return key, nil
 }
 
 func (l *RuntimeLogic) readConfig(ctx context.Context, environmentID, projectID int64, configKey string) (*RuntimeResult, error) {
-	config, err := l.repository.FindRuntimeConfig(ctx, environmentID, projectID, configKey)
+	config, err := l.configs.FindRuntimeConfig(ctx, environmentID, projectID, configKey)
 	if err != nil {
 		return nil, err
+	}
+	if config == nil {
+		return nil, repository.Missing("config")
 	}
 	if config.RuntimeVersion < 0 {
 		return nil, fmt.Errorf("invalid runtime version")
@@ -165,9 +174,12 @@ func (l *RuntimeLogic) readConfig(ctx context.Context, environmentID, projectID 
 }
 
 func (l *RuntimeLogic) releasedContent(ctx context.Context, config *model.Config) (string, error) {
-	snapshot, err := l.repository.FindReleasedSnapshot(ctx, config.ProjectID, config.ID)
+	snapshot, err := l.snapshots.FindReleasedSnapshot(ctx, config.ProjectID, config.ID)
 	if err != nil {
 		return "", err
+	}
+	if snapshot == nil {
+		return "", repository.Missing("snapshot")
 	}
 	decoded, err := entity.DecodeConfigSnapshot(snapshot.Content)
 	if err != nil {

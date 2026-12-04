@@ -13,21 +13,21 @@ import (
 	commonv1 "github.com/yvvlee/kirby/server/api/common"
 	credential "github.com/yvvlee/kirby/server/internal/auth/api_key"
 	"github.com/yvvlee/kirby/server/internal/entity"
-	"github.com/yvvlee/kirby/server/internal/infra/cache"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/repository"
+	"github.com/yvvlee/kirby/server/internal/testutil/cachetest"
 )
 
 type runtimeState struct {
-	mu            sync.Mutex
-	key           model.ProjectAPIKey
-	project       model.Project
-	projectError  error
-	config        model.Config
-	snapshot      model.Snapshot
-	configReads   int
-	snapshotReads int
-	used          int
+	mu             sync.Mutex
+	key            model.ProjectAPIKey
+	project        model.Project
+	projectMissing bool
+	config         model.Config
+	snapshot       model.Snapshot
+	configReads    int
+	snapshotReads  int
+	used           int
 }
 
 func (s *runtimeState) tx(_ context.Context, operation func(context.Context) error) error {
@@ -43,28 +43,31 @@ type stateRepository struct {
 
 func (r stateRepository) LockRuntimeCredential(_ context.Context, secretHash []byte) (*model.ProjectAPIKey, error) {
 	if !bytes.Equal(secretHash, r.state.key.SecretHash) {
-		return nil, repository.Missing("runtime API key")
+		return nil, nil
 	}
 	clone := r.state.key
 	clone.SecretHash = append([]byte(nil), r.state.key.SecretHash...)
 	return &clone, nil
 }
 
-func (r stateRepository) FindRuntimeProject(context.Context, int64, int64) (*model.Project, error) {
+func (r runtimeProjects) FindRuntimeProject(context.Context, int64, int64) (*model.Project, error) {
 	clone := r.state.project
-	return &clone, r.state.projectError
+	if r.state.projectMissing {
+		return nil, nil
+	}
+	return &clone, nil
 }
 
-func (r stateRepository) FindRuntimeConfig(_ context.Context, environmentID, projectID int64, key string) (*model.Config, error) {
+func (r runtimeConfigs) FindRuntimeConfig(_ context.Context, environmentID, projectID int64, key string) (*model.Config, error) {
 	r.state.configReads++
 	if environmentID != r.state.config.EnvironmentID || projectID != r.state.config.ProjectID || key != r.state.config.Key {
-		return nil, repository.Missing("runtime config")
+		return nil, nil
 	}
 	clone := r.state.config
 	return &clone, nil
 }
 
-func (r stateRepository) FindReleasedSnapshot(context.Context, int64, int64) (*model.Snapshot, error) {
+func (r runtimeSnapshots) FindReleasedSnapshot(context.Context, int64, int64) (*model.Snapshot, error) {
 	r.state.snapshotReads++
 	clone := r.state.snapshot
 	return &clone, nil
@@ -131,14 +134,14 @@ func newRuntimeFixture(t *testing.T) (*credential.Manager, *runtimeState, string
 			Content:   snapshotContent(t, `"one"`),
 		},
 	}
-	contentCache := NewContentCache(cache.NewMemory())
+	contentCache := NewContentCache(cachetest.New(t))
 	return manager, state, generated.Full, contentCache
 }
 
 func newRuntimeLogic(t *testing.T, manager *credential.Manager, state *runtimeState, contentCache *ContentCache) *RuntimeLogic {
 	t.Helper()
 	store := transactionFunc(state.tx)
-	return NewRuntimeLogic(stateRepository{state: state}, manager, store, contentCache)
+	return NewRuntimeLogic(stateRepository{state: state}, manager, store, contentCache, runtimeProjects{state: state}, runtimeConfigs{state: state}, runtimeSnapshots{state: state})
 }
 
 func TestRuntimeReadsDatabaseVersionBeforeSharedCache(t *testing.T) {
@@ -267,8 +270,23 @@ func TestRuntimeRejectsUnavailableCredentialScopeBeforeCache(t *testing.T) {
 	runtime := newRuntimeLogic(t, manager, state, shared)
 	_, err := runtime.Read(context.Background(), secret, "feature")
 	require.NoError(t, err)
-	state.projectError = repository.Missing("runtime project")
+	state.projectMissing = true
 	_, err = runtime.Read(context.Background(), secret, "feature")
 	require.ErrorIs(t, err, ErrUnauthenticated)
 	assert.Equal(t, 1, state.configReads)
+}
+
+type runtimeProjects struct {
+	repository.ProjectRepository
+	state *runtimeState
+}
+
+type runtimeConfigs struct {
+	repository.ConfigRepository
+	state *runtimeState
+}
+
+type runtimeSnapshots struct {
+	repository.SnapshotRepository
+	state *runtimeState
 }

@@ -124,7 +124,7 @@ func TestPublicationServiceNewAcceptsInjectedLogic(t *testing.T) {
 
 type serviceUserReader struct{ user *model.User }
 
-func (r serviceUserReader) GetByID(context.Context, int64) (*model.User, error) { return r.user, nil }
+func (r serviceUserReader) Get(context.Context, any) (*model.User, error) { return r.user, nil }
 
 type serviceTransport struct{ header serviceHeader }
 

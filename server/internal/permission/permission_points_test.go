@@ -1,4 +1,4 @@
-package repository
+package permission
 
 import (
 	"github.com/stretchr/testify/require"

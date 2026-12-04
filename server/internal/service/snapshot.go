@@ -190,11 +190,6 @@ func (s *SnapshotService) ListSnapshot(ctx context.Context, request *adminv1.Lis
 	if pageNumber == 0 || limit == 0 || limit > repository.MaxPageSize {
 		return nil, errorsv1.ErrorBadRequest("invalid pagination")
 	}
-	requestedOffset := (uint64(pageNumber) - 1) * uint64(limit)
-	if requestedOffset > math.MaxInt {
-		return nil, errorsv1.ErrorBadRequest("pagination offset exceeds supported range")
-	}
-	offset := int(requestedOffset)
 	pageLimit := int(limit)
 	page, err := s.snapshotLogic.List(ctx, &entity.ListSnapshotParam{
 		Actor:         actor,
@@ -202,8 +197,8 @@ func (s *SnapshotService) ListSnapshot(ctx context.Context, request *adminv1.Lis
 		ProjectID:     request.ProjectId,
 		ConfigID:      request.ConfigId,
 		Page: repository.PageRequest{
-			Offset: offset,
-			Limit:  pageLimit,
+			Page:  int(pageNumber),
+			Limit: pageLimit,
 		},
 	})
 	if err != nil {

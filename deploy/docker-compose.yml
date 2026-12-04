@@ -148,8 +148,6 @@ services:
       dockerfile: Dockerfile
     command:
       - serve
-      - --config
-      - /etc/kirby/config.yaml
       - --web-root
       - /srv
     ports:
@@ -157,7 +155,7 @@ services:
       - "127.0.0.1:${KIRBY_GRPC_PORT:-9000}:9090"
     volumes:
       - type: bind
-        source: ${KIRBY_CONFIG_PATH:-./config.compose.yaml}
+        source: ${KIRBY_HOST_CONFIG_PATH:-./config.compose.yaml}
         target: /etc/kirby/config.yaml
         read_only: true
     tmpfs:

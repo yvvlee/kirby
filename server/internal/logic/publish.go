@@ -27,7 +27,6 @@ type PublishLogic struct {
 	structures   repository.StructureRepository
 	enums        repository.ConfigEnumRepository
 	snapshots    repository.SnapshotRepository
-	publications repository.SnapshotPublicationRepository
 	permissions  environmentPermissionChecker
 	audits       repository.AuditLogRepository
 	transactions TransactionRunner
@@ -36,7 +35,7 @@ type PublishLogic struct {
 
 // NewPublishLogic creates PublishLogic with its configuration dependencies.
 //
-// Parameters: configs reads and writes configuration rows; structures locks and reconciles structure definitions; enums locks and reconciles enum definitions; snapshots reads and writes snapshot rows; publications guards snapshot publication transitions; permissions checks the caller permissions; audits records successful changes in the transaction; transactions commits state changes and audit events together; cache removes stale published-content cache entries; logger records operational failures.
+// Parameters: configs reads and writes configuration rows; structures locks and reconciles structure definitions; enums locks and reconciles enum definitions; snapshots reads and writes snapshot rows; permissions checks the caller permissions; audits records successful changes in the transaction; transactions commits state changes and audit events together; cache removes stale published-content cache entries; logger records operational failures.
 // Returns: *PublishLogic.
 // Throws: none.
 func NewPublishLogic(
@@ -44,7 +43,6 @@ func NewPublishLogic(
 	structures repository.StructureRepository,
 	enums repository.ConfigEnumRepository,
 	snapshots repository.SnapshotRepository,
-	publications repository.SnapshotPublicationRepository,
 	permissions environmentPermissionChecker,
 	audits repository.AuditLogRepository,
 	transactions TransactionRunner,
@@ -57,7 +55,6 @@ func NewPublishLogic(
 		structures:   structures,
 		enums:        enums,
 		snapshots:    snapshots,
-		publications: publications,
 		permissions:  permissions,
 		audits:       audits,
 		transactions: transactions,
@@ -143,7 +140,14 @@ func (l *PublishLogic) authorizedSnapshot(ctx context.Context, request publicati
 	if err := l.permissions.Require(ctx, request.actor.UserID, request.environmentID, permission.SnapshotPublish); err != nil {
 		return nil, err
 	}
-	return l.snapshots.FindByID(ctx, request.environmentID, request.snapshotID)
+	snapshot, err := l.snapshots.FindByID(ctx, request.environmentID, request.snapshotID)
+	if err != nil {
+		return nil, err
+	}
+	if snapshot == nil {
+		return nil, repository.Missing("snapshot")
+	}
+	return snapshot, nil
 }
 
 func (l *PublishLogic) preparePublication(ctx context.Context, request publicationRequest, configID int64) (*publicationChange, error) {
@@ -215,22 +219,22 @@ func (l *PublishLogic) persistPublication(ctx context.Context, change *publicati
 	if err := l.applyPublicationStatus(ctx, change); err != nil {
 		return err
 	}
-	if _, err := l.publications.IncrementRuntimeVersion(ctx, change.request.environmentID, change.config.ID); err != nil {
+	if _, err := l.configs.IncrementRuntimeVersion(ctx, change.request.environmentID, change.config.ID); err != nil {
 		return err
 	}
-	_, err := l.audits.RecordForEnvironment(ctx, change.request.environmentID, publishAudit(change.request.actor, change.auditAction(), change.target.ID))
+	_, err := l.audits.Insert(ctx, publishAudit(change.request.actor, change.request.environmentID, change.auditAction(), change.target.ID))
 	return err
 }
 
 func (l *PublishLogic) applyPublicationStatus(ctx context.Context, change *publicationChange) error {
 	if change.request.status == model.SnapshotStatusUnreleased {
-		_, err := l.publications.SetUnreleased(ctx, change.updateFor(change.target))
+		err := l.writePublication(ctx, change, change.target, model.SnapshotStatusUnreleased)
 		return err
 	}
 	if err := l.retireReleasedSnapshot(ctx, change); err != nil {
 		return err
 	}
-	_, err := l.publications.SetReleased(ctx, change.updateFor(change.target))
+	err := l.writePublication(ctx, change, change.target, model.SnapshotStatusReleased)
 	return err
 }
 
@@ -241,19 +245,21 @@ func (l *PublishLogic) retireReleasedSnapshot(ctx context.Context, change *publi
 	if change.released.Version == math.MaxInt64 {
 		return entity.Conflict("released snapshot version is exhausted")
 	}
-	_, err := l.publications.SetUnreleased(ctx, change.updateFor(change.released))
+	err := l.writePublication(ctx, change, change.released, model.SnapshotStatusUnreleased)
 	return err
 }
 
-func (change *publicationChange) updateFor(snapshot *model.Snapshot) repository.SnapshotPublicationUpdate {
-	return repository.SnapshotPublicationUpdate{
-		EnvironmentID:   change.request.environmentID,
-		ConfigID:        change.config.ID,
-		SnapshotID:      snapshot.ID,
-		ExpectedVersion: snapshot.Version,
-		UpdatedBy:       change.request.actor.UserID,
-		ChangedAt:       change.changedAt,
+func (l *PublishLogic) writePublication(ctx context.Context, change *publicationChange, snapshot *model.Snapshot, status model.SnapshotStatus) error {
+	item := *snapshot
+	item.Status = status
+	item.PublishedAt = nil
+	item.PublishedBy = nil
+	item.UpdatedBy = change.request.actor.UserID
+	if status == model.SnapshotStatusReleased {
+		item.PublishedAt = &change.changedAt
+		item.PublishedBy = &item.UpdatedBy
 	}
+	return writeModel("snapshot", l.snapshots.Update, ctx, &item)
 }
 
 func (change *publicationChange) auditAction() string {
@@ -292,10 +298,13 @@ func (l *PublishLogic) lockResources(ctx context.Context, environmentID, configI
 	if err != nil {
 		return nil, nil, err
 	}
+	if config == nil {
+		return nil, nil, repository.Missing("config")
+	}
 	if err := l.lockPublicationSchema(ctx, environmentID, configID); err != nil {
 		return nil, nil, err
 	}
-	snapshots, err := l.publications.LockForConfig(ctx, environmentID, configID)
+	snapshots, err := l.snapshots.LockForConfig(ctx, environmentID, configID)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -374,14 +383,15 @@ func (l *PublishLogic) cleanup(ctx context.Context, key cleanupKey) {
 	}
 }
 
-func publishAudit(actor permission.Actor, action string, snapshotID int64) *model.AuditLog {
+func publishAudit(actor permission.Actor, environmentID int64, action string, snapshotID int64) *model.AuditLog {
 	actorID := actor.UserID
 	return &model.AuditLog{
-		ActorUserID:  &actorID,
-		Action:       action,
-		ResourceType: "snapshot",
-		ResourceID:   strconv.FormatInt(snapshotID, 10),
-		Result:       model.AuditResultSucceeded,
-		RequestID:    actor.RequestID,
+		EnvironmentID: &environmentID,
+		ActorUserID:   &actorID,
+		Action:        action,
+		ResourceType:  "snapshot",
+		ResourceID:    strconv.FormatInt(snapshotID, 10),
+		Result:        model.AuditResultSucceeded,
+		RequestID:     actor.RequestID,
 	}
 }

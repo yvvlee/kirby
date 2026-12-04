@@ -16,10 +16,10 @@ import (
 	"github.com/yvvlee/kirby/server/internal/auth/password"
 	"github.com/yvvlee/kirby/server/internal/conf"
 	"github.com/yvvlee/kirby/server/internal/infra"
-	"github.com/yvvlee/kirby/server/internal/infra/cache"
 	"github.com/yvvlee/kirby/server/internal/logic"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/repository"
+	"github.com/yvvlee/kirby/server/internal/testutil/cachetest"
 )
 
 func TestInitialAdministratorCanLoginAndRefresh(t *testing.T) {
@@ -37,7 +37,7 @@ func TestInitialAdministratorCanLoginAndRefresh(t *testing.T) {
 	t.Cleanup(func() { _ = engine.Close() })
 	store := &infra.Storage{
 		CoreDB: engine,
-		Cache:  cache.NewMemory(),
+		Cache:  cachetest.New(t),
 	}
 	cfg := &conf.Config{
 		JWT: conf.JWTConfig{
@@ -47,7 +47,7 @@ func TestInitialAdministratorCanLoginAndRefresh(t *testing.T) {
 		},
 	}
 	hasher := password.NewDefault()
-	setupLogic := logic.NewSetupLogic(repository.NewSetupRepository(store), hasher, store.CoreDB)
+	setupLogic := logic.NewSetupLogic(repository.NewSetupRepository(store), hasher, store.CoreDB, repository.NewUserRepository(store))
 	require.NoError(t, setupLogic.CreateInitialAdmin(ctx, "setup-owner", "Setup Owner", "integration-password", "owner@example.com"))
 	secrets, found, err := engine.Query[*model.ApplicationSecrets]().ID(1).Get(ctx)
 	require.NoError(t, err)
@@ -57,7 +57,7 @@ func TestInitialAdministratorCanLoginAndRefresh(t *testing.T) {
 	require.NoError(t, err)
 	users := repository.NewUserRepository(store)
 	refresh := repository.NewRefreshTokenRepository(store)
-	authLogic, err := logic.NewAuthLogic(cfg, users, refresh, store.Cache, store.CoreDB, hasher, tokens, nil)
+	authLogic, err := logic.NewAuthLogic(cfg, users, refresh, store.Cache, store.CoreDB, hasher, tokens, nil, repository.NewEnvironmentRepository(store))
 	require.NoError(t, err)
 	service, err := NewAuthService(cfg, authLogic)
 	require.NoError(t, err)

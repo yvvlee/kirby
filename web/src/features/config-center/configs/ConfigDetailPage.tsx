@@ -1,7 +1,7 @@
-import { ArrowLeftOutlined } from '@ant-design/icons'
+import { CheckOutlined, CopyOutlined, SaveOutlined } from '@ant-design/icons'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Alert, App, Button, Descriptions, Form, Input, Modal, Switch, Tabs, Tooltip } from 'antd'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Alert, App, Button, Descriptions, Form, Input, Modal, Skeleton, Switch, Tabs, Tag, Tooltip } from 'antd'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 
 import { updateConfig, updateConfigValue } from '@/api/configs'
@@ -14,14 +14,16 @@ import DataTypeSelector from '@/components/DataTypeSelector/DataTypeSelector'
 import EnvironmentTag from '@/components/EnvironmentTag/EnvironmentTag'
 import { createScopedFileUpload } from '@/components/FileUpload/scoped'
 import MonacoEditor from '@/components/MonacoEditor/MonacoEditor'
+import PageHeader from '@/components/PageHeader/PageHeader'
 import SchemaForm, { type SchemaFormHandle } from '@/components/SchemaForm/SchemaForm'
 import { parseEditorType, stringifyEditorType, toApiType, toEditorType } from '@/domain/type-codec'
 import { getBaseTypeOptions } from '@/domain/schema'
 import EnumsPanel from '@/features/config-center/enums/EnumsPanel'
 import ModelsPanel from '@/features/config-center/models/ModelsPanel'
 import SnapshotsPanel from '@/features/config-center/snapshots/SnapshotsPanel'
+import { formatDateTime } from '@/utils/format-time'
 import { useConfigDetailQuery, useEnumsQuery, useModelsQuery, useProjectQuery } from '../queries'
-import { formatConfigJSON } from './detail-model'
+import { formatConfigJSON, getSaveShortcut } from './detail-model'
 
 type DefinitionForm = { description: string; type: string; isArray: boolean }
 
@@ -31,14 +33,23 @@ function routeId(value: string | undefined, name: string): number {
 }
 
 export default function ConfigDetailPage() {
-  const { t } = useTranslation()
+  const { t, locale } = useTranslation()
   const params = useParams()
   const projectId = routeId(params.projectId, 'projectId')
   const configId = routeId(params.configId, 'configId')
   const navigate = useNavigate()
-  const { message } = App.useApp()
+  const { message, modal } = App.useApp()
   const environment = useEnvironment()
   const queryClient = useQueryClient()
+  const projectEnvironments = useMemo(
+    () => environment.available.filter((item) => String(item.project_id) === String(projectId)),
+    [environment.available, projectId],
+  )
+  useEffect(() => {
+    const currentBelongsToProject = projectEnvironments.some((item) => String(item.id) === String(environment.currentId))
+    const next = currentBelongsToProject ? null : projectEnvironments.find((item) => item.enabled)
+    if (next) void environment.select(next.id)
+  }, [environment, environment.currentId, projectEnvironments])
   const project = useProjectQuery(environment.currentId, projectId)
   const detail = useConfigDetailQuery(environment.currentId, projectId, configId)
   const models = useModelsQuery(environment.currentId, projectId, configId)
@@ -47,10 +58,15 @@ export default function ConfigDetailPage() {
   const tree = detail.data?.tree
   const [activeTab, setActiveTab] = useState('content')
   const [previewValue, setPreviewValue] = useState('')
+  const [isDirty, setIsDirty] = useState(false)
+  const [copiedJson, setCopiedJson] = useState(false)
   const [definitionOpen, setDefinitionOpen] = useState(false)
   const [actionError, setActionError] = useState<unknown>(null)
+  const [definitionError, setDefinitionError] = useState<unknown>(null)
   const [definitionForm] = Form.useForm<DefinitionForm>()
   const schemaForm = useRef<SchemaFormHandle>(null)
+  const savedJsonRef = useRef('')
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const canWriteConfig = environment.hasPermission('config:write')
   const canReadSnapshots = environment.hasPermission('snapshot:read')
   const ScopedFileUpload = useMemo(() => environment.currentId === null ? undefined : createScopedFileUpload(environment.currentId, projectId), [environment.currentId, projectId])
@@ -71,48 +87,277 @@ export default function ConfigDetailPage() {
   })
 
   useEffect(() => {
-    if (!config) { setPreviewValue(''); return }
-    try { setPreviewValue(formatConfigJSON(config.value)) } catch (error: unknown) { setActionError(error) }
+    if (!config) {
+      savedJsonRef.current = ''
+      setPreviewValue('')
+      setIsDirty(false)
+      return
+    }
+    try {
+      const formatted = formatConfigJSON(config.value)
+      savedJsonRef.current = formatted
+      setPreviewValue(formatted)
+      setIsDirty(false)
+    } catch (error: unknown) {
+      setActionError(error)
+    }
   }, [config])
 
-  const preview = () => {
-    if (!schemaForm.current) throw localizedError('配置表单尚未加载')
-    const value = schemaForm.current.getValue()
-    setPreviewValue(JSON.stringify(value, null, 2))
-    return value
-  }
-  const submitValue = async () => {
+  useEffect(() => () => {
+    if (copyTimerRef.current !== null) clearTimeout(copyTimerRef.current)
+  }, [])
+
+  useEffect(() => {
+    if (!isDirty) return
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    window.addEventListener('beforeunload', handleBeforeUnload)
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload)
+  }, [isDirty])
+
+  const handleFormChange = useCallback((value: unknown) => {
+    const nextJson = JSON.stringify(value, null, 2)
+    setPreviewValue(nextJson)
+    setIsDirty(nextJson !== savedJsonRef.current)
+  }, [])
+
+  const submitValue = useCallback(async () => {
     setActionError(null)
-    try { await saveValue.mutateAsync(preview()); void message.success(t('配置内容已保存')) } catch (error: unknown) { setActionError(error) }
+    try {
+      if (!schemaForm.current) throw localizedError('配置表单尚未加载')
+      const value = schemaForm.current.getValue()
+      const formatted = JSON.stringify(value, null, 2)
+      setPreviewValue(formatted)
+      await saveValue.mutateAsync(value)
+      savedJsonRef.current = formatted
+      setIsDirty(false)
+      void message.success(t('配置内容已保存'))
+    } catch (error: unknown) { setActionError(error) }
+  }, [message, saveValue, t])
+
+  const submitValueRef = useRef(submitValue)
+  submitValueRef.current = submitValue
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const isSaveModifier = (event.metaKey && !event.ctrlKey) || (event.ctrlKey && !event.metaKey)
+      if (!isSaveModifier || event.altKey || event.shiftKey || event.key.toLowerCase() !== 's') return
+      if (activeTab !== 'content' || !canWriteConfig || !tree || definitionOpen) return
+      event.preventDefault()
+      if (!saveValue.isPending) {
+        void submitValueRef.current()
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [activeTab, canWriteConfig, definitionOpen, saveValue.isPending, tree])
+
+  const guardUnsaved = useCallback((action: () => void) => {
+    if (!isDirty) {
+      action()
+      return
+    }
+    modal.confirm({
+      title: t('放弃未保存更改'),
+      content: t('当前配置有未保存的修改，切换或离开后修改将会丢失。'),
+      okText: t('继续离开'),
+      okButtonProps: { danger: true },
+      cancelText: t('取消'),
+      onOk: () => {
+        if (config) {
+          schemaForm.current?.setValue(config.value)
+        }
+        setPreviewValue(savedJsonRef.current)
+        setIsDirty(false)
+        action()
+      },
+    })
+  }, [config, isDirty, modal, t])
+
+  const copyJson = async () => {
+    setActionError(null)
+    try {
+      if (typeof navigator.clipboard?.writeText !== 'function') throw localizedError('当前浏览器不支持安全剪贴板写入')
+      await navigator.clipboard.writeText(previewValue)
+      setCopiedJson(true)
+      if (copyTimerRef.current !== null) clearTimeout(copyTimerRef.current)
+      copyTimerRef.current = setTimeout(() => setCopiedJson(false), 2000)
+      void message.success(t('已复制'))
+    } catch (error: unknown) {
+      setActionError(error)
+    }
   }
+
+  const definitionInitialValues = useMemo<DefinitionForm>(
+    () => ({
+      description: config?.description ?? '',
+      type: config ? stringifyEditorType(config.type) : '',
+      isArray: Boolean(config?.isArray),
+    }),
+    [config],
+  )
+  useEffect(() => {
+    if (definitionOpen) {
+      definitionForm.setFieldsValue(definitionInitialValues)
+    }
+  }, [definitionForm, definitionInitialValues, definitionOpen])
+
   const openDefinition = () => {
     if (!config) throw localizedError('配置尚未加载')
-    definitionForm.setFieldsValue({ description: config.description ?? '', type: stringifyEditorType(config.type), isArray: config.isArray })
+    setDefinitionError(null)
     setDefinitionOpen(true)
   }
   const submitDefinition = async (values: DefinitionForm) => {
-    setActionError(null)
-    try { await saveDefinition.mutateAsync(values); setDefinitionOpen(false); definitionForm.resetFields(); void message.success(t('配置定义已更新')) } catch (error: unknown) { setActionError(error) }
+    setDefinitionError(null)
+    try { await saveDefinition.mutateAsync(values); setDefinitionOpen(false); definitionForm.resetFields(); void message.success(t('配置定义已更新')) } catch (error: unknown) { setDefinitionError(error) }
   }
   const editorType = config ? toEditorType(config.type) : null
   const typeLabel = editorType?.baseType
     ? getBaseTypeOptions().find((option) => JSON.parse(option.value).baseType === editorType.baseType)?.label ?? editorType.baseType
     : editorType?.structureKey ?? editorType?.enumKey ?? t('未设置')
   const queryError = project.error ?? detail.error ?? models.error ?? enums.error
+  const isLoadingDetail = detail.isLoading || (!config && !queryError)
+  const saveShortcut = getSaveShortcut()
+  const saveButton = (
+    <Button
+      type="primary"
+      icon={<SaveOutlined />}
+      loading={saveValue.isPending}
+      aria-keyshortcuts={saveShortcut?.ariaKeyShortcuts}
+      onClick={() => void submitValue()}
+    >
+      {t('保存配置内容')}
+    </Button>
+  )
 
   return (
     <section className="config-detail" aria-labelledby="config-detail-title">
-      <header className="detail-header"><Tooltip title={t('返回配置列表')}><Button aria-label={t('返回配置列表')} type="text" icon={<ArrowLeftOutlined />} onClick={() => navigate(`/projects/${projectId}/configs`)} /></Tooltip><div className="title-row"><h1 id="config-detail-title">{config?.key ?? t('配置详情')}</h1><EnvironmentTag environment={environment.current} /></div></header>
+      <PageHeader
+        breadcrumbs={[
+          { title: t('项目'), to: '/projects', onClick: () => guardUnsaved(() => navigate('/projects')) },
+          {
+            title: project.data?.name ?? t('项目配置'),
+            to: `/projects/${projectId}/configs`,
+            onClick: () => guardUnsaved(() => navigate(`/projects/${projectId}/configs`)),
+          },
+          { title: config?.key ?? t('配置详情') },
+        ]}
+        backLabel={t('返回配置列表')}
+        onBack={() => guardUnsaved(() => navigate(`/projects/${projectId}/configs`))}
+        title={config?.key ?? t('配置详情')}
+        titleId="config-detail-title"
+        titleExtra={<EnvironmentTag environment={environment.current} />}
+      />
       {actionError ?? queryError ? <Alert type="error" showIcon message={getApiErrorMessage(actionError ?? queryError, t(actionError ? '配置操作失败' : '加载配置详情失败'))} /> : null}
-      {config ? <section className="config-summary"><header className="catalog-header"><div><h2>{config.description || config.key}</h2><p>{project.data?.name ?? ''} · {config.key}</p></div>{canWriteConfig ? <Button type="primary" onClick={openDefinition}>{t('修改配置定义')}</Button> : null}</header><Descriptions bordered size="small" column={{ xs: 1, sm: 3 }} items={[{ key: 'type', label: t('数据类型'), children: typeLabel }, { key: 'array', label: t('数组'), children: config.isArray ? t('是') : t('否') }, { key: 'version', label: t('版本'), children: config.version }]} /></section> : null}
-      {config ? <section className="config-workspace"><Tabs activeKey={activeTab} onChange={setActiveTab} items={[
-        { key: 'content', label: t('配置内容'), children: <><div className="config-editor-grid"><div className="form-pane">{tree && ScopedFileUpload ? <SchemaForm key={`${environment.currentId}:${projectId}:${configId}`} ref={schemaForm} config={tree} value={config.value} disabled={!canWriteConfig} models={models.data ?? []} enums={enums.data ?? []} fileUploadComponent={ScopedFileUpload} /> : <Alert type="warning" message={t('配置结构不可用，请先修改配置定义。')} />}</div><div className="json-pane"><MonacoEditor value={previewValue} disabled /></div></div>{canWriteConfig && tree ? <div className="content-actions"><Button onClick={() => { try { preview() } catch (error: unknown) { setActionError(error) } }}>{t('刷新 JSON 预览')}</Button><Button type="primary" loading={saveValue.isPending} onClick={() => void submitValue()}>{t('保存配置内容')}</Button></div> : null}</> },
-        { key: 'models', label: t('模型定义'), children: activeTab === 'models' ? <ModelsPanel projectId={projectId} configId={configId} enums={enums.data ?? []} onChanged={() => void refresh()} /> : null },
-        { key: 'enums', label: t('枚举定义'), children: activeTab === 'enums' ? <EnumsPanel projectId={projectId} configId={configId} onChanged={() => void refresh()} /> : null },
-        ...(canReadSnapshots ? [{ key: 'snapshots', label: t('快照'), children: activeTab === 'snapshots' ? <SnapshotsPanel projectId={projectId} configId={configId} onChanged={() => void refresh()} /> : null }] : []),
-      ]} /></section> : null}
-      <Modal title={t('修改配置定义')} open={definitionOpen} width={560} confirmLoading={saveDefinition.isPending} onCancel={() => { setDefinitionOpen(false); definitionForm.resetFields() }} onOk={() => definitionForm.submit()} afterClose={() => definitionForm.resetFields()} destroyOnHidden>
-        <Form form={definitionForm} layout="vertical" onFinish={submitDefinition} preserve={false} autoComplete="off">
+      {isLoadingDetail ? (
+        <>
+          <section className="config-summary" aria-busy="true">
+            <Skeleton active paragraph={{ rows: 2 }} />
+          </section>
+          <section className="config-workspace" aria-busy="true">
+            <Skeleton active paragraph={{ rows: 8 }} />
+          </section>
+        </>
+      ) : null}
+      {config ? (
+        <section className="config-summary">
+          <header className="catalog-header">
+            <div className="config-summary-heading">
+              <h2>{config.description || config.key}</h2>
+              <p>
+                {project.data?.name ? <>{project.data.name} · </> : null}
+                <code className="tabular-nums">{config.key}</code>
+              </p>
+            </div>
+            {canWriteConfig ? (
+              <Button type="primary" onClick={openDefinition}>
+                {t('修改配置定义')}
+              </Button>
+            ) : null}
+          </header>
+          <Descriptions
+            className="config-summary-meta"
+            bordered
+            size="small"
+            column={{ xs: 1, sm: 2, md: 4, lg: 4, xl: 4, xxl: 4 }}
+            items={[
+              { key: 'type', label: t('数据类型'), children: typeLabel },
+              { key: 'array', label: t('数组'), children: config.isArray ? t('是') : t('否') },
+              {
+                key: 'updatedAt',
+                label: t('更新时间'),
+                children: <span className="tabular-nums">{formatDateTime(config.updatedAt, locale)}</span>,
+              },
+              { key: 'version', label: t('版本'), children: <span className="tabular-nums">{config.version}</span> },
+            ]}
+          />
+        </section>
+      ) : null}
+      {config ? <section className="config-workspace"><Tabs
+        activeKey={activeTab}
+        onChange={(nextTab) => {
+          if (nextTab === activeTab) return
+          if (activeTab === 'content' && isDirty) {
+            guardUnsaved(() => setActiveTab(nextTab))
+            return
+          }
+          setActiveTab(nextTab)
+        }}
+        items={[
+          {
+            key: 'content',
+            label: t('配置内容'),
+            children: (
+              <>
+                <div className="config-editor-grid">
+                  <div className="form-pane">
+                    {tree && ScopedFileUpload ? (
+                      <SchemaForm
+                        key={`${environment.currentId}:${projectId}:${configId}`}
+                        ref={schemaForm}
+                        config={tree}
+                        value={config.value}
+                        disabled={!canWriteConfig}
+                        models={models.data ?? []}
+                        enums={enums.data ?? []}
+                        fileUploadComponent={ScopedFileUpload}
+                        onChange={handleFormChange}
+                      />
+                    ) : <Alert type="warning" message={t('配置结构不可用，请先修改配置定义。')} />}
+                  </div>
+                  <div className="json-pane">
+                    <div className="json-pane-header">
+                      <span>{t('JSON 预览')}</span>
+                      <Button
+                        size="small"
+                        icon={copiedJson ? <CheckOutlined /> : <CopyOutlined />}
+                        onClick={() => void copyJson()}
+                      >
+                        {copiedJson ? t('已复制') : t('复制')}
+                      </Button>
+                    </div>
+                    <MonacoEditor value={previewValue} disabled />
+                  </div>
+                </div>
+                {canWriteConfig && tree ? (
+                  <div className="config-save-bar">
+                    {isDirty ? <Tag color="warning">{t('有未保存更改')}</Tag> : null}
+                    {saveShortcut ? <Tooltip title={saveShortcut.label}>{saveButton}</Tooltip> : saveButton}
+                  </div>
+                ) : null}
+              </>
+            ),
+          },
+          { key: 'models', label: t('模型定义'), children: activeTab === 'models' ? <ModelsPanel projectId={projectId} configId={configId} enums={enums.data ?? []} onChanged={() => void refresh()} /> : null },
+          { key: 'enums', label: t('枚举定义'), children: activeTab === 'enums' ? <EnumsPanel projectId={projectId} configId={configId} onChanged={() => void refresh()} /> : null },
+          ...(canReadSnapshots ? [{ key: 'snapshots', label: t('快照'), children: activeTab === 'snapshots' ? <SnapshotsPanel projectId={projectId} configId={configId} onChanged={() => void refresh()} /> : null }] : []),
+        ]}
+      /></section> : null}
+      <Modal title={t('修改配置定义')} open={definitionOpen} width={560} confirmLoading={saveDefinition.isPending} onCancel={() => { setDefinitionOpen(false); setDefinitionError(null); definitionForm.resetFields() }} onOk={() => definitionForm.submit()} afterClose={() => definitionForm.resetFields()} destroyOnHidden>
+        {definitionError ? <Alert className="management-alert" type="error" showIcon message={getApiErrorMessage(definitionError, t('配置操作失败'))} /> : null}
+        <Form form={definitionForm} initialValues={definitionInitialValues} layout="vertical" onFinish={submitDefinition} preserve={false} autoComplete="off">
           <Form.Item label={t('配置标识')}><Input value={config?.key} disabled autoComplete="off" /></Form.Item><Form.Item label={t('配置描述')} name="description"><Input maxLength={255} showCount autoComplete="off" /></Form.Item><Form.Item label={t('数据类型')} name="type" rules={[{ required: true, message: t('请选择数据类型') }]}><DataTypeSelector models={models.data ?? []} enums={enums.data ?? []} /></Form.Item><Form.Item label={t('数组')} name="isArray" valuePropName="checked"><Switch /></Form.Item>
         </Form>
       </Modal>

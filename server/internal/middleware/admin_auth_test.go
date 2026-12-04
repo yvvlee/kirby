@@ -19,7 +19,7 @@ type middlewareUsers struct {
 	err  error
 }
 
-func (u middlewareUsers) GetByID(context.Context, int64) (*model.User, error) { return u.user, u.err }
+func (u middlewareUsers) Get(context.Context, any) (*model.User, error) { return u.user, u.err }
 
 type middlewareTransport struct{ header header }
 
@@ -109,5 +109,35 @@ func TestAdminAuthUsesUniformUnauthorizedResponse(t *testing.T) {
 		if kratosErr.Code != http.StatusUnauthorized || kratosErr.Message != "authentication failed" {
 			t.Fatalf("unexpected auth error: %+v", kratosErr)
 		}
+	}
+}
+
+func TestAdminAuthRejectsMissingUserWithValidToken(t *testing.T) {
+	manager, err := authjwt.New(authjwt.Config{
+		Issuer:    "test",
+		ActiveKID: "primary",
+		AccessTTL: 15 * time.Minute,
+		Keys: map[string]string{
+			"primary": "01234567890123456789012345678901",
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, _, err := manager.Issue(11, "session-id")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := header{}
+	h.Set("Authorization", "Bearer "+encoded)
+	ctx := transport.NewServerContext(context.Background(), middlewareTransport{
+		header: h,
+	})
+	_, err = AdminAuth(manager, middlewareUsers{})(func(context.Context, any) (any, error) {
+		t.Fatal("missing user reached protected handler")
+		return nil, nil
+	})(ctx, nil)
+	if kratoserrors.FromError(err).Code != http.StatusUnauthorized {
+		t.Fatalf("expected unauthorized for missing user, got %v", err)
 	}
 }

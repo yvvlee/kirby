@@ -19,6 +19,7 @@ type projectAuthorizer interface {
 }
 
 type ProjectLogic struct {
+	deletion     projectChildrenRemover
 	projects     repository.ProjectRepository
 	members      repository.ProjectMemberRepository
 	permissions  projectAuthorizer
@@ -37,8 +38,10 @@ func NewProjectLogicWithMembers(
 	audits repository.AuditLogRepository,
 	transactions TransactionRunner,
 	members repository.ProjectMemberRepository,
+	deletion projectChildrenRemover,
 ) *ProjectLogic {
 	return &ProjectLogic{
+		deletion:     deletion,
 		projects:     projects,
 		members:      members,
 		permissions:  permissions,
@@ -61,10 +64,10 @@ func (l *ProjectLogic) Create(ctx context.Context, param *entity.CreateProjectPa
 	}
 	item.CreatedBy, item.UpdatedBy = actor.UserID, actor.UserID
 	err := l.transactions.TX(ctx, func(txctx context.Context) error {
-		if _, err := l.projects.Create(txctx, 0, item); err != nil {
+		if err := writeModel("project", l.projects.Insert, txctx, item); err != nil {
 			return err
 		}
-		if err := l.members.Add(txctx, &model.ProjectMember{
+		if err := writeModel("project member", l.members.Insert, txctx, &model.ProjectMember{
 			ProjectID: item.ID,
 			UserID:    actor.UserID,
 			Role:      string(permission.ProjectRoleOwner),
@@ -72,7 +75,7 @@ func (l *ProjectLogic) Create(ctx context.Context, param *entity.CreateProjectPa
 		}); err != nil {
 			return err
 		}
-		_, err := l.audits.RecordSystem(txctx, projectAudit(actor, "project.create", "project", item.ID))
+		_, err := l.audits.Insert(txctx, projectAudit(actor, "project.create", "project", item.ID))
 		return err
 	})
 	if err != nil {
@@ -81,6 +84,9 @@ func (l *ProjectLogic) Create(ctx context.Context, param *entity.CreateProjectPa
 	created, err := l.projects.FindByID(ctx, 0, item.ID)
 	if err != nil {
 		return nil, err
+	}
+	if created == nil {
+		return nil, repository.Missing("project")
 	}
 	return converter.ProjectToProto(created)
 }
@@ -95,16 +101,26 @@ func (l *ProjectLogic) Update(ctx context.Context, param *entity.UpdateProjectPa
 	update := param.Update
 	update.UpdatedBy = actor.UserID
 	err := l.transactions.TX(ctx, func(txctx context.Context) error {
-		if _, err := l.projects.LockByID(txctx, 0, param.ProjectID); err != nil {
+		current, err := l.projects.LockByID(txctx, 0, param.ProjectID)
+		if err != nil {
 			return err
+		}
+		if current == nil {
+			return repository.Missing("project")
 		}
 		if err := l.requireOwner(txctx, actor.UserID, param.ProjectID); err != nil {
 			return err
 		}
-		if _, err := l.projects.Update(txctx, 0, param.ProjectID, update); err != nil {
+		if current.Version != update.Version {
+			return repository.Unchanged("project")
+		}
+		current.Name = update.Name
+		current.Description = update.Description
+		current.UpdatedBy = actor.UserID
+		if err := writeModel("project", l.projects.Update, txctx, current); err != nil {
 			return err
 		}
-		_, err := l.audits.RecordSystem(txctx, projectAudit(actor, "project.update", "project", param.ProjectID))
+		_, err = l.audits.Insert(txctx, projectAudit(actor, "project.update", "project", param.ProjectID))
 		return err
 	})
 	if err != nil {
@@ -113,6 +129,9 @@ func (l *ProjectLogic) Update(ctx context.Context, param *entity.UpdateProjectPa
 	updated, err := l.projects.FindByID(ctx, 0, param.ProjectID)
 	if err != nil {
 		return nil, err
+	}
+	if updated == nil {
+		return nil, repository.Missing("project")
 	}
 	return converter.ProjectToProto(updated)
 }
@@ -133,10 +152,10 @@ func (l *ProjectLogic) List(ctx context.Context, param *entity.ListProjectParam)
 		return l.listMemberProjects(ctx, actor.UserID, param.Keyword)
 	}
 	result := make([]model.Project, 0)
-	for offset := 0; ; offset += repository.MaxPageSize {
+	for pageNumber := 1; ; pageNumber++ {
 		page, err := l.projects.List(ctx, param.EnvironmentID, param.Keyword, repository.PageRequest{
-			Offset: offset,
-			Limit:  repository.MaxPageSize,
+			Page:  pageNumber,
+			Limit: repository.MaxPageSize,
 		})
 		if err != nil {
 			return nil, err
@@ -165,6 +184,9 @@ func (l *ProjectLogic) Detail(ctx context.Context, actor permission.Actor, envir
 	item, err := l.projects.FindByID(ctx, environmentID, projectID)
 	if err != nil {
 		return nil, err
+	}
+	if item == nil {
+		return nil, repository.Missing("project")
 	}
 	return converter.ProjectToProto(item)
 }
@@ -198,6 +220,9 @@ func (l *ProjectLogic) requireOwner(ctx context.Context, userID, projectID int64
 	if err != nil {
 		return err
 	}
+	if member == nil {
+		return permission.ErrForbidden
+	}
 	if member.Role != string(permission.ProjectRoleOwner) {
 		return permission.ErrForbidden
 	}
@@ -210,8 +235,12 @@ func (l *ProjectLogic) requireOwner(ctx context.Context, userID, projectID int64
 // Throws: none; errors are returned.
 func (l *ProjectLogic) Delete(ctx context.Context, actor permission.Actor, projectID int64) error {
 	return l.transactions.TX(ctx, func(txctx context.Context) error {
-		if _, err := l.projects.LockByID(txctx, 0, projectID); err != nil {
+		scope, err := l.projects.LockByID(txctx, 0, projectID)
+		if err != nil {
 			return err
+		}
+		if scope == nil {
+			return repository.Missing("project")
 		}
 		return l.deleteOwnedProject(txctx, actor, projectID)
 	})
@@ -219,15 +248,21 @@ func (l *ProjectLogic) Delete(ctx context.Context, actor permission.Actor, proje
 func (l *ProjectLogic) deleteOwnedProject(ctx context.Context, actor permission.Actor, projectID int64) error {
 	member, err := l.members.Get(ctx, projectID, actor.UserID)
 	if err != nil {
+		return err
+	}
+	if member == nil {
 		return permission.ErrForbidden
 	}
 	if member.Role != string(permission.ProjectRoleOwner) {
 		return permission.ErrForbidden
 	}
-	if err := l.projects.Delete(ctx, projectID); err != nil {
+	if err := l.deletion.removeChildren(ctx, projectID); err != nil {
 		return err
 	}
-	_, err = l.audits.RecordSystem(ctx, projectAudit(actor, "project.delete", "project", projectID))
+	if err := deleteModel("project", l.projects.Delete, ctx, projectID); err != nil {
+		return err
+	}
+	_, err = l.audits.Insert(ctx, projectAudit(actor, "project.delete", "project", projectID))
 	return err
 }
 
@@ -242,10 +277,17 @@ func (l *ProjectLogic) listMemberProjects(ctx context.Context, userID int64, key
 		if err != nil {
 			return nil, err
 		}
+		if item == nil {
+			return nil, repository.Missing("project")
+		}
 		if keyword != "" && !strings.Contains(strings.ToLower(item.Name), strings.ToLower(keyword)) && !strings.Contains(strings.ToLower(item.Description), strings.ToLower(keyword)) {
 			continue
 		}
 		items = append(items, *item)
 	}
 	return projectsToProto(items)
+}
+
+type projectChildrenRemover interface {
+	removeChildren(ctx context.Context, projectID int64) error
 }

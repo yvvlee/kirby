@@ -14,7 +14,11 @@ func keyConflict(resource string) error {
 	return fmt.Errorf("%w: %s", ErrKeyConflict, resource)
 }
 
-func classifyKeyWriteError(resource string, err error) error {
+// ClassifyKeyWriteError preserves duplicate-key classification for ORM writes.
+// Parameters: resource identifies the entity; err is the driver error.
+// Returns: a key-conflict or database error, or nil on success.
+// Throws: none.
+func ClassifyKeyWriteError(resource string, err error) error {
 	if err == nil {
 		return nil
 	}
