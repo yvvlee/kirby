@@ -168,6 +168,48 @@ describe('ConfigDetailPage', () => {
     }))
   })
 
+  it('waits for enum resources before rendering the configuration form', async () => {
+    let resolveEnums!: (value: unknown) => void
+    vi.mocked(enumsApi.listEnums).mockReturnValue(new Promise((resolve) => {
+      resolveEnums = resolve
+    }) as never)
+    const type = { enum_key: 'Mode' }
+    vi.mocked(configsApi.getConfig).mockResolvedValue({
+      config: {
+        id: 9,
+        key: 'ModeConfig',
+        version: 1,
+        type,
+        value: '"ON"',
+      },
+      tree: {
+        value: {
+          key: 'ModeConfig',
+          name: 'ModeConfig',
+          type,
+        },
+        children: [],
+      },
+    } as never)
+    const { container } = renderPage()
+    await screen.findByRole('heading', { name: 'ModeConfig', level: 1 })
+    expect(container.querySelector('.config-workspace[aria-busy="true"]')).not.toBeNull()
+    expect(screen.queryByRole('tab', { name: '配置内容' })).not.toBeInTheDocument()
+    resolveEnums({
+      list: [{
+        id: 1,
+        key: 'Mode',
+        name: 'Mode',
+        values: [{
+          label: '开启',
+          value: 'ON',
+        }],
+      }],
+    })
+    await screen.findByRole('tab', { name: '配置内容' })
+    expect(await screen.findByText('开启')).toBeInTheDocument()
+  })
+
   it('renders skeletons while config detail is loading', async () => {
     vi.mocked(configsApi.getConfig).mockReturnValue(new Promise(() => undefined) as never)
     const { container } = render(

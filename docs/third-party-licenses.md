@@ -20,7 +20,12 @@ application dependency checked by the license gate.
 
 ## Reproducible inputs
 
-The checked-in SBOM set describes a committed source snapshot. Generate it with
+SBOMs are generated release artifacts, not tracked source files. Release CI
+generates them from the tagged commit and uploads them to the corresponding
+[GitHub Release](https://github.com/yvvlee/kirby/releases). Docker images also
+carry per-platform BuildKit SBOM attestations. See [Releasing](releasing.md).
+
+To inspect a committed source snapshot locally, generate the SBOM set with
 `scripts/generate-sbom.sh`, which archives `KIRBY_SOURCE_COMMIT` (`HEAD` when
 unset) without reading uncommitted changes. Each CycloneDX document records
 `kirby:source:mode=commit` and the exact `kirby:source:git-commit`. The source
@@ -45,7 +50,8 @@ Both modes record the SHA-256 values of
 `server/go.sum` and `web/package-lock.json`; the image document also records the
 immutable digest of the locally built image. Images are not published.
 
-The complete transitive inventories are:
+The complete transitive inventories are written to the Git-ignored `dist/sbom/`
+directory. Do not commit these files:
 
 - `dist/sbom/source.cdx.json`: repository manifests, including development dependencies
 - `dist/sbom/web.cdx.json`: frontend runtime and development dependencies

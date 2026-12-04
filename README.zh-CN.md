@@ -176,4 +176,4 @@ grpcurl -plaintext \
 
 ## 开源协议
 
-Kirby 基于 [MIT 协议](LICENSE) 开源。第三方依赖与相关声明参见 [NOTICE](NOTICE)、[第三方开源协议说明](docs/third-party-licenses.md) 及 `dist/sbom`。
+Kirby 基于 [MIT 协议](LICENSE) 开源。第三方依赖与相关声明参见 [NOTICE](NOTICE)、[第三方开源协议说明](docs/third-party-licenses.md) 及各版本 [GitHub Release](https://github.com/yvvlee/kirby/releases) 中的 SBOM 附件。

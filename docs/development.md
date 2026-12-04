@@ -133,5 +133,7 @@ proxies, old source paths, or organization-only credentials. See
 ## Dependency changes
 
 Commit `go.mod`, `go.sum`, `package.json`, and `package-lock.json` changes
-together. Run license and security checks. Regenerate the three SBOM files with
-`scripts/generate-sbom.sh` when the dependency graph or release image changes.
+together. Run license and security checks. Release CI generates SBOMs from the
+tagged commit and publishes them as release assets. For local inspection, run
+`scripts/generate-sbom.sh --working-tree`; its `dist/sbom/` output is ignored by
+Git and must not be committed.

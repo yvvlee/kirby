@@ -218,7 +218,7 @@ export default function ConfigDetailPage() {
     ? getBaseTypeOptions().find((option) => JSON.parse(option.value).baseType === editorType.baseType)?.label ?? editorType.baseType
     : editorType?.structureKey ?? editorType?.enumKey ?? t('未设置')
   const queryError = project.error ?? detail.error ?? models.error ?? enums.error
-  const isLoadingDetail = detail.isLoading || (!config && !queryError)
+  const isLoadingDetail = detail.isLoading || models.isLoading || enums.isLoading || (!config && !queryError)
   const saveShortcut = getSaveShortcut()
   const saveButton = (
     <Button
@@ -295,7 +295,7 @@ export default function ConfigDetailPage() {
           />
         </section>
       ) : null}
-      {config ? <section className="config-workspace"><Tabs
+      {config && !isLoadingDetail && !queryError ? <section className="config-workspace"><Tabs
         activeKey={activeTab}
         onChange={(nextTab) => {
           if (nextTab === activeTab) return

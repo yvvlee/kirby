@@ -28,9 +28,7 @@ web/test-results/
 /test-results/
 /playwright-report/
 tmp/
-dist/*
-!dist/sbom/
-!dist/sbom/**
+/dist/
 *.log
 
 # Editors and operating systems

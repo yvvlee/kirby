@@ -178,4 +178,4 @@ We welcome contributions! Please review [CONTRIBUTING.md](CONTRIBUTING.md) and [
 
 ## License
 
-Kirby is open-source software released under the [MIT License](LICENSE). Third-party dependencies and notices are detailed in [NOTICE](NOTICE), [Third-Party Licenses](docs/third-party-licenses.md), and `dist/sbom`.
+Kirby is open-source software released under the [MIT License](LICENSE). Third-party dependencies and notices are detailed in [NOTICE](NOTICE), [Third-Party Licenses](docs/third-party-licenses.md), and the SBOM attachments on each [GitHub Release](https://github.com/yvvlee/kirby/releases).
