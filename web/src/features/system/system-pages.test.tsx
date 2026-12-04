@@ -300,10 +300,14 @@ describe('System and project management pages', () => {
     expect(panel!.querySelector('form.settings-form')).not.toBeNull()
 
     const toggle = await screen.findByRole('switch', { name: '允许自行注册' })
+    await waitFor(() => expect(toggle).toBeEnabled())
+    expect(toggle).toHaveAttribute('aria-checked', 'false')
     await user.click(toggle)
     await user.click(screen.getByRole('button', { name: '保存设置' }))
 
-    await waitFor(() => expect(client.put).toHaveBeenCalled())
+    await waitFor(() => expect(client.put).toHaveBeenCalledWith('/admin/system-settings', {
+      allow_self_registration: true,
+    }))
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
     expect(await screen.findByText('设置已保存')).toBeInTheDocument()
   })
@@ -315,7 +319,10 @@ describe('System and project management pages', () => {
     const { container } = renderApp(<SystemSettingsPage />)
 
     expect(await screen.findByRole('heading', { level: 2, name: 'System settings' })).toBeInTheDocument()
-    const toggle = await screen.findByRole('switch', { name: 'Allow self-registration' })
+    const toggle = await screen.findByRole('switch', {
+      name: 'Allow self-registration',
+      checked: true,
+    })
     expect(toggle).toHaveAttribute('aria-checked', 'true')
     expect(screen.getByRole('button', { name: 'Save settings' })).toBeEnabled()
     const panel = container.querySelector('.management-panel')!
