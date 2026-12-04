@@ -21,9 +21,9 @@ application dependency checked by the license gate.
 ## Reproducible inputs
 
 SBOMs are generated release artifacts, not tracked source files. Release CI
-generates them from the tagged commit and uploads them to the corresponding
-[GitHub Release](https://github.com/yvvlee/kirby/releases). Docker images also
-carry per-platform BuildKit SBOM attestations. See [Releasing](releasing.md).
+attaches per-platform BuildKit SBOM attestations to Docker images built from
+the tagged commit. GitHub Release retains only automatic source archives,
+without standalone SBOM attachments. See [Releasing](releasing.md).
 
 To inspect a committed source snapshot locally, generate the SBOM set with
 `scripts/generate-sbom.sh`, which archives `KIRBY_SOURCE_COMMIT` (`HEAD` when

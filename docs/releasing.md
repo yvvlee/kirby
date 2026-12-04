@@ -1,9 +1,10 @@
 # Releasing
 
 Publish a GitHub Release from a semantic-version tag to start
-the release workflow. It uploads Linux binaries, checksums, CycloneDX SBOMs,
-provenance attestations, and Sigstore bundles to that release, and pushes one
-multi-platform image to Docker Hub at `mshadow/kirby`.
+the release workflow. It pushes a multi-platform image to Docker Hub at
+`mshadow/kirby`. GitHub Release contains only GitHub’s automatically generated
+source archives (`Source code (zip)` and `Source code (tar.gz)`). Users deploy
+the Docker image; the workflow does not upload additional release assets.
 
 ## Docker Hub configuration
 
@@ -32,7 +33,8 @@ scripts/release-check.sh --dry-run v0.1.0
 The dry run accepts a tag that does not exist yet. If it does exist, it must be
 a tag pointing to `HEAD`. Lightweight and annotated tags are both accepted.
 The script builds each Linux binary twice
-inside the pinned Go container and compares the bytes.
+inside the pinned Go container and compares the bytes. These local check outputs
+under `dist/release/` are not published.
 
 Set `KIRBY_GO_PROXY` when the default Go module proxy is not reachable. The
 same value is used by clean-room image builds and the release binary build.
@@ -48,7 +50,7 @@ git push origin v0.1.0
 
 Lightweight tags created by GitHub Releases also work. Tag signing is optional.
 The workflow checks that the tag resolves to the checked-out source commit.
-Release files and images are still signed through GitHub OIDC.
+Image manifests are signed through GitHub OIDC.
 
 After pushing the tag, create and publish a GitHub Release for it, using the
 GitHub Releases page or the CLI:
@@ -59,8 +61,7 @@ gh release create v0.1.0 --verify-tag --generate-notes --title 'Kirby v0.1.0'
 
 The `release: published` event starts the workflow for both stable releases and
 prereleases. A draft release or a tag push alone does not publish images. The
-workflow checks out the release tag, so the binaries and image use that exact
-commit.
+workflow checks out the release tag, so the image uses that exact commit.
 
 To retry after a workflow fix, open **Actions → Release → Run workflow**,
 select `main`, and enter the existing published release tag, for example
@@ -73,7 +74,9 @@ gh workflow run release.yml --ref main -f tag=v0.0.1
 This runs the updated workflow while building the original tagged source.
 Version, build date, image labels, and SBOMs use that tag's commit. It reads the
 release's prerelease status so a retry cannot accidentally update `latest` for
-a prerelease. Existing release assets are replaced after the checks pass.
+a prerelease. Retrying publishes the image again; it does not change existing
+release assets. Assets uploaded by older workflows must be removed separately
+from the GitHub Release page.
 The release helper is kept outside the source checkout so older tags can use
 the corrected checks without modifying their source tree.
 
@@ -82,12 +85,8 @@ GitHub reruns use the original workflow revision.
 
 ## Published artifacts
 
-The GitHub release contains:
-
-- `kirby-vX.Y.Z-linux-amd64` and `kirby-vX.Y.Z-linux-arm64`;
-- `SHA256SUMS` covering the binaries and attached SBOM files;
-- source, frontend, and release-image CycloneDX SBOMs;
-- one `.sigstore.json` bundle for every attached artifact.
+The GitHub Release retains only the two automatic source archives. Binaries,
+checksums, standalone SBOMs, and signature bundles are not uploaded.
 
 The image packages are:
 
@@ -107,23 +106,6 @@ workflow's GitHub OIDC identity.
 
 ## Verify
 
-Verify downloaded checksums:
-
-```sh
-sha256sum --check SHA256SUMS
-```
-
-Verify a release file's keyless signature:
-
-```sh
-cosign verify-blob \
-  --bundle kirby-v0.1.0-linux-amd64.sigstore.json \
-  --certificate-identity \
-  'https://github.com/OWNER/kirby/.github/workflows/release.yml@refs/tags/v0.1.0' \
-  --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
-  kirby-v0.1.0-linux-amd64
-```
-
 Verify an image by immutable digest:
 
 ```sh
@@ -134,17 +116,9 @@ cosign verify \
   docker.io/mshadow/kirby@sha256:IMAGE_MANIFEST_DIGEST
 ```
 
-GitHub provenance for release files can also be verified with:
-
-```sh
-gh attestation verify kirby-v0.1.0-linux-amd64 --repo OWNER/kirby
-```
-
 For manual retries run from `main`, use
 `https://github.com/OWNER/kirby/.github/workflows/release.yml@refs/heads/main`
-as the Cosign certificate identity in both verification commands above.
-GitHub provenance records the workflow revision and includes the tagged source
-commit as a resolved dependency. The SBOMs also record the tagged source commit.
+as the Cosign certificate identity in the command above.
 
-The standalone image SBOM files describe the linux/amd64 release image. The OCI
-image's attached BuildKit SBOM covers each architecture.
+The image's attached BuildKit SBOM covers each architecture. BuildKit provenance
+and image labels identify the tagged source used for the image build.

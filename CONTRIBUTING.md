@@ -15,8 +15,8 @@ moving code across the extraction boundary.
 4. Run `scripts/test-local-dev.sh` for changes to user workflows, HTTP routing,
    storage, authentication, authorization, or database behavior.
 5. Update documentation, dependency manifests, lockfiles, and notices when
-   their inputs change. Release CI generates SBOMs from the tagged commit and
-   publishes them as release assets. Do not commit generated SBOMs.
+   their inputs change. Release CI attaches per-platform SBOMs to
+   Docker images. GitHub Release retains only automatic source archives. Do not commit generated SBOMs.
 
 Do not hide a failed check with an ignore rule or broad allowlist. Fix the
 failure or document a narrow, reviewed exception where the check supports one.

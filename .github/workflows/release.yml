@@ -12,9 +12,8 @@ on:
         type: string
 
 permissions:
-  contents: write
+  contents: read
   id-token: write
-  attestations: write
 
 concurrency:
   group: release-${{ github.event.release.tag_name || inputs.tag }}
@@ -110,14 +109,6 @@ jobs:
           scripts/test-clean-room.sh
           KIRBY_RELEASE_SOURCE_DIR="$GITHUB_WORKSPACE" \
             sh "$RUNNER_TEMP/kirby-release-check.sh" --dry-run "$RELEASE_TAG"
-      - name: Generate release SBOMs
-        run: |
-          KIRBY_SOURCE_COMMIT="$RELEASE_COMMIT" \
-            KIRBY_RELEASE_VERSION="$VERSION" \
-            KIRBY_BUILD_DATE="$BUILD_DATE" \
-            scripts/generate-sbom.sh
-          cp dist/sbom/*.cdx.json dist/release/
-          (cd dist/release && sha256sum -- kirby-* *.cdx.json > SHA256SUMS)
       - name: Log in to Docker Hub
         uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
         with:
@@ -156,35 +147,3 @@ jobs:
       - name: Sign image manifests with GitHub OIDC
         run: |
           cosign sign --yes "${KIRBY_IMAGE}@${{ steps.image.outputs.digest }}"
-      - name: Generate build provenance
-        id: provenance
-        uses: actions/attest-build-provenance/predicate@864457a58d4733d7f1574bd8821fa24e02cf7538 # predicate v2.0.0
-      - name: Record tagged source in provenance
-        env:
-          BUILD_PROVENANCE: ${{ steps.provenance.outputs.predicate }}
-        run: |
-          printf '%s' "$BUILD_PROVENANCE" | jq \
-            --arg uri "git+$GITHUB_SERVER_URL/$GITHUB_REPOSITORY@refs/tags/$RELEASE_TAG" \
-            --arg commit "$RELEASE_COMMIT" \
-            '.buildDefinition.resolvedDependencies += [{
-              uri: $uri,
-              digest: {
-                gitCommit: $commit
-              }
-            }]' > "$RUNNER_TEMP/kirby-provenance.json"
-      - name: Attest release files
-        uses: actions/attest@e59cbc1ad1ac2d59339667419eb8cdde6eb61e3d # v3.2.0
-        with:
-          subject-path: dist/release/*
-          predicate-type: ${{ steps.provenance.outputs.predicate-type }}
-          predicate-path: ${{ runner.temp }}/kirby-provenance.json
-      - name: Sign release files with GitHub OIDC
-        run: |
-          for artifact in dist/release/*; do
-            cosign sign-blob --yes --bundle "$artifact.sigstore.json" "$artifact"
-          done
-      - name: Upload GitHub release assets
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release upload "$RELEASE_TAG" dist/release/* --clobber

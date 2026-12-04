@@ -133,7 +133,7 @@ proxies, old source paths, or organization-only credentials. See
 ## Dependency changes
 
 Commit `go.mod`, `go.sum`, `package.json`, and `package-lock.json` changes
-together. Run license and security checks. Release CI generates SBOMs from the
-tagged commit and publishes them as release assets. For local inspection, run
+together. Run license and security checks. Release CI attaches per-platform SBOMs to
+Docker images; GitHub Release retains only automatic source archives. For local inspection, run
 `scripts/generate-sbom.sh --working-tree`; its `dist/sbom/` output is ignored by
 Git and must not be committed.
