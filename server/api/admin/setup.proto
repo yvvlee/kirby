@@ -10,9 +10,11 @@ option go_package = "github.com/yvvlee/kirby/server/api/admin;adminv1";
 
 // SetupService exposes first-run status and creates the single initial administrator.
 service SetupService {
+  // Get setup status.
   rpc GetSetupStatus(google.protobuf.Empty) returns (SetupStatusReply) {
     option (google.api.http) = {get: "/setup/status"};
   }
+  // Create initial admin.
   rpc CreateInitialAdmin(CreateInitialAdminRequest) returns (google.protobuf.Empty) {
     option (google.api.http) = {
       post: "/setup/admin"
@@ -21,22 +23,33 @@ service SetupService {
   }
 }
 
+// Result of setup status.
 message SetupStatusReply {
+  // Whether the first administrator has been created.
   bool initialized = 1;
 }
 
+// Parameters for create initial admin.
 message CreateInitialAdminRequest {
- string email = 4 [(validate.rules).string = {email: true, min_len: 3, max_len: 320}];
-  string username = 1 [(validate.rules).string = {
- pattern: "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+  // Email address associated with the account.
+  string email = 1 [(validate.rules).string = {
+    email: true
+    min_len: 3
+    max_len: 320
+  }];
+  // Unique account login name.
+  string username = 2 [(validate.rules).string = {
+    pattern: "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
     min_len: 1
     max_len: 128
   }];
-  string nickname = 2 [(validate.rules).string = {
+  // Display name of the user.
+  string nickname = 3 [(validate.rules).string = {
     min_len: 1
     max_len: 128
   }];
-  string password = 3 [(validate.rules).string = {
+  // Plaintext password supplied over an encrypted transport.
+  string password = 4 [(validate.rules).string = {
     min_bytes: 8
     max_bytes: 32
     pattern: "^[!-~]+$"

@@ -2,29 +2,36 @@ syntax = "proto3";
 
 package kirby.admin.v1;
 
-import "google/api/annotations.proto";
 import "admin/snapshot.proto";
+import "google/api/annotations.proto";
 import "validate/validate.proto";
 
 option go_package = "github.com/yvvlee/kirby/server/api/admin;adminv1";
 
+// Operations for publication.
 service PublicationService {
+  // Publish snapshot.
   rpc PublishSnapshot(PublishSnapshotRequest) returns (SnapshotReply) {
     option (google.api.http) = {
-      post: "/admin/environments/{environment_id}/snapshots/{snapshot_id}/publish"
+      post: "/admin/environments/{environmentID}/snapshots/{snapshotID}/publish"
       body: "*"
     };
   }
+  // Unpublish snapshot.
   rpc UnpublishSnapshot(PublishSnapshotRequest) returns (SnapshotReply) {
     option (google.api.http) = {
-      post: "/admin/environments/{environment_id}/snapshots/{snapshot_id}/unpublish"
+      post: "/admin/environments/{environmentID}/snapshots/{snapshotID}/unpublish"
       body: "*"
     };
   }
 }
 
+// Parameters for publish snapshot.
 message PublishSnapshotRequest {
-  int64 environment_id = 1 [(validate.rules).int64 = {gt: 0}];
-  int64 snapshot_id = 2 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the environment that scopes the operation.
+  int64 environmentID = 1 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the snapshot.
+  int64 snapshotID = 2 [(validate.rules).int64 = {gt: 0}];
+  // Revision used for optimistic concurrency control.
   uint32 version = 3;
 }

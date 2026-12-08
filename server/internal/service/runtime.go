@@ -3,8 +3,7 @@ package service
 import (
 	"context"
 	"errors"
-
-	"github.com/yvvlee/kirby/server/internal/infra"
+	"log/slog"
 
 	errorsv1 "github.com/yvvlee/kirby/server/api/errors"
 	runtimev1 "github.com/yvvlee/kirby/server/api/runtime"
@@ -20,7 +19,7 @@ type runtimeLogic interface {
 type RuntimeService struct {
 	runtimev1.UnimplementedApiServer
 	runtimeLogic runtimeLogic
-	logger       *infra.Logger
+	logger       *slog.Logger
 }
 
 // NewRuntimeService creates RuntimeService with its application operations.
@@ -28,7 +27,7 @@ type RuntimeService struct {
 // Parameters: logicLayer supplies the application operations; logger records operational failures.
 // Returns: *RuntimeService.
 // Throws: none.
-func NewRuntimeService(logicLayer *logic.RuntimeLogic, logger *infra.Logger) *RuntimeService {
+func NewRuntimeService(logicLayer *logic.RuntimeLogic, logger *slog.Logger) *RuntimeService {
 	return &RuntimeService{
 		runtimeLogic: logicLayer,
 		logger:       logger,
@@ -53,7 +52,7 @@ func (s *RuntimeService) Config(ctx context.Context, request *runtimev1.ConfigRe
 	result, err := s.runtimeLogic.Read(ctx, credential, request.Key)
 	if err != nil {
 		if isInternalError(err) {
-			s.logger.WithContext(ctx).Errorw("msg", "runtime config read failed", "error", err)
+			s.logger.ErrorContext(ctx, "runtime config read failed", "error", err)
 		}
 		return nil, runtimePublicError(err)
 	}

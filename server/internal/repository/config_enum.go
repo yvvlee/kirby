@@ -31,12 +31,12 @@ type ConfigEnumRepositoryImpl struct {
 
 // NewConfigEnumRepository creates ConfigEnumRepositoryImpl with its shared database engine.
 //
-// Parameters: storage supplies the shared database engine.
+// Parameters: db supplies the shared database engine.
 // Returns: *ConfigEnumRepositoryImpl.
 // Throws: none.
-func NewConfigEnumRepository(storage *infra.Storage) *ConfigEnumRepositoryImpl {
+func NewConfigEnumRepository(db *infra.DB) *ConfigEnumRepositoryImpl {
 	return &ConfigEnumRepositoryImpl{
-		Repository: storage.CoreDB.Repository[*model.ConfigEnum](),
+		Repository: db.Repository[*model.ConfigEnum](),
 	}
 }
 

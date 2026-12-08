@@ -9,14 +9,14 @@ import (
 
 type SystemSettingsLogic struct {
 	repo        repository.ApplicationSettingsRepository
-	permissions userAuthorizer
+	permissions permission.Authorizer
 }
 
 // NewSystemSettingsLogic binds settings persistence to system administrator authorization.
 // Parameters: dependencies provide persistence and authorization.
 // Returns: the configured component.
 // Throws: none; errors are returned.
-func NewSystemSettingsLogic(repo repository.ApplicationSettingsRepository, permissions userAuthorizer) *SystemSettingsLogic {
+func NewSystemSettingsLogic(repo repository.ApplicationSettingsRepository, permissions permission.Authorizer) *SystemSettingsLogic {
 	return &SystemSettingsLogic{
 		repo:        repo,
 		permissions: permissions,

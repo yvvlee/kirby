@@ -2,85 +2,147 @@ syntax = "proto3";
 
 package kirby.admin.v1;
 
+import "common/entity.proto";
 import "google/api/annotations.proto";
 import "google/protobuf/empty.proto";
-import "common/entity.proto";
 import "validate/validate.proto";
 
 option go_package = "github.com/yvvlee/kirby/server/api/admin;adminv1";
 
+// Operations for config.
 service ConfigService {
+  // Create config.
   rpc CreateConfig(CreateConfigRequest) returns (ConfigReply) {
-    option (google.api.http) = {post: "/admin/environments/{environment_id}/config/create", body: "*"};
+    option (google.api.http) = {
+      post: "/admin/environments/{environmentID}/config/create"
+      body: "*"
+    };
   }
+  // Update config.
   rpc UpdateConfig(UpdateConfigRequest) returns (ConfigReply) {
-    option (google.api.http) = {post: "/admin/environments/{environment_id}/config/update", body: "*"};
+    option (google.api.http) = {
+      post: "/admin/environments/{environmentID}/config/update"
+      body: "*"
+    };
   }
+  // Update config value.
   rpc UpdateConfigValue(UpdateConfigValueRequest) returns (ConfigReply) {
-    option (google.api.http) = {post: "/admin/environments/{environment_id}/config/updateValue", body: "*"};
+    option (google.api.http) = {
+      post: "/admin/environments/{environmentID}/config/updateValue"
+      body: "*"
+    };
   }
+  // List config.
   rpc ListConfig(ListConfigRequest) returns (ListConfigReply) {
-    option (google.api.http) = {post: "/admin/environments/{environment_id}/config/list", body: "*"};
+    option (google.api.http) = {
+      post: "/admin/environments/{environmentID}/config/list"
+      body: "*"
+    };
   }
+  // Delete config.
   rpc DeleteConfig(ConfigIDRequest) returns (google.protobuf.Empty) {
-    option (google.api.http) = {post: "/admin/environments/{environment_id}/config/delete", body: "*"};
+    option (google.api.http) = {
+      post: "/admin/environments/{environmentID}/config/delete"
+      body: "*"
+    };
   }
+  // Config detail.
   rpc ConfigDetail(ConfigIDRequest) returns (ConfigDetailReply) {
-    option (google.api.http) = {post: "/admin/environments/{environment_id}/config/detail", body: "*"};
+    option (google.api.http) = {
+      post: "/admin/environments/{environmentID}/config/detail"
+      body: "*"
+    };
   }
 }
 
+// Parameters for config id.
 message ConfigIDRequest {
-  int64 environment_id = 1 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the environment that scopes the operation.
+  int64 environmentID = 1 [(validate.rules).int64 = {gt: 0}];
+  // Unique identifier of the resource.
   int64 id = 2 [(validate.rules).int64 = {gt: 0}];
 }
 
+// Parameters for create config.
 message CreateConfigRequest {
-  int64 environment_id = 1 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the environment that scopes the operation.
+  int64 environmentID = 1 [(validate.rules).int64 = {gt: 0}];
+  // Stable key used to address the resource.
   string key = 2 [(validate.rules).string = {
-    min_len: 1, max_len: 64, pattern: "^[A-Za-z][A-Za-z0-9]*$"
+    min_len: 1
+    max_len: 64
+    pattern: "^[A-Za-z][A-Za-z0-9]*$"
   }];
-  int64 project_id = 3 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the project that scopes the operation.
+  int64 projectID = 3 [(validate.rules).int64 = {gt: 0}];
+  // Human-readable description.
   string description = 4 [(validate.rules).string = {max_len: 255}];
 }
 
+// Parameters for update config.
 message UpdateConfigRequest {
-  int64 environment_id = 1 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the environment that scopes the operation.
+  int64 environmentID = 1 [(validate.rules).int64 = {gt: 0}];
+  // Unique identifier of the resource.
   int64 id = 2 [(validate.rules).int64 = {gt: 0}];
+  // Human-readable description.
   string description = 3 [(validate.rules).string = {max_len: 255}];
+  // Type of values accepted by the field.
   kirby.common.v1.Field.Type type = 4;
-  bool is_array = 5;
-  uint32 version = 55;
+  // Whether the field contains an array of values.
+  bool isArray = 5;
+  // Revision used for optimistic concurrency control.
+  uint32 version = 6;
 }
 
+// Parameters for update config value.
 message UpdateConfigValueRequest {
-  int64 environment_id = 1 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the environment that scopes the operation.
+  int64 environmentID = 1 [(validate.rules).int64 = {gt: 0}];
+  // Unique identifier of the resource.
   int64 id = 2 [(validate.rules).int64 = {gt: 0}];
+  // Value represented by this item.
   string value = 3;
-  uint32 version = 55;
+  // Revision used for optimistic concurrency control.
+  uint32 version = 4;
 }
 
+// Parameters for list config.
 message ListConfigRequest {
-  int64 environment_id = 1 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the environment that scopes the operation.
+  int64 environmentID = 1 [(validate.rules).int64 = {gt: 0}];
+  // Stable key used to address the resource.
   optional string key = 2 [(validate.rules).string = {max_len: 255}];
-  optional int64 project_id = 3 [(validate.rules).int64 = {gt: 0}];
-  optional string project_key = 4 [(validate.rules).string = {max_len: 64}];
+  // Identifier of the project that scopes the operation.
+  optional int64 projectID = 3 [(validate.rules).int64 = {gt: 0}];
+  // Stable key of the project.
+  optional string projectKey = 4 [(validate.rules).string = {max_len: 64}];
 }
 
+// Result of config.
 message ConfigReply {
+  // The config represented by this response.
   kirby.common.v1.Config config = 1;
 }
 
+// Result of list config.
 message ListConfigReply {
+  // Items matching the requested scope and filters.
   repeated ListConfigItem list = 1;
 }
 
+// Details of list config item.
 message ListConfigItem {
+  // The config represented by this response.
   kirby.common.v1.Config config = 1;
-  bool is_released = 2;
+  // Whether the configuration has a published snapshot.
+  bool isReleased = 2;
 }
 
+// Result of config detail.
 message ConfigDetailReply {
+  // The config represented by this response.
   kirby.common.v1.Config config = 1;
+  // Configuration schema represented as a tree.
   kirby.common.v1.TreeNode tree = 2;
 }

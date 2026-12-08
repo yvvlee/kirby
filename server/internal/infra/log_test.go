@@ -5,90 +5,67 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"testing"
 
-	kratoslog "github.com/go-kratos/kratos/v2/log"
-	"github.com/stretchr/testify/assert"
+	kratoslog "github.com/go-kratos/kratos/v3/log"
 	"github.com/stretchr/testify/require"
-	"go.uber.org/zap"
-	"go.uber.org/zap/zapcore"
 
 	"github.com/yvvlee/kirby/server/internal/conf"
 )
 
-func TestParseLevelMatchesLegacyLogger(t *testing.T) {
-	for _, test := range []struct {
-		value string
-		want  zapcore.Level
-	}{
-		{"DEBUG", zap.DebugLevel},
-		{" debug ", zap.DebugLevel},
-		{"WARNING", zap.WarnLevel},
-		{" Warning ", zap.WarnLevel},
-		{"ERROR", zap.ErrorLevel},
-		{"error", zap.ErrorLevel},
-		{"INFO", zap.InfoLevel},
-		{"", zap.InfoLevel},
-		{"unknown", zap.InfoLevel},
-		{"warn", zap.InfoLevel},
-	} {
-		t.Run(test.value, func(t *testing.T) {
-			assert.Equal(t, test.want, parseLevel(test.value))
-		})
-	}
-}
-
-func TestLoggerPassesMessagesAndFieldsThrough(t *testing.T) {
-	var output bytes.Buffer
-	logger, err := NewLoggerWithWriter(&output, conf.LogConfig{Level: "INFO"})
-	require.NoError(t, err)
-	logger.Infow("msg", "password=message-value", "password", "field-value",
-		"details", map[string]any{"access_token": "nested-value"},
-		"error", errors.New("dsn=database-value"), "config", "configured-value")
-	var record map[string]any
-	require.NoError(t, json.Unmarshal(output.Bytes(), &record))
-	assert.Equal(t, "password=message-value", record["_MSG_"])
-	assert.Equal(t, "field-value", record["password"])
-	assert.Equal(t, map[string]any{"access_token": "nested-value"}, record["details"])
-	assert.Equal(t, "dsn=database-value", record["error"])
-	assert.Equal(t, "configured-value", record["config"])
-}
-
-func TestLoggerRejectsMalformedFieldsAndOutputErrors(t *testing.T) {
-	logger, err := NewLoggerWithWriter(&bytes.Buffer{}, conf.LogConfig{Level: "info"})
-	require.NoError(t, err)
-	require.Error(t, logger.Log(kratoslog.LevelInfo, "odd"))
-	var diagnostics bytes.Buffer
-	failing, err := NewLoggerWithWriter(failingLogWriter{}, conf.LogConfig{Level: "info"}, zap.ErrorOutput(zapcore.AddSync(&diagnostics)))
-	require.NoError(t, err)
-	require.NoError(t, failing.Log(kratoslog.LevelInfo, "msg", "test"))
-	assert.Contains(t, diagnostics.String(), "write failed")
-}
-
-type failingLogWriter struct{}
-
-func (failingLogWriter) Write([]byte) (int, error) { return 0, errors.New("write failed") }
-
-func TestLoggerFiltersDisabledLevels(t *testing.T) {
+func TestLoggerFormatAndCaller(t *testing.T) {
 	var output bytes.Buffer
 	logger, err := NewLoggerWithWriter(&output, conf.LogConfig{Level: "WARNING"})
 	require.NoError(t, err)
-	require.NoError(t, logger.Log(kratoslog.LevelInfo, "msg", "hidden"))
-	assert.Empty(t, output.String())
-	require.NoError(t, logger.Log(kratoslog.LevelError, "msg", "visible"))
-	assert.Contains(t, output.String(), "visible")
+	logger.Info("hidden")
+	require.Empty(t, output.String())
+	logger.ErrorContext(context.Background(), "visible", "error", errors.New("failure"), "request_id", "id")
+	var record map[string]any
+	require.NoError(t, json.Unmarshal(output.Bytes(), &record))
+	require.Equal(t, "error", record["_LEVEL_"])
+	require.Equal(t, "visible", record["_MSG_"])
+	require.Equal(t, "failure", record["error"])
+	require.Equal(t, "id", record["request_id"])
+	require.Contains(t, record["_CALLER_"], "infra/log_test.go:")
+	require.Contains(t, record, "_TS_")
+	require.NotContains(t, record, "time")
 }
 
-func TestLoggerReportsHelperCallerWithAndWithoutContext(t *testing.T) {
-	var output bytes.Buffer
-	logger, err := NewLoggerWithWriter(&output, conf.LogConfig{Level: "info"}, zap.AddCaller(), zap.AddCallerSkip(3))
-	require.NoError(t, err)
-	logger.Info("plain")
-	logger.WithContext(context.Background()).Info("context")
-	for _, line := range bytes.Split(bytes.TrimSpace(output.Bytes()), []byte("\n")) {
-		var record map[string]any
-		require.NoError(t, json.Unmarshal(line, &record))
-		assert.Contains(t, record["_CALLER_"], "infra/log_test.go:")
+func TestLoggerConfigurationBoundary(t *testing.T) {
+	_, err := NewLoggerWithWriter(nil, conf.LogConfig{})
+	require.Error(t, err)
+	_, err = NewLoggerWithWriter(&bytes.Buffer{}, conf.LogConfig{Level: "unknown"})
+	require.Error(t, err)
+	for _, level := range []string{"", "info", "DEBUG", "warn", "WARNING", "error"} {
+		_, err = NewLoggerWithWriter(&bytes.Buffer{}, conf.LogConfig{Level: level})
+		require.NoError(t, err)
 	}
-	require.Error(t, logger.Log(kratoslog.Level(99), "msg", "invalid"))
+}
+
+func TestFrameworkSharesLogFormat(t *testing.T) {
+	var output bytes.Buffer
+	logger, err := NewLoggerWithWriter(&output, conf.LogConfig{})
+	require.NoError(t, err)
+	previous := slog.Default()
+	slog.SetDefault(logger)
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	kratoslog.InfoContext(context.Background(), "framework", "operation", "start")
+	var record map[string]any
+	require.NoError(t, json.Unmarshal(output.Bytes(), &record))
+	require.Equal(t, "framework", record["_MSG_"])
+	require.Equal(t, "info", record["_LEVEL_"])
+	require.Contains(t, record["_CALLER_"], "infra/log_test.go:")
+}
+
+func TestLoggerContextAndGroups(t *testing.T) {
+	var output bytes.Buffer
+	logger, err := NewLoggerWithWriter(&output, conf.LogConfig{})
+	require.NoError(t, err)
+	ctx := kratoslog.ContextWithAttrs(context.Background(), slog.String("request_id", "context-id"))
+	logger.InfoContext(ctx, "context")
+	require.Contains(t, output.String(), `"request_id":"context-id"`)
+	output.Reset()
+	logger.WithGroup("details").Info("group", "time", "unchanged")
+	require.Contains(t, output.String(), `"details":{"time":"unchanged"}`)
 }

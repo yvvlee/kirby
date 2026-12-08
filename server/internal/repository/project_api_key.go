@@ -28,12 +28,12 @@ type ProjectAPIKeyRepositoryImpl struct {
 
 // NewProjectAPIKeyRepository binds the ProjectAPIKeyRepository to the application database.
 //
-// Parameters: storage supplies the shared CoreDB engine and its transaction context.
+// Parameters: db supplies the shared database engine and its transaction context.
 // Returns: the configured ProjectAPIKeyRepository.
 // Throws: none.
-func NewProjectAPIKeyRepository(storage *infra.Storage) *ProjectAPIKeyRepositoryImpl {
+func NewProjectAPIKeyRepository(db *infra.DB) *ProjectAPIKeyRepositoryImpl {
 	return &ProjectAPIKeyRepositoryImpl{
-		Repository: storage.CoreDB.Repository[*model.ProjectAPIKey](),
+		Repository: db.Repository[*model.ProjectAPIKey](),
 	}
 }
 

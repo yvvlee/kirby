@@ -8,20 +8,24 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yvvlee/kirby/server/internal/infra/cache"
+	"github.com/yvvlee/kirby/server/internal/infra"
+	"github.com/yvvlee/kirby/server/internal/infra/mock_infra"
 	"github.com/yvvlee/kirby/server/internal/repository"
 	"github.com/yvvlee/kirby/server/internal/testutil/cachetest"
+	"go.uber.org/mock/gomock"
 )
 
-type blockingContentCache struct {
-	cache.Store
+type blockingContentCacheFixture struct {
+	*mock_infra.MockCache
+	Store   infra.Cache
 	mu      sync.Mutex
 	started chan struct{}
 	release chan struct{}
 }
 
-type faultCache struct {
-	cache.Store
+type faultCacheFixture struct {
+	*mock_infra.MockCache
+	Store       infra.Cache
 	getErr      error
 	setErr      error
 	deleteErr   error
@@ -30,47 +34,8 @@ type faultCache struct {
 	deleteCalls int
 }
 
-func (c *faultCache) Get(ctx context.Context, key string) ([]byte, error) {
-	c.getCalls++
-	if c.getErr != nil {
-		return nil, c.getErr
-	}
-	return c.Store.Get(ctx, key)
-}
-
-func (c *faultCache) Set(ctx context.Context, key string, value []byte, ttl time.Duration) error {
-	c.setCalls++
-	if c.setErr != nil {
-		return c.setErr
-	}
-	return c.Store.Set(ctx, key, value, ttl)
-}
-
-func (c *faultCache) Delete(ctx context.Context, key string) error {
-	c.deleteCalls++
-	if c.deleteErr != nil {
-		return c.deleteErr
-	}
-	return c.Store.Delete(ctx, key)
-}
-
-func (c *blockingContentCache) Get(ctx context.Context, key string) ([]byte, error) {
-	value, err := c.Store.Get(ctx, key)
-	c.mu.Lock()
-	started, release := c.started, c.release
-	if started != nil && strings.Contains(key, ":version:") {
-		c.started = nil
-		c.release = nil
-	}
-	c.mu.Unlock()
-	if started != nil && strings.Contains(key, ":version:") {
-		started <- struct{}{}
-		<-release
-	}
-	return value, err
-}
-
-type fakeSource struct {
+type sourceFixture struct {
+	*MockSource
 	mu          sync.Mutex
 	identities  map[[2]int64]repository.PermissionIdentity
 	keys        map[[2]int64][]string
@@ -80,55 +45,12 @@ type fakeSource struct {
 	keyRelease  chan struct{}
 }
 
-func (f *fakeSource) Identity(_ context.Context, userID, environmentID int64) (repository.PermissionIdentity, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	identity, ok := f.identities[[2]int64{userID, environmentID}]
-	if !ok {
-		return repository.PermissionIdentity{}, repository.ErrNotFound
-	}
-	return identity, nil
-}
-
-func (f *fakeSource) SystemAdmin(_ context.Context, userID int64) (bool, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	value, ok := f.admins[userID]
-	if !ok {
-		return false, repository.ErrNotFound
-	}
-	return value, nil
-}
-
-func (f *fakeSource) KeysForUserEnvironment(_ context.Context, userID, environmentID int64) ([]string, error) {
-	f.mu.Lock()
-	value := append([]string(nil), f.keys[[2]int64{userID, environmentID}]...)
-	started, release := f.keyStarted, f.keyRelease
-	f.mu.Unlock()
-	if started != nil {
-		select {
-		case started <- struct{}{}:
-		default:
-		}
-	}
-	if release != nil {
-		<-release
-	}
-	return value, nil
-}
-
-func (f *fakeSource) List(context.Context) ([]repositoryPermission, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return append([]repositoryPermission(nil), f.permissions...), nil
-}
-
-func roleMatrixSource() *fakeSource {
+func roleMatrixSource(t *testing.T) *sourceFixture {
 	viewer := []string{ProjectRead, ProjectAPIKeyRead, ConfigRead, StructureRead, EnumRead, SnapshotRead, SnapshotExport}
 	editor := append(append([]string(nil), viewer...), ProjectWrite, ConfigWrite, StructureWrite, EnumWrite, SnapshotWrite, SnapshotImport, AssetWrite)
 	publisher := append(append([]string(nil), editor...), SnapshotPublish)
 	admin := append(append([]string(nil), publisher...), ProjectAPIKeyManage)
-	return &fakeSource{
+	return newSourceFixture(t, &sourceFixture{
 		identities: map[[2]int64]repository.PermissionIdentity{
 			{1, 10}: {
 				EnvironmentID:      10,
@@ -179,11 +101,11 @@ func roleMatrixSource() *fakeSource {
 			{SnapshotPublish},
 			{SystemUserManage},
 		},
-	}
+	})
 }
 
 func TestBuiltinRolePermissionMatrix(t *testing.T) {
-	resolver := newResolver(roleMatrixSource(), cachetest.New(t))
+	resolver := newResolver(roleMatrixSource(t), cachetest.New(t))
 	tests := []struct {
 		name    string
 		userID  int64
@@ -208,11 +130,11 @@ func TestBuiltinRolePermissionMatrix(t *testing.T) {
 }
 
 func TestSystemAdminDoesNotBypassProjectMembership(t *testing.T) {
-	resolver := newResolver(roleMatrixSource(), cachetest.New(t))
+	resolver := newResolver(roleMatrixSource(t), cachetest.New(t))
 	if err := resolver.Require(context.Background(), 9, 10, SnapshotPublish); !errors.Is(err, ErrForbidden) {
 		t.Fatal(err)
 	}
-	source := roleMatrixSource()
+	source := roleMatrixSource(t)
 	source.identities[[2]int64{9, 11}] = repository.PermissionIdentity{SystemAdmin: true}
 	resolver = newResolver(source, cachetest.New(t))
 	if err := resolver.Require(context.Background(), 9, 11, ProjectRead); !errors.Is(err, ErrEnvironmentNotFound) {
@@ -221,7 +143,7 @@ func TestSystemAdminDoesNotBypassProjectMembership(t *testing.T) {
 }
 
 func TestCrossEnvironmentAccessDoesNotReusePermissionCache(t *testing.T) {
-	source := roleMatrixSource()
+	source := roleMatrixSource(t)
 	source.identities[[2]int64{1, 20}] = repository.PermissionIdentity{
 		EnvironmentID:      20,
 		EnvironmentVersion: 1,
@@ -245,7 +167,7 @@ func TestCrossEnvironmentAccessDoesNotReusePermissionCache(t *testing.T) {
 }
 
 func TestForeignAndMissingEnvironmentAreIndistinguishableToOrdinaryUser(t *testing.T) {
-	source := roleMatrixSource()
+	source := roleMatrixSource(t)
 	source.identities[[2]int64{1, 20}] = repository.PermissionIdentity{
 		EnvironmentID:      20,
 		EnvironmentVersion: 1,
@@ -262,7 +184,7 @@ func TestForeignAndMissingEnvironmentAreIndistinguishableToOrdinaryUser(t *testi
 }
 
 func TestDatabaseGenerationPreventsConcurrentStaleWriter(t *testing.T) {
-	source := roleMatrixSource()
+	source := roleMatrixSource(t)
 	source.keyStarted = make(chan struct{}, 1)
 	source.keyRelease = make(chan struct{})
 	resolver := newResolver(source, cachetest.New(t))
@@ -300,8 +222,8 @@ func TestDatabaseGenerationPreventsConcurrentStaleWriter(t *testing.T) {
 }
 
 func TestDatabaseGenerationPreventsConcurrentCachedStaleReader(t *testing.T) {
-	source := roleMatrixSource()
-	store := &blockingContentCache{Store: cachetest.New(t)}
+	source := roleMatrixSource(t)
+	store := newBlockingContentCacheFixture(t, &blockingContentCacheFixture{Store: cachetest.New(t)})
 	resolver := newResolver(source, store)
 	if _, _, err := resolver.Resolve(context.Background(), 1, 10); err != nil {
 		t.Fatal(err)
@@ -341,7 +263,7 @@ func TestDatabaseGenerationPreventsConcurrentCachedStaleReader(t *testing.T) {
 }
 
 func TestMemberRevocationRejectsCachedPermissions(t *testing.T) {
-	source := roleMatrixSource()
+	source := roleMatrixSource(t)
 	resolver := newResolver(source, cachetest.New(t))
 	if err := resolver.Require(context.Background(), 1, 10, ProjectRead); err != nil {
 		t.Fatal(err)
@@ -360,7 +282,7 @@ func TestMemberRevocationRejectsCachedPermissions(t *testing.T) {
 }
 
 func TestRolePermissionShrinkRejectsCachedPermission(t *testing.T) {
-	source := roleMatrixSource()
+	source := roleMatrixSource(t)
 	source.keys[[2]int64{1, 10}] = []string{ProjectRead, ConfigWrite}
 	resolver := newResolver(source, cachetest.New(t))
 	if err := resolver.Require(context.Background(), 1, 10, ConfigWrite); err != nil {
@@ -383,10 +305,10 @@ func TestRolePermissionShrinkRejectsCachedPermission(t *testing.T) {
 }
 
 func TestRedisFailuresCannotPreserveStaleAuthorization(t *testing.T) {
-	source := roleMatrixSource()
+	source := roleMatrixSource(t)
 	source.keys[[2]int64{1, 10}] = []string{ProjectRead, ConfigWrite}
 	redisErr := errors.New("Redis unavailable")
-	store := &faultCache{Store: cachetest.New(t)}
+	store := newFaultCacheFixture(t, &faultCacheFixture{Store: cachetest.New(t)})
 	resolver := newResolver(source, store)
 	if err := resolver.Require(context.Background(), 1, 10, ConfigWrite); err != nil {
 		t.Fatal(err)
@@ -417,7 +339,7 @@ func TestRedisFailuresCannotPreserveStaleAuthorization(t *testing.T) {
 }
 
 func TestOwnerHasAllEnvironmentPermissionsWithoutGrants(t *testing.T) {
-	source := roleMatrixSource()
+	source := roleMatrixSource(t)
 	identity := source.identities[[2]int64{1, 10}]
 	identity.ProjectRole = "OWNER"
 	source.identities[[2]int64{1, 10}] = identity
@@ -432,7 +354,7 @@ func TestOwnerHasAllEnvironmentPermissionsWithoutGrants(t *testing.T) {
 }
 
 func TestRoleDowngradeDoesNotReuseCachedPermissions(t *testing.T) {
-	source := roleMatrixSource()
+	source := roleMatrixSource(t)
 	identity := source.identities[[2]int64{1, 10}]
 	identity.ProjectRole = "MAINTAINER"
 	source.identities[[2]int64{1, 10}] = identity
@@ -447,4 +369,94 @@ func TestRoleDowngradeDoesNotReuseCachedPermissions(t *testing.T) {
 	if err := resolver.Require(context.Background(), 1, 10, ConfigWrite); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("downgrade retained write permission: %v", err)
 	}
+}
+func newBlockingContentCacheFixture(t *testing.T, state *blockingContentCacheFixture) *blockingContentCacheFixture {
+	t.Helper()
+	m := mock_infra.NewMockCache(gomock.NewController(t))
+	state.MockCache = m
+	m.EXPECT().Set(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(state.Store.Set).AnyTimes()
+	m.EXPECT().Delete(gomock.Any(), gomock.Any()).DoAndReturn(state.Store.Delete).AnyTimes()
+	m.EXPECT().Get(gomock.Any(), gomock.Any()).DoAndReturn(func(ctx context.Context, key string) ([]byte, error) {
+		value, err := state.Store.Get(ctx, key)
+		state.mu.Lock()
+		started, release := state.started, state.release
+		if started != nil && strings.Contains(key, ":version:") {
+			state.started = nil
+			state.release = nil
+		}
+		state.mu.Unlock()
+		if started != nil && strings.Contains(key, ":version:") {
+			started <- struct{}{}
+			<-release
+		}
+		return value, err
+	}).AnyTimes()
+	return state
+}
+func newFaultCacheFixture(t *testing.T, state *faultCacheFixture) *faultCacheFixture {
+	t.Helper()
+	m := mock_infra.NewMockCache(gomock.NewController(t))
+	state.MockCache = m
+	m.EXPECT().Get(gomock.Any(), gomock.Any()).DoAndReturn(func(ctx context.Context, key string) ([]byte, error) {
+		state.getCalls++
+		if state.getErr != nil {
+			return nil, state.getErr
+		}
+		return state.Store.Get(ctx, key)
+	}).AnyTimes()
+	m.EXPECT().Set(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(ctx context.Context, key string, value []byte, ttl time.Duration) error {
+		state.setCalls++
+		if state.setErr != nil {
+			return state.setErr
+		}
+		return state.Store.Set(ctx, key, value, ttl)
+	}).AnyTimes()
+	m.EXPECT().Delete(gomock.Any(), gomock.Any()).DoAndReturn(func(ctx context.Context, key string) error {
+		state.deleteCalls++
+		if state.deleteErr != nil {
+			return state.deleteErr
+		}
+		return state.Store.Delete(ctx, key)
+	}).AnyTimes()
+	return state
+}
+func newSourceFixture(t *testing.T, state *sourceFixture) *sourceFixture {
+	t.Helper()
+	m := NewMockSource(gomock.NewController(t))
+	state.MockSource = m
+	m.EXPECT().Identity(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, userID, environmentID int64) (repository.PermissionIdentity, error) {
+		state.mu.Lock()
+		defer state.mu.Unlock()
+		identity, ok := state.identities[[2]int64{userID, environmentID}]
+		if !ok {
+			return repository.PermissionIdentity{}, repository.ErrNotFound
+		}
+		return identity, nil
+	}).AnyTimes()
+	m.EXPECT().SystemAdmin(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, userID int64) (bool, error) {
+		state.mu.Lock()
+		defer state.mu.Unlock()
+		value, ok := state.admins[userID]
+		if !ok {
+			return false, repository.ErrNotFound
+		}
+		return value, nil
+	}).AnyTimes()
+	m.EXPECT().KeysForUserEnvironment(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, userID, environmentID int64) ([]string, error) {
+		state.mu.Lock()
+		value := append([]string(nil), state.keys[[2]int64{userID, environmentID}]...)
+		started, release := state.keyStarted, state.keyRelease
+		state.mu.Unlock()
+		if started != nil {
+			select {
+			case started <- struct{}{}:
+			default:
+			}
+		}
+		if release != nil {
+			<-release
+		}
+		return value, nil
+	}).AnyTimes()
+	return state
 }

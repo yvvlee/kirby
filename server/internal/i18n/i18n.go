@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	kratoserrors "github.com/go-kratos/kratos/v2/errors"
+	kratoserrors "github.com/go-kratos/kratos/v3/errors"
 )
 
 // Locale identifies one supported public API language.

@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"testing"
 
-	kratoserrors "github.com/go-kratos/kratos/v2/errors"
-	"github.com/go-kratos/kratos/v2/transport"
+	kratoserrors "github.com/go-kratos/kratos/v3/errors"
+	"github.com/go-kratos/kratos/v3/transport"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
@@ -20,7 +20,7 @@ func TestRuntimeEntryPointsRequireExactlyOneCredential(t *testing.T) {
 		Key: "feature",
 	}
 
-	ctx := transport.NewServerContext(context.Background(), middlewareTransport{header: header{}})
+	ctx := transport.NewServerContext(context.Background(), newMiddlewareTransportFixture(t, &middlewareTransportFixture{header: header{}}))
 	_, err := HTTPAPIKey(func(context.Context, any) (any, error) {
 		t.Fatal("missing credential must not reach the handler")
 		return nil, nil

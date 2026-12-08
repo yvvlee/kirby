@@ -46,7 +46,7 @@ func (s *EnvironmentService) ListEnvironments(ctx context.Context, request *admi
 	if err != nil {
 		return nil, permission.APIError(err)
 	}
-	items = filterEnvironments(items, request.GetProjectId(), request.ProjectId != nil)
+	items = filterEnvironments(items, request.GetProjectID(), request.ProjectID != nil)
 	return &adminv1.ListEnvironmentsReply{List: items}, nil
 }
 
@@ -62,7 +62,7 @@ func (s *EnvironmentService) CreateEnvironment(ctx context.Context, request *adm
 	}
 	created, err := s.environmentLogic.Create(ctx, &entity.CreateEnvironmentParam{
 		Actor:       actor,
-		ProjectID:   request.ProjectId,
+		ProjectID:   request.ProjectID,
 		Key:         request.Key,
 		Name:        request.Name,
 		Description: request.Description,
@@ -83,12 +83,12 @@ func (s *EnvironmentService) UpdateEnvironment(ctx context.Context, request *adm
 	if err != nil {
 		return nil, permission.APIError(err)
 	}
-	if err := s.environmentLogic.VerifyProject(ctx, request.EnvironmentId, request.ProjectId); err != nil {
+	if err := s.environmentLogic.VerifyProject(ctx, request.EnvironmentID, request.ProjectID); err != nil {
 		return nil, permission.APIError(err)
 	}
 	updated, err := s.environmentLogic.Update(ctx, &entity.UpdateEnvironmentParam{
 		Actor:         actor,
-		EnvironmentID: request.EnvironmentId,
+		EnvironmentID: request.EnvironmentID,
 		Update: repository.EnvironmentUpdate{
 			Name:        request.Name,
 			Description: request.Description,
@@ -112,7 +112,7 @@ func (s *EnvironmentService) MyPermissions(ctx context.Context, request *adminv1
 	if err != nil {
 		return nil, permission.APIError(err)
 	}
-	keys, err := s.environmentLogic.Permissions(ctx, actor, request.EnvironmentId)
+	keys, err := s.environmentLogic.Permissions(ctx, actor, request.EnvironmentID)
 	if err != nil {
 		return nil, permission.APIError(err)
 	}
@@ -125,7 +125,7 @@ func filterEnvironments(items []*commonv1.Environment, projectID int64, scoped b
 	}
 	filtered := make([]*commonv1.Environment, 0, len(items))
 	for _, item := range items {
-		if item.ProjectId == projectID {
+		if item.ProjectID == projectID {
 			filtered = append(filtered, item)
 		}
 	}

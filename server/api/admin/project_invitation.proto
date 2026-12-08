@@ -8,33 +8,62 @@ import "validate/validate.proto";
 
 option go_package = "github.com/yvvlee/kirby/server/api/admin;adminv1";
 
+// Operations for project invitation.
 service ProjectInvitationService {
+  // Create project invitation.
   rpc CreateProjectInvitation(CreateProjectInvitationRequest) returns (ProjectInvitationReply) {
-    option (google.api.http) = {post: "/admin/projects/{project_id}/invitations", body: "*"};
+    option (google.api.http) = {
+      post: "/admin/projects/{projectID}/invitations"
+      body: "*"
+    };
   }
+  // Get project invitation.
   rpc GetProjectInvitation(ProjectInvitationTokenRequest) returns (ProjectInvitationReply) {
     option (google.api.http) = {get: "/invitations/{token}"};
   }
+  // Accept project invitation.
   rpc AcceptProjectInvitation(ProjectInvitationTokenRequest) returns (ProjectInvitationReply) {
-    option (google.api.http) = {post: "/invitations/{token}/accept", body: "*"};
+    option (google.api.http) = {
+      post: "/invitations/{token}/accept"
+      body: "*"
+    };
   }
+  // Revoke project invitation.
   rpc RevokeProjectInvitation(ProjectInvitationTokenRequest) returns (google.protobuf.Empty) {
     option (google.api.http) = {delete: "/invitations/{token}"};
   }
 }
 
+// Parameters for create project invitation.
 message CreateProjectInvitationRequest {
-  int64 project_id = 1 [(validate.rules).int64.gt = 0];
-  string role = 2 [(validate.rules).string.in = "OWNER", (validate.rules).string.in = "MAINTAINER", (validate.rules).string.in = "MEMBER", (validate.rules).string.in = "GUEST"];
+  // Identifier of the project that scopes the operation.
+  int64 projectID = 1 [(validate.rules).int64.gt = 0];
+  // Role assigned to the project member.
+  string role = 2 [
+    (validate.rules).string.in = "OWNER",
+    (validate.rules).string.in = "MAINTAINER",
+    (validate.rules).string.in = "MEMBER",
+    (validate.rules).string.in = "GUEST"
+  ];
 }
 
+// Parameters for project invitation token.
 message ProjectInvitationTokenRequest {
-  string token = 1 [(validate.rules).string = {min_len: 32, max_len: 128}];
+  // Token identifying the invitation.
+  string token = 1 [(validate.rules).string = {
+    min_len: 32
+    max_len: 128
+  }];
 }
 
+// Result of project invitation.
 message ProjectInvitationReply {
-  int64 project_id = 1;
+  // Identifier of the project that scopes the operation.
+  int64 projectID = 1;
+  // Role assigned to the project member.
   string role = 2;
-  string expires_at = 3;
+  // Time when the token or upload authorization expires.
+  string expiresAt = 3;
+  // Token identifying the invitation.
   string token = 4;
 }

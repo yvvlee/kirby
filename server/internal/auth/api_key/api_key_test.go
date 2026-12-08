@@ -8,6 +8,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/yvvlee/kirby/server/internal/testutil/mock_io"
+	"go.uber.org/mock/gomock"
 )
 
 func TestGenerateStoresOnlyVerifiableDigestMaterial(t *testing.T) {
@@ -48,15 +50,13 @@ func TestManagerFailsFastOnUnsafeDependencies(t *testing.T) {
 	_, err := newManager([]byte("short"), bytes.NewReader(nil))
 	assert.Error(t, err)
 
-	manager, err := newManager(bytes.Repeat([]byte{'p'}, 32), errorReader{})
+	manager, err := newManager(bytes.Repeat([]byte{'p'}, 32), newErrorReaderFixture(t, &errorReaderFixture{}))
 	require.NoError(t, err)
 	_, err = manager.Generate()
 	assert.Error(t, err)
 }
 
-type errorReader struct{}
-
-func (errorReader) Read([]byte) (int, error) { return 0, errors.New("random failed") }
+type errorReaderFixture struct{ *mock_io.MockReader }
 
 func TestCredentialsAreIndependentRandomSecretsAndPepperBound(t *testing.T) {
 	firstManager, err := New("01234567890123456789012345678901")
@@ -74,4 +74,13 @@ func TestCredentialsAreIndependentRandomSecretsAndPepperBound(t *testing.T) {
 	legacy := "kirby_pk_" + base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{1}, 16)) + "." + first.Full
 	_, err = firstManager.LookupHash(legacy)
 	require.Error(t, err)
+}
+func newErrorReaderFixture(t *testing.T, state *errorReaderFixture) *errorReaderFixture {
+	t.Helper()
+	m := mock_io.NewMockReader(gomock.NewController(t))
+	state.MockReader = m
+	m.EXPECT().Read(gomock.Any()).DoAndReturn(func([]byte) (int, error) {
+		return 0, errors.New("random failed")
+	}).AnyTimes()
+	return state
 }

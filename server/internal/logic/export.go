@@ -14,7 +14,7 @@ import (
 
 type ExportLogic struct {
 	snapshots   repository.SnapshotRepository
-	permissions environmentPermissionChecker
+	permissions permission.Authorizer
 }
 
 // NewExportLogic creates ExportLogic with its configuration dependencies.
@@ -24,7 +24,7 @@ type ExportLogic struct {
 // Throws: none.
 func NewExportLogic(
 	snapshots repository.SnapshotRepository,
-	permissions environmentPermissionChecker,
+	permissions permission.Authorizer,
 ) *ExportLogic {
 	return &ExportLogic{
 		snapshots:   snapshots,
@@ -66,7 +66,7 @@ func (l *ExportLogic) Export(ctx context.Context, param *entity.ExportSnapshotPa
 // Parameters: ctx carries cancellation and transaction state; permissions checks the caller permissions; userID identifies the caller; environmentID selects the authorized environment.
 // Returns: nil when all five read/export permissions are granted, otherwise the permission-check error.
 // Throws: none.
-func RequireSourceRead(ctx context.Context, permissions environmentPermissionChecker, userID, environmentID int64) error {
+func RequireSourceRead(ctx context.Context, permissions permission.Authorizer, userID, environmentID int64) error {
 	return permissions.Require(ctx, userID, environmentID,
 		permission.SnapshotExport, permission.SnapshotRead,
 		permission.ConfigRead, permission.StructureRead, permission.EnumRead,
@@ -84,19 +84,19 @@ func ValidateSnapshot(snapshot *model.Snapshot) (*entity.ConfigSnapshot, error) 
 	if err != nil {
 		return nil, err
 	}
-	if content.Config.GetId() != snapshot.ConfigID || content.Config.GetProjectId() != snapshot.ProjectID || content.Config.GetKey() != snapshot.ConfigKey {
+	if content.Config.GetId() != snapshot.ConfigID || content.Config.GetProjectID() != snapshot.ProjectID || content.Config.GetKey() != snapshot.ConfigKey {
 		return nil, entity.Conflict("snapshot content scope does not match snapshot")
 	}
 	if utf8.RuneCountInString(content.Config.Description) > 255 {
 		return nil, entity.Invalid("snapshot config description is invalid")
 	}
 	for _, item := range content.Structures {
-		if item == nil || item.ConfigId != snapshot.ConfigID {
+		if item == nil || item.ConfigID != snapshot.ConfigID {
 			return nil, entity.Invalid("snapshot structure belongs to another config")
 		}
 	}
 	for _, item := range content.Enums {
-		if item == nil || item.ConfigId != snapshot.ConfigID {
+		if item == nil || item.ConfigID != snapshot.ConfigID {
 			return nil, entity.Invalid("snapshot enum belongs to another config")
 		}
 	}

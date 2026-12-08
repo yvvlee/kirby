@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sort"
 	"strconv"
 
@@ -37,24 +38,26 @@ type ImportResult struct {
 }
 
 type ImportLogic struct {
-	logger       *infra.Logger
+	logger       *slog.Logger
 	imports      repository.ImportRecordRepository
 	projects     repository.ProjectRepository
 	configs      repository.ConfigRepository
 	structures   repository.StructureRepository
 	enums        repository.ConfigEnumRepository
 	snapshots    repository.SnapshotRepository
-	permissions  environmentPermissionChecker
+	permissions  permission.Authorizer
 	audits       repository.AuditLogRepository
-	transactions TransactionRunner
-	cache        publishedContentCleaner
+	transactions infra.Transactor
+	runtime      *RuntimeLogic
 }
 
 // NewImportLogic creates ImportLogic with its configuration dependencies.
 //
-// Parameters: imports claims and completes idempotency records; projects checks project ownership; configs reads and writes configuration rows; structures locks and reconciles structure definitions; enums locks and reconciles enum definitions; snapshots reads and writes snapshot rows; permissions checks the caller permissions; audits records successful changes in the transaction; transactions commits state changes and audit events together; cache removes stale published-content cache entries; logger records operational failures.
+// Parameters: imports claims and completes idempotency records; projects checks project ownership; configs reads and writes configuration rows; structures locks and reconciles structure definitions; enums locks and reconciles enum definitions; snapshots reads and writes snapshot rows; permissions checks the caller permissions; audits records successful changes in the transaction; transactions commits state changes and audit events together; runtime removes stale published-content cache entries; logger records operational failures.
 // Returns: *ImportLogic.
 // Throws: none.
+//
+//revive:disable-next-line:argument-limit Wire constructors list their injected dependencies explicitly.
 func NewImportLogic(
 	imports repository.ImportRecordRepository,
 	projects repository.ProjectRepository,
@@ -62,11 +65,11 @@ func NewImportLogic(
 	structures repository.StructureRepository,
 	enums repository.ConfigEnumRepository,
 	snapshots repository.SnapshotRepository,
-	permissions environmentPermissionChecker,
+	permissions permission.Authorizer,
 	audits repository.AuditLogRepository,
-	transactions TransactionRunner,
-	cache publishedContentCleaner,
-	logger *infra.Logger,
+	transactions infra.Transactor,
+	runtime *RuntimeLogic,
+	logger *slog.Logger,
 ) *ImportLogic {
 	return &ImportLogic{
 		logger:       logger,
@@ -79,7 +82,7 @@ func NewImportLogic(
 		permissions:  permissions,
 		audits:       audits,
 		transactions: transactions,
-		cache:        cache,
+		runtime:      runtime,
 	}
 }
 
@@ -146,7 +149,12 @@ type importTarget struct {
 	snapshot *model.Snapshot
 }
 
-func (l *ImportLogic) importSnapshot(ctx context.Context, actor permission.Actor, param *entity.ImportSnapshotParam, requestHash [sha256.Size]byte) (importOutcome, error) {
+func (l *ImportLogic) importSnapshot(
+	ctx context.Context,
+	actor permission.Actor,
+	param *entity.ImportSnapshotParam,
+	requestHash [sha256.Size]byte,
+) (importOutcome, error) {
 	record, err := l.insertImport(ctx, actor, param, requestHash)
 	if err != nil {
 		return importOutcome{}, err
@@ -168,7 +176,12 @@ func (l *ImportLogic) importSnapshot(ctx context.Context, actor permission.Actor
 	}, nil
 }
 
-func (l *ImportLogic) insertImport(ctx context.Context, actor permission.Actor, param *entity.ImportSnapshotParam, requestHash [sha256.Size]byte) (*model.ImportRecord, error) {
+func (l *ImportLogic) insertImport(
+	ctx context.Context,
+	actor permission.Actor,
+	param *entity.ImportSnapshotParam,
+	requestHash [sha256.Size]byte,
+) (*model.ImportRecord, error) {
 	record := &model.ImportRecord{
 		UserID:              actor.UserID,
 		SourceEnvironmentID: param.SourceEnvironmentID,
@@ -194,7 +207,12 @@ func (l *ImportLogic) insertImport(ctx context.Context, actor permission.Actor, 
 }
 
 // replayImport runs after rollback so a failed INSERT cannot poison the replay read on PostgreSQL.
-func (l *ImportLogic) replayImport(ctx context.Context, userID int64, param *entity.ImportSnapshotParam, requestHash [sha256.Size]byte) (importOutcome, error) {
+func (l *ImportLogic) replayImport(
+	ctx context.Context,
+	userID int64,
+	param *entity.ImportSnapshotParam,
+	requestHash [sha256.Size]byte,
+) (importOutcome, error) {
 	record, err := l.imports.FindByRequest(ctx, userID, param.TargetEnvironmentID, param.IdempotencyKey)
 	if err != nil {
 		return importOutcome{}, err
@@ -264,7 +282,12 @@ func (l *ImportLogic) prepareImport(ctx context.Context, actor permission.Actor,
 	}, nil
 }
 
-func (l *ImportLogic) importResources(ctx context.Context, actorID, environmentID int64, config *model.Config, source *entity.ConfigSnapshot) (string, error) {
+func (l *ImportLogic) importResources(
+	ctx context.Context,
+	actorID, environmentID int64,
+	config *model.Config,
+	source *entity.ConfigSnapshot,
+) (string, error) {
 	structures, enums, err := resourceModels(source, config.ID, actorID)
 	if err != nil {
 		return "", err
@@ -290,7 +313,13 @@ func (l *ImportLogic) importResources(ctx context.Context, actorID, environmentI
 	return entity.EncodeConfigSnapshot(content)
 }
 
-func (l *ImportLogic) completeImport(ctx context.Context, actor permission.Actor, param *entity.ImportSnapshotParam, record *model.ImportRecord, snapshot *model.Snapshot) error {
+func (l *ImportLogic) completeImport(
+	ctx context.Context,
+	actor permission.Actor,
+	param *entity.ImportSnapshotParam,
+	record *model.ImportRecord,
+	snapshot *model.Snapshot,
+) error {
 	if err := writeModel("snapshot", l.snapshots.Insert, ctx, snapshot); err != nil {
 		return err
 	}
@@ -312,12 +341,17 @@ func (l *ImportLogic) cleanupImport(ctx context.Context, target *cacheTarget) {
 	if target == nil {
 		return
 	}
-	if err := l.cache.DeletePublishedConfigVersion(ctx, target.configID, target.configKey, target.runtimeVersion); err != nil {
-		l.logger.WithContext(ctx).Errorw("msg", "清理导入后的配置缓存失败", "config_id", target.configID, "config_key", target.configKey, "runtime_version", target.runtimeVersion, "error", err)
+	if err := l.runtime.deletePublishedConfigVersion(ctx, target.configID, target.configKey, target.runtimeVersion); err != nil {
+		l.logger.ErrorContext(ctx, "清理导入后的配置缓存失败", "config_id", target.configID, "config_key", target.configKey, "runtime_version", target.runtimeVersion, "error", err)
 	}
 }
 
-func (l *ImportLogic) writeConfig(ctx context.Context, actorID int64, param *entity.ImportSnapshotParam, source *entity.ConfigSnapshot) (*model.Config, error) {
+func (l *ImportLogic) writeConfig(
+	ctx context.Context,
+	actorID int64,
+	param *entity.ImportSnapshotParam,
+	source *entity.ConfigSnapshot,
+) (*model.Config, error) {
 	txctx := ctx
 	typeJSON, err := converter.EncodeFieldType(source.Config.Type)
 	if err != nil {
@@ -441,9 +475,14 @@ func resourceModels(content *entity.ConfigSnapshot, configID, actorID int64) ([]
 	return structures, enums, nil
 }
 
-func canonicalTargetContent(source *entity.ConfigSnapshot, config *model.Config, structures []*model.Structure, enums []*model.ConfigEnum) (*entity.ConfigSnapshot, error) {
+func canonicalTargetContent(
+	source *entity.ConfigSnapshot,
+	config *model.Config,
+	structures []*model.Structure,
+	enums []*model.ConfigEnum,
+) (*entity.ConfigSnapshot, error) {
 	result := &entity.ConfigSnapshot{Config: proto.Clone(source.Config).(*commonv1.Config)}
-	result.Config.Id, result.Config.ProjectId, result.Config.Key = config.ID, config.ProjectID, config.Key
+	result.Config.Id, result.Config.ProjectID, result.Config.Key = config.ID, config.ProjectID, config.Key
 	if config.RuntimeVersion < 0 {
 		return nil, fmt.Errorf("invalid runtime version")
 	}
@@ -457,7 +496,7 @@ func canonicalTargetContent(source *entity.ConfigSnapshot, config *model.Config,
 		if modelItem == nil || modelItem.ID <= 0 {
 			return nil, fmt.Errorf("target structure was not persisted")
 		}
-		item.Id, item.ConfigId = modelItem.ID, config.ID
+		item.Id, item.ConfigID = modelItem.ID, config.ID
 		item.CreatedBy, item.UpdatedBy, item.CreatedAt, item.UpdatedAt, item.Version = "", "", nil, nil, 0
 		result.Structures = append(result.Structures, item)
 	}
@@ -469,7 +508,7 @@ func canonicalTargetContent(source *entity.ConfigSnapshot, config *model.Config,
 		if modelItem == nil || modelItem.ID <= 0 {
 			return nil, fmt.Errorf("target enum was not persisted")
 		}
-		item.Id, item.ConfigId = modelItem.ID, config.ID
+		item.Id, item.ConfigID = modelItem.ID, config.ID
 		item.CreatedBy, item.UpdatedBy, item.CreatedAt, item.UpdatedAt, item.Version = "", "", nil, nil, 0
 		result.Enums = append(result.Enums, item)
 	}

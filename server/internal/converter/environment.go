@@ -17,7 +17,7 @@ func EnvironmentToProto(item *model.Environment) (*commonv1.Environment, error) 
 	}
 	return &commonv1.Environment{
 		Id:          item.ID,
-		ProjectId:   item.ProjectID,
+		ProjectID:   item.ProjectID,
 		Key:         item.Key,
 		Name:        item.Name,
 		Description: item.Description,

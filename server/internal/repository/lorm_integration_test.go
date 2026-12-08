@@ -100,7 +100,7 @@ func runLormIntegrationDatabase(t *testing.T, driver, dsnEnv string) {
 type lormIntegrationFixture struct {
 	t           *testing.T
 	ctx         context.Context
-	storage     *infra.Storage
+	storage     *infra.DB
 	project     *model.Project
 	environment *model.Environment
 	foreign     *model.Environment
@@ -130,8 +130,8 @@ func newLormIntegrationFixture(t *testing.T, ctx context.Context, engine *lorm.E
 	fixture := &lormIntegrationFixture{
 		t:   t,
 		ctx: ctx,
-		storage: &infra.Storage{
-			CoreDB: engine,
+		storage: &infra.DB{
+			Engine: engine,
 		},
 	}
 	fixture.project, fixture.environment = fixture.createScope()
@@ -469,7 +469,7 @@ func verifyLormPublicationTimes(f *lormIntegrationFixture, snapshot *model.Snaps
 func verifyLormRuntimeVersionTime(f *lormIntegrationFixture) {
 	fields := new(model.Config).LormCols()
 	previous := time.Date(2024, time.January, 2, 3, 4, 5, 0, time.UTC)
-	_, err := f.storage.CoreDB.Update[*model.Config]().ID(f.config.ID).
+	_, err := f.storage.Update[*model.Config]().ID(f.config.ID).
 		Set(fields.UpdatedAt(), previous).Exec(f.ctx)
 	require.NoError(f.t, err)
 	_, err = NewConfigRepository(f.storage).IncrementRuntimeVersion(f.ctx, f.environment.ID, f.config.ID)
@@ -582,7 +582,7 @@ func verifyLormInsertTimestamps(f *lormIntegrationFixture) {
 	rows, err := NewImportRecordRepository(f.storage).Insert(f.ctx, record)
 	require.NoError(f.t, err)
 	require.EqualValues(f.t, 1, rows)
-	loadedRecord, err := f.storage.CoreDB.Repository[*model.ImportRecord]().Get(f.ctx, record.ID)
+	loadedRecord, err := f.storage.Repository[*model.ImportRecord]().Get(f.ctx, record.ID)
 	require.NoError(f.t, err)
 	require.WithinDuration(f.t, createdAt, loadedRecord.CreatedAt, time.Microsecond)
 	require.WithinDuration(f.t, updatedAt, loadedRecord.UpdatedAt, time.Microsecond)

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	_ "github.com/go-sql-driver/mysql"
@@ -15,12 +16,40 @@ import (
 	"github.com/yvvlee/kirby/server/internal/model"
 )
 
+// DB shares one database engine across repositories and transactions.
+type DB struct {
+	*lorm.Engine
+}
+
+// Transactor separates atomic business operations from the database driver.
+// Production binds this interface to the shared DB.
+type Transactor interface {
+	TX(ctx context.Context, operation func(context.Context) error) error
+}
+
+// NewDB shares one initialized database pool and owns its cleanup.
+//
+// Parameters: ctx controls startup; cfg contains validated settings; logger records database events.
+// Returns: the shared DB, its cleanup function, or an initialization error.
+// Throws: none.
+func NewDB(ctx context.Context, cfg *conf.Config, logger *slog.Logger) (*DB, func(), error) {
+	engine, err := OpenEngine(ctx, cfg.Database, logger)
+	if err != nil {
+		return nil, nil, err
+	}
+	return &DB{Engine: engine}, func() {
+		if err := engine.Close(); err != nil {
+			logger.Error("close database engine", "error", err)
+		}
+	}, nil
+}
+
 // OpenEngine initializes the schema before making the shared lorm engine available.
 //
 // Parameters: ctx controls startup; cfg selects the database; logger records database failures.
 // Returns: the connected engine, or a connection/schema initialization error.
 // Throws: none.
-func OpenEngine(ctx context.Context, cfg conf.DatabaseConfig, logger *DBLogger) (*lorm.Engine, error) {
+func OpenEngine(ctx context.Context, cfg conf.DatabaseConfig, logger *slog.Logger) (*lorm.Engine, error) {
 	driver, err := databaseDriver(cfg.Driver)
 	if err != nil {
 		return nil, err

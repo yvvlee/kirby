@@ -1,0 +1,10 @@
+version: v2
+modules:
+  - path: api
+deps:
+  - buf.build/googleapis/googleapis
+  - buf.build/envoyproxy/protoc-gen-validate
+  - buf.build/kratos/apis
+breaking:
+  use:
+    - FILE

@@ -145,34 +145,11 @@ func TestTrustedProxiesAllowEmptyAndExactNetworks(t *testing.T) {
 	assert.Empty(t, prefixes)
 }
 
-func TestConfigRequiresSharedDependencies(t *testing.T) {
-	tests := []struct {
-		name    string
-		cache   string
-		storage string
-		want    string
-	}{
-		{
-			name:    "memory cache",
-			cache:   "memory",
-			storage: "s3",
-			want:    `cache.driver must be "redis"`,
-		},
-		{
-			name:    "local storage",
-			cache:   "redis",
-			storage: "local",
-			want:    `object_storage.driver must be "s3"`,
-		},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			t.Setenv(ConfigPathEnvironment, writeConfig(t, validConfig(test.cache, test.storage)))
-			_, _, err := NewConfig()
-			require.Error(t, err)
-			assert.Contains(t, err.Error(), test.want)
-		})
-	}
+func TestConfigRequiresRedisAddress(t *testing.T) {
+	content := strings.Replace(validConfig("redis", "s3"), `address: "redis:6379"`, `address: ""`, 1)
+	t.Setenv(ConfigPathEnvironment, writeConfig(t, content))
+	_, _, err := NewConfig()
+	require.ErrorContains(t, err, "redis.address is required")
 }
 
 func TestConfigRejectsLocalStorage(t *testing.T) {
@@ -327,7 +304,7 @@ func writeConfig(t *testing.T, content string) string {
 	return path
 }
 
-func validConfig(cacheDriver, storageDriver string) string {
+func validConfig(_ string, storageDriver string) string {
 	return fmt.Sprintf(`http:
   port: 8000
   timeout: 10000
@@ -340,14 +317,12 @@ database:
   max_open_conns: 20
   max_idle_conns: 10
   conn_max_lifetime: 300000
-cache:
-  driver: %s
-  redis:
-    address: "redis:6379"
-    username: ""
-    password: redis-secret
-    db: 0
-    key_prefix: "kirby:"
+redis:
+  address: "redis:6379"
+  username: ""
+  password: redis-secret
+  db: 0
+  key_prefix: "kirby:"
 jwt:
   issuer: kirby
   access_ttl: 900000
@@ -366,5 +341,14 @@ object_storage:
     public_base_url: "https://cdn.example.com/kirby/assets"
 log:
   level: info
-`, cacheDriver, storageDriver)
+`, storageDriver)
+}
+
+func TestUploadEndpointValidation(t *testing.T) {
+	for _, value := range []string{"https://s3.example.com", "http://127.0.0.1:19000"} {
+		require.NoError(t, validateUploadEndpoint(value))
+	}
+	for _, value := range []string{"minio:9000", "https://s3.example.com/bucket", "https://user:pass@s3.example.com", "https://s3.example.com?x=1", "https://s3.example.com#x", "https://s3.example.com:99999"} {
+		require.Error(t, validateUploadEndpoint(value))
+	}
 }

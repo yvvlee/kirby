@@ -43,8 +43,8 @@ func (s *EnumService) CreateEnum(ctx context.Context, request *adminv1.CreateEnu
 	}
 	item, err := s.enumLogic.Create(ctx, &entity.CreateEnumParam{
 		Actor:         actor,
-		EnvironmentID: request.EnvironmentId,
-		ConfigID:      request.ConfigId,
+		EnvironmentID: request.EnvironmentID,
+		ConfigID:      request.ConfigID,
 		Key:           request.Key,
 		Name:          request.Name,
 		Description:   request.Description,
@@ -68,7 +68,7 @@ func (s *EnumService) UpdateEnum(ctx context.Context, request *adminv1.UpdateEnu
 	}
 	item, err := s.enumLogic.Update(ctx, &entity.UpdateEnumParam{
 		Actor:         actor,
-		EnvironmentID: request.EnvironmentId,
+		EnvironmentID: request.EnvironmentID,
 		EnumID:        request.Id,
 		Key:           request.Key,
 		Name:          request.Name,
@@ -92,7 +92,7 @@ func (s *EnumService) ListEnum(ctx context.Context, request *adminv1.ListEnumReq
 	if err != nil {
 		return nil, apiError(err)
 	}
-	items, err := s.enumLogic.List(ctx, actor, request.EnvironmentId, request.ProjectId, request.ConfigId)
+	items, err := s.enumLogic.List(ctx, actor, request.EnvironmentID, request.ProjectID, request.ConfigID)
 	if err != nil {
 		return nil, apiError(err)
 	}
@@ -109,7 +109,7 @@ func (s *EnumService) DeleteEnum(ctx context.Context, request *adminv1.EnumIDReq
 	if err != nil {
 		return nil, apiError(err)
 	}
-	if err := s.enumLogic.Delete(ctx, actor, request.EnvironmentId, request.Id); err != nil {
+	if err := s.enumLogic.Delete(ctx, actor, request.EnvironmentID, request.Id); err != nil {
 		return nil, apiError(err)
 	}
 	return &emptypb.Empty{}, nil

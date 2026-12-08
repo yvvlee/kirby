@@ -59,8 +59,8 @@ func assertApplicationSecretsLoad(t *testing.T, rows *sqlmock.Rows, readErr erro
 	engine, mock := newMockEngine(t)
 	query := mock.ExpectQuery(regexp.QuoteMeta("SELECT `id`, `jwt_key_id`, `jwt_signing_key`, `api_key_pepper`, `admin_initialized` FROM `application_secrets` WHERE `id` = ? LIMIT 1")).WithArgs(int64(1))
 	expectSecretsRead(query, rows, readErr)
-	secrets, err := ProvideApplicationSecrets(context.Background(), &Storage{
-		CoreDB: engine,
+	secrets, err := ProvideApplicationSecrets(context.Background(), &DB{
+		Engine: engine,
 	})
 	if wantErr != "" {
 		require.ErrorContains(t, err, wantErr)

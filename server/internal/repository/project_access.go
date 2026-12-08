@@ -90,9 +90,9 @@ type ProjectMemberRepositoryImpl struct {
 // Parameters: dependencies or request context and project-scoped input.
 // Returns: the requested result or an authorization or persistence error.
 // Throws: none; errors are returned.
-func NewProjectMemberRepository(storage *infra.Storage) *ProjectMemberRepositoryImpl {
+func NewProjectMemberRepository(db *infra.DB) *ProjectMemberRepositoryImpl {
 	return &ProjectMemberRepositoryImpl{
-		Repository: storage.CoreDB.Repository[*model.ProjectMember](),
+		Repository: db.Repository[*model.ProjectMember](),
 	}
 }
 

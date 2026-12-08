@@ -8,40 +8,63 @@ import (
 	commonv1 "github.com/yvvlee/kirby/server/api/common"
 	"github.com/yvvlee/kirby/server/internal/converter"
 	"github.com/yvvlee/kirby/server/internal/entity"
+	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
 )
 
-type projectAuthorizer interface {
-	Require(ctx context.Context, userID, environmentID int64, permissions ...string) error
-	RequireSystem(ctx context.Context, userID int64, permission string) error
-}
-
 type ProjectLogic struct {
-	deletion     projectChildrenRemover
+	configs      repository.ConfigRepository
+	structures   repository.StructureRepository
+	enums        repository.ConfigEnumRepository
+	snapshots    repository.SnapshotRepository
+	environments repository.EnvironmentRepository
+	grants       repository.EnvironmentPermissionRepository
+	keys         repository.ProjectAPIKeyRepository
+	invitations  repository.ProjectInvitationRepository
+	imports      repository.ImportRecordRepository
+
 	projects     repository.ProjectRepository
 	members      repository.ProjectMemberRepository
-	permissions  projectAuthorizer
+	permissions  permission.Authorizer
 	audits       repository.AuditLogRepository
-	transactions TransactionRunner
+	transactions infra.Transactor
 }
 
 // NewProjectLogicWithMembers constructs project operations with mandatory membership persistence.
 //
-// Parameters: projects, permissions, audits, transactions and members provide scoped persistence and authorization.
+// Parameters: projects and members persist project ownership; permissions authorizes access; audits records changes; transactions coordinates writes; remaining repositories delete project children.
 // Returns: the configured project operations.
 // Throws: none.
+//
+//revive:disable-next-line:argument-limit Wire constructors list their injected dependencies explicitly.
 func NewProjectLogicWithMembers(
 	projects repository.ProjectRepository,
-	permissions projectAuthorizer,
+	permissions permission.Authorizer,
 	audits repository.AuditLogRepository,
-	transactions TransactionRunner,
+	transactions infra.Transactor,
 	members repository.ProjectMemberRepository,
-	deletion projectChildrenRemover,
+	configs repository.ConfigRepository,
+	structures repository.StructureRepository,
+	enums repository.ConfigEnumRepository,
+	snapshots repository.SnapshotRepository,
+	environments repository.EnvironmentRepository,
+	grants repository.EnvironmentPermissionRepository,
+	keys repository.ProjectAPIKeyRepository,
+	invitations repository.ProjectInvitationRepository,
+	imports repository.ImportRecordRepository,
 ) *ProjectLogic {
 	return &ProjectLogic{
-		deletion:     deletion,
+		configs:      configs,
+		structures:   structures,
+		enums:        enums,
+		snapshots:    snapshots,
+		environments: environments,
+		grants:       grants,
+		keys:         keys,
+		invitations:  invitations,
+		imports:      imports,
 		projects:     projects,
 		members:      members,
 		permissions:  permissions,
@@ -256,7 +279,7 @@ func (l *ProjectLogic) deleteOwnedProject(ctx context.Context, actor permission.
 	if member.Role != string(permission.ProjectRoleOwner) {
 		return permission.ErrForbidden
 	}
-	if err := l.deletion.removeChildren(ctx, projectID); err != nil {
+	if err := l.removeChildren(ctx, projectID); err != nil {
 		return err
 	}
 	if err := deleteModel("project", l.projects.Delete, ctx, projectID); err != nil {
@@ -286,8 +309,4 @@ func (l *ProjectLogic) listMemberProjects(ctx context.Context, userID int64, key
 		items = append(items, *item)
 	}
 	return projectsToProto(items)
-}
-
-type projectChildrenRemover interface {
-	removeChildren(ctx context.Context, projectID int64) error
 }

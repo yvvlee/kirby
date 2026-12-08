@@ -4,6 +4,7 @@ import (
 	"context"
 
 	adminv1 "github.com/yvvlee/kirby/server/api/admin"
+	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
@@ -14,14 +15,20 @@ type EnvironmentPermissionLogic struct {
 	grants       repository.EnvironmentPermissionRepository
 	environments repository.EnvironmentRepository
 	members      repository.ProjectMemberRepository
-	transactions TransactionRunner
+	transactions infra.Transactor
 }
 
 // NewEnvironmentPermissionLogic enforces environment permission boundaries.
 // Parameters: context and the explicitly scoped input or dependencies.
 // Returns: the requested result or a persistence or authorization error.
 // Throws: none; failures are returned.
-func NewEnvironmentPermissionLogic(grants repository.EnvironmentPermissionRepository, environments repository.EnvironmentRepository, members repository.ProjectMemberRepository, transactions TransactionRunner, projects repository.ProjectRepository) *EnvironmentPermissionLogic {
+func NewEnvironmentPermissionLogic(
+	grants repository.EnvironmentPermissionRepository,
+	environments repository.EnvironmentRepository,
+	members repository.ProjectMemberRepository,
+	transactions infra.Transactor,
+	projects repository.ProjectRepository,
+) *EnvironmentPermissionLogic {
 	return &EnvironmentPermissionLogic{
 		projects:     projects,
 		grants:       grants,
@@ -35,7 +42,11 @@ func NewEnvironmentPermissionLogic(grants repository.EnvironmentPermissionReposi
 // Parameters: context and the explicitly scoped input or dependencies.
 // Returns: the requested result or a persistence or authorization error.
 // Throws: none; failures are returned.
-func (l *EnvironmentPermissionLogic) Matrix(ctx context.Context, actor permission.Actor, environmentID int64) ([]*adminv1.EnvironmentPermissionRole, error) {
+func (l *EnvironmentPermissionLogic) Matrix(
+	ctx context.Context,
+	actor permission.Actor,
+	environmentID int64,
+) ([]*adminv1.EnvironmentPermissionRole, error) {
 	if err := l.requireManager(ctx, actor.UserID, environmentID); err != nil {
 		return nil, err
 	}
@@ -50,7 +61,12 @@ func (l *EnvironmentPermissionLogic) Matrix(ctx context.Context, actor permissio
 // Parameters: context and the explicitly scoped input or dependencies.
 // Returns: the requested result or a persistence or authorization error.
 // Throws: none; failures are returned.
-func (l *EnvironmentPermissionLogic) Update(ctx context.Context, actor permission.Actor, environmentID int64, roles []*adminv1.EnvironmentPermissionRole) ([]*adminv1.EnvironmentPermissionRole, error) {
+func (l *EnvironmentPermissionLogic) Update(
+	ctx context.Context,
+	actor permission.Actor,
+	environmentID int64,
+	roles []*adminv1.EnvironmentPermissionRole,
+) ([]*adminv1.EnvironmentPermissionRole, error) {
 	err := l.transactions.TX(ctx, func(txctx context.Context) error {
 		environment, err := l.lockEnvironment(txctx, environmentID)
 		if err != nil {
@@ -71,7 +87,11 @@ func (l *EnvironmentPermissionLogic) Update(ctx context.Context, actor permissio
 	return l.Matrix(ctx, actor, environmentID)
 }
 
-func (l *EnvironmentPermissionLogic) replaceRoles(ctx context.Context, actorID, environmentID int64, roles []*adminv1.EnvironmentPermissionRole) error {
+func (l *EnvironmentPermissionLogic) replaceRoles(
+	ctx context.Context,
+	actorID, environmentID int64,
+	roles []*adminv1.EnvironmentPermissionRole,
+) error {
 	for _, role := range roles {
 		if err := l.replaceRole(ctx, actorID, environmentID, role); err != nil {
 			return err

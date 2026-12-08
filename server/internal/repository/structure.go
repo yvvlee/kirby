@@ -33,12 +33,12 @@ type StructureRepositoryImpl struct {
 
 // NewStructureRepository creates StructureRepositoryImpl with its shared database engine.
 //
-// Parameters: storage supplies the shared database engine.
+// Parameters: db supplies the shared database engine.
 // Returns: *StructureRepositoryImpl.
 // Throws: none.
-func NewStructureRepository(storage *infra.Storage) *StructureRepositoryImpl {
+func NewStructureRepository(db *infra.DB) *StructureRepositoryImpl {
 	return &StructureRepositoryImpl{
-		Repository: storage.CoreDB.Repository[*model.Structure](),
+		Repository: db.Repository[*model.Structure](),
 	}
 }
 
@@ -47,7 +47,12 @@ func NewStructureRepository(storage *infra.Storage) *StructureRepositoryImpl {
 // Parameters: ctx carries cancellation and transaction state; environmentID selects the authorized environment; filter restricts the returned rows; page contains pagination bounds.
 // Returns: the scoped page, total row count, normalized page number and limit, or a database error.
 // Throws: none.
-func (r *StructureRepositoryImpl) List(ctx context.Context, environmentID int64, filter StructureFilter, page PageRequest) (PageResult[model.Structure], error) {
+func (r *StructureRepositoryImpl) List(
+	ctx context.Context,
+	environmentID int64,
+	filter StructureFilter,
+	page PageRequest,
+) (PageResult[model.Structure], error) {
 	condition := builder.And{
 		builder.Eq{
 			"e.id": environmentID,
@@ -83,7 +88,9 @@ var _ StructureRepository = (*StructureRepositoryImpl)(nil)
 
 // scope selects only this model’s columns so joined rows cannot overwrite its fields.
 func (r *StructureRepositoryImpl) scope() *lorm.SelectStmt[*model.Structure] {
-	return r.Engine().Query[*model.Structure]().Select("s.*").From("structures AS s").
+	return r.Engine().Query[*model.Structure]().
+		Select("s.*").
+		From("structures AS s").
 		InnerJoin("configs AS c ON c.id = s.config_id").
 		InnerJoin("projects AS p ON p.id = c.project_id").
 		InnerJoin("environments AS e ON e.project_id = p.id AND e.id = c.environment_id")

@@ -2,66 +2,99 @@ syntax = "proto3";
 
 package kirby.admin.v1;
 
-import "google/api/annotations.proto";
 import "common/entity.proto";
+import "google/api/annotations.proto";
 import "google/protobuf/empty.proto";
 import "validate/validate.proto";
 
 option go_package = "github.com/yvvlee/kirby/server/api/admin;adminv1";
 
+// Operations for project.
 service ProjectService {
+  // Delete project.
   rpc DeleteProject(ProjectIDRequest) returns (google.protobuf.Empty) {
     option (google.api.http) = {delete: "/admin/projects/{id}"};
   }
+  // Create project.
   rpc CreateProject(CreateProjectRequest) returns (ProjectReply) {
     option (google.api.http) = {
       post: "/admin/projects"
       body: "*"
     };
   }
+  // Update project.
   rpc UpdateProject(UpdateProjectRequest) returns (ProjectReply) {
     option (google.api.http) = {
       put: "/admin/projects/{id}"
       body: "*"
     };
   }
+  // List project.
   rpc ListProject(ListProjectRequest) returns (ListProjectReply) {
     option (google.api.http) = {get: "/admin/projects"};
   }
+  // Project detail.
   rpc ProjectDetail(ProjectIDRequest) returns (ProjectReply) {
     option (google.api.http) = {get: "/admin/projects/{id}"};
   }
 }
 
+// Parameters for project id.
 message ProjectIDRequest {
+  // Unique identifier of the resource.
   int64 id = 1 [(validate.rules).int64 = {gt: 0}];
-  optional int64 environment_id = 2 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the environment that scopes the operation.
+  optional int64 environmentID = 2 [(validate.rules).int64 = {gt: 0}];
 }
 
+// Parameters for create project.
 message CreateProjectRequest {
+  // Stable key used to address the resource.
   string key = 1 [(validate.rules).string = {
-    min_len: 1, max_len: 64, pattern: "^[A-Za-z][A-Za-z0-9]*$"
+    min_len: 1
+    max_len: 64
+    pattern: "^[A-Za-z][A-Za-z0-9]*$"
   }];
-  string name = 2 [(validate.rules).string = {min_len: 1, max_len: 64}];
+  // Human-readable display name.
+  string name = 2 [(validate.rules).string = {
+    min_len: 1
+    max_len: 64
+  }];
+  // Human-readable description.
   string description = 3 [(validate.rules).string = {max_len: 255}];
 }
 
+// Parameters for update project.
 message UpdateProjectRequest {
+  // Unique identifier of the resource.
   int64 id = 1 [(validate.rules).int64 = {gt: 0}];
-  string name = 2 [(validate.rules).string = {min_len: 1, max_len: 64}];
+  // Human-readable display name.
+  string name = 2 [(validate.rules).string = {
+    min_len: 1
+    max_len: 64
+  }];
+  // Human-readable description.
   string description = 3 [(validate.rules).string = {max_len: 255}];
-  uint32 version = 55;
+  // Revision used for optimistic concurrency control.
+  uint32 version = 4;
 }
 
+// Parameters for list project.
 message ListProjectRequest {
+  // Search text used to filter results.
   string keyword = 1 [(validate.rules).string = {max_len: 64}];
-  optional int64 environment_id = 2 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the environment that scopes the operation.
+  optional int64 environmentID = 2 [(validate.rules).int64 = {gt: 0}];
 }
 
+// Result of project.
 message ProjectReply {
+  // The project represented by this response.
   kirby.common.v1.Project project = 1;
 }
 
+// Result of list project.
 message ListProjectReply {
+  // Items matching the requested scope and filters.
   repeated kirby.common.v1.Project list = 1;
 }

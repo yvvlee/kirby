@@ -23,8 +23,8 @@ func TestDockerConfigDefaults(t *testing.T) {
 	require.Equal(t, 8080, cfg.HTTP.Port)
 	require.Equal(t, 9090, cfg.GRPC.Port)
 	require.Equal(t, 50, cfg.Database.MaxOpenConns)
-	require.Equal(t, "redis:6379", cfg.Cache.Redis.Address)
-	require.Equal(t, "kirby:", cfg.Cache.Redis.KeyPrefix)
+	require.Equal(t, "redis:6379", cfg.Redis.Address)
+	require.Equal(t, "kirby:", cfg.Redis.KeyPrefix)
 	require.Equal(t, "00123", cfg.ObjectStorage.S3.AccessKey)
 	require.Equal(t, "false", cfg.ObjectStorage.S3.SecretKey)
 	require.False(t, cfg.ObjectStorage.S3.UseSSL)
@@ -52,10 +52,10 @@ func TestDockerConfigEnvironmentOverrides(t *testing.T) {
 	require.Equal(t, 19090, cfg.GRPC.Port)
 	require.Equal(t, DatabaseDriverPGSQL, cfg.Database.Driver)
 	require.Equal(t, 12, cfg.Database.MaxOpenConns)
-	require.Equal(t, "redis.example:6380", cfg.Cache.Redis.Address)
-	require.Equal(t, "001", cfg.Cache.Redis.Username)
-	require.Equal(t, "000123", cfg.Cache.Redis.Password)
-	require.Equal(t, 2, cfg.Cache.Redis.DB)
+	require.Equal(t, "redis.example:6380", cfg.Redis.Address)
+	require.Equal(t, "001", cfg.Redis.Username)
+	require.Equal(t, "000123", cfg.Redis.Password)
+	require.Equal(t, 2, cfg.Redis.DB)
 	require.Equal(t, "s3.example:443", cfg.ObjectStorage.S3.Endpoint)
 	require.Equal(t, "assets", cfg.ObjectStorage.S3.Bucket)
 	require.Equal(t, "test-region", cfg.ObjectStorage.S3.Region)
@@ -76,7 +76,7 @@ func TestDockerConfigRejectsInvalidEnvironment(t *testing.T) {
 		{
 			name:  "KIRBY_REDIS_DB",
 			value: "-1",
-			want:  "cache.redis.db cannot be negative",
+			want:  "redis.db cannot be negative",
 		},
 		{
 			name:  "KIRBY_S3_USE_SSL",

@@ -21,7 +21,7 @@ func StructureToProto(item *model.Structure) (*commonv1.Structure, error) {
 	}
 	return &commonv1.Structure{
 		Id:          item.ID,
-		ConfigId:    item.ConfigID,
+		ConfigID:    item.ConfigID,
 		Key:         item.Key,
 		Name:        item.Name,
 		Description: item.Description,

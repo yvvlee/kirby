@@ -1,0 +1,28 @@
+version: v2
+# Outputs share api/ with handwritten proto sources; never enable clean here.
+plugins:
+  - local: [go, tool, protoc-gen-go]
+    out: api
+    opt:
+      - paths=source_relative
+      - Merrors/errors.proto=github.com/go-kratos/kratos/v3/errors
+  - local: [go, tool, protoc-gen-go-http]
+    out: api
+    opt: paths=source_relative
+  - local: [go, tool, protoc-gen-validate]
+    out: api
+    opt:
+      - paths=source_relative
+      - lang=go
+  - local: [go, tool, protoc-gen-go-grpc]
+    out: api
+    opt: paths=source_relative
+    types:
+      - kirby.runtime.v1.Api
+  - local: [go, tool, protoc-gen-go-errors]
+    out: api
+    opt: paths=source_relative
+    types:
+      - kirby.errors.v1.Error
+inputs:
+  - directory: .

@@ -4,12 +4,20 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"github.com/yvvlee/kirby/server/internal/conf"
-	"github.com/yvvlee/kirby/server/internal/infra"
-	"sort"
+	"slices"
+	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/yvvlee/kirby/server/internal/infra"
+	"github.com/yvvlee/kirby/server/internal/infra/mock_infra"
+	"github.com/yvvlee/kirby/server/internal/permission/mock_permission"
+	"github.com/yvvlee/kirby/server/internal/repository/mock_repository"
+	"go.uber.org/mock/gomock"
+
+	"github.com/yvvlee/kirby/server/internal/conf"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -87,7 +95,7 @@ func validSnapshotContent(t *testing.T) string {
 	content, err := entity.EncodeConfigSnapshot(&entity.ConfigSnapshot{
 		Config: &commonv1.Config{
 			Id:        10,
-			ProjectId: 20,
+			ProjectID: 20,
 			Key:       "feature",
 			Type:      fieldType,
 			Value:     `"on"`,
@@ -112,7 +120,7 @@ func snapshotContentWithMissingEnum(t *testing.T) string {
 	content, err := entity.EncodeConfigSnapshot(&entity.ConfigSnapshot{
 		Config: &commonv1.Config{
 			Id:        10,
-			ProjectId: 20,
+			ProjectID: 20,
 			Key:       "feature",
 			Type:      fieldType,
 			Value:     `"VALUE"`,
@@ -152,135 +160,41 @@ func (s *publishState) tx(_ context.Context, operation func(context.Context) err
 	return nil
 }
 
-type stateConfigRepository struct {
-	repository.ConfigRepository
+type stateConfigRepositoryFixture struct {
+	*mock_repository.MockConfigRepository
+
 	state *publishState
 }
 
-func (r stateConfigRepository) LockByID(_ context.Context, environmentID, configID int64) (*model.Config, error) {
-	r.state.lockOrder = append(r.state.lockOrder, "config")
-	if environmentID != r.state.environmentID || configID != r.state.config.ID {
-		return nil, nil
-	}
-	copy := r.state.config
-	return &copy, nil
-}
+type stateStructureRepositoryFixture struct {
+	*mock_repository.MockStructureRepository
 
-type stateStructureRepository struct {
-	repository.StructureRepository
 	state *publishState
 }
 
-func (r stateStructureRepository) ListForConfig(_ context.Context, environmentID, configID int64) ([]model.Structure, error) {
-	r.state.lockOrder = append(r.state.lockOrder, "structures")
-	if environmentID != r.state.environmentID || configID != r.state.config.ID {
-		return nil, repository.Missing("config")
-	}
-	return []model.Structure{}, nil
-}
+type stateEnumRepositoryFixture struct {
+	*mock_repository.MockConfigEnumRepository
 
-type stateEnumRepository struct {
-	repository.ConfigEnumRepository
 	state *publishState
 }
 
-func (r stateEnumRepository) ListForConfig(_ context.Context, environmentID, configID int64) ([]model.ConfigEnum, error) {
-	r.state.lockOrder = append(r.state.lockOrder, "enums")
-	if environmentID != r.state.environmentID || configID != r.state.config.ID {
-		return nil, repository.Missing("config")
-	}
-	return []model.ConfigEnum{}, nil
-}
+type stateSnapshotReaderFixture struct {
+	*mock_repository.MockSnapshotRepository
 
-type stateSnapshotReader struct {
-	repository.SnapshotRepository
 	state *publishState
 }
 
-func (r stateSnapshotReader) FindByID(_ context.Context, environmentID, snapshotID int64) (*model.Snapshot, error) {
-	r.state.mu.Lock()
-	defer r.state.mu.Unlock()
-	if environmentID != r.state.environmentID {
-		return nil, nil
-	}
-	snapshot, exists := r.state.snapshots[snapshotID]
-	if !exists {
-		return nil, nil
-	}
-	return &snapshot, nil
-}
+type stateAuditRepositoryFixture struct {
+	*mock_repository.MockAuditLogRepository
 
-func (r stateSnapshotReader) LockForConfig(_ context.Context, environmentID, configID int64) ([]model.Snapshot, error) {
-	r.state.lockOrder = append(r.state.lockOrder, "snapshots")
-	if environmentID != r.state.environmentID || configID != r.state.config.ID {
-		return nil, repository.Missing("config")
-	}
-	ids := make([]int64, 0, len(r.state.snapshots))
-	for id, snapshot := range r.state.snapshots {
-		if snapshot.ConfigID == configID {
-			ids = append(ids, id)
-		}
-	}
-	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
-	items := make([]model.Snapshot, 0, len(ids))
-	for _, id := range ids {
-		items = append(items, r.state.snapshots[id])
-	}
-	return items, nil
-}
-
-func (r stateSnapshotReader) Update(_ context.Context, item *model.Snapshot) (int64, error) {
-	current, exists := r.state.snapshots[item.ID]
-	if !exists || current.Version != item.Version {
-		return 0, nil
-	}
-	item.Version++
-	r.state.snapshots[item.ID] = *item
-	return 1, nil
-}
-
-func (r stateConfigRepository) IncrementRuntimeVersion(_ context.Context, environmentID, configID int64) (rowsAffected int64, err error) {
-	if r.state.failRuntime != nil {
-		err = r.state.failRuntime
-		return
-	}
-	if environmentID != r.state.environmentID || configID != r.state.config.ID {
-		err = repository.Unchanged("config runtime version")
-		return
-	}
-	r.state.config.RuntimeVersion++
-	return
-}
-
-type stateAuditRepository struct {
-	repository.AuditLogRepository
 	state *publishState
 }
 
-func (r stateAuditRepository) Insert(_ context.Context, audit *model.AuditLog) (rowsAffected int64, err error) {
-	if r.state.failAudit != nil {
-		err = r.state.failAudit
-		return
-	}
-	if audit.EnvironmentID == nil || *audit.EnvironmentID != r.state.environmentID {
-		err = repository.Missing("environment")
-		return
-	}
-	r.state.audits = append(r.state.audits, *audit)
-	return
-}
-
-type testAuthorizer struct {
+type testAuthorizerFixture struct {
+	*mock_permission.MockAuthorizer
 	err   error
 	mu    sync.Mutex
 	calls [][]string
-}
-
-func (a *testAuthorizer) Require(_ context.Context, _ int64, _ int64, keys ...string) error {
-	a.mu.Lock()
-	a.calls = append(a.calls, append([]string(nil), keys...))
-	a.mu.Unlock()
-	return a.err
 }
 
 type publishCleanupCall struct {
@@ -289,31 +203,31 @@ type publishCleanupCall struct {
 	runtimeVersion int64
 }
 
-type testCache struct {
+type testCacheFixture struct {
+	*mock_infra.MockCache
+	Store infra.Cache
 	mu    sync.Mutex
 	err   error
 	calls []publishCleanupCall
 }
 
-func (c *testCache) DeletePublishedConfigVersion(_ context.Context, projectID int64, configKey string, runtimeVersion int64) error {
-	c.mu.Lock()
-	c.calls = append(c.calls, publishCleanupCall{
-		projectID:      projectID,
-		configKey:      configKey,
-		runtimeVersion: runtimeVersion,
-	})
-	c.mu.Unlock()
-	return c.err
-}
-
-func publishNewTestLogic(t *testing.T, state *publishState, authorizer *testAuthorizer, cache *testCache) *PublishLogic {
+func publishNewTestLogic(t *testing.T, state *publishState, authorizer *testAuthorizerFixture, cache *testCacheFixture) *PublishLogic {
 	t.Helper()
-	store := transactionFunc(state.tx)
-	logicLayer := NewPublishLogic(
-		stateConfigRepository{state: state}, stateStructureRepository{state: state}, stateEnumRepository{state: state},
-		stateSnapshotReader{state: state}, authorizer,
-		stateAuditRepository{state: state}, store, cache, newContentTestLogger(t),
-	)
+	store := state.tx
+
+	container := newTestContainer(t)
+
+	(&stateConfigRepositoryFixture{state: state}).configure(t, container.PublishLogic.configs.(*mock_repository.MockConfigRepository))
+	(&stateStructureRepositoryFixture{state: state}).configure(t, container.PublishLogic.structures.(*mock_repository.MockStructureRepository))
+	(&stateEnumRepositoryFixture{state: state}).configure(t, container.PublishLogic.enums.(*mock_repository.MockConfigEnumRepository))
+	(&stateSnapshotReaderFixture{state: state}).configure(t, container.PublishLogic.snapshots.(*mock_repository.MockSnapshotRepository))
+	authorizer.configure(t, container.PublishLogic.permissions.(*mock_permission.MockAuthorizer))
+	(&stateAuditRepositoryFixture{state: state}).configure(t, container.PublishLogic.audits.(*mock_repository.MockAuditLogRepository))
+	container.injectTransactions(store)
+
+	cache.configure(t, container.PublishLogic.runtime.cache.(*mock_infra.MockCache))
+	logicLayer := container.PublishLogic
+
 	return logicLayer
 }
 
@@ -326,8 +240,8 @@ func TestPublishSwitchesReleaseWithStableLockOrder(t *testing.T) {
 	target := state.snapshots[101]
 	target.Version = 3
 	state.snapshots[101] = target
-	cache := &testCache{}
-	logicLayer := publishNewTestLogic(t, state, &testAuthorizer{}, cache)
+	cache := &testCacheFixture{}
+	logicLayer := publishNewTestLogic(t, state, &testAuthorizerFixture{}, cache)
 
 	result, err := logicLayer.Publish(context.Background(), &entity.PublishSnapshotParam{
 		Actor: permission.Actor{
@@ -360,7 +274,7 @@ func TestPublishSwitchesReleaseWithStableLockOrder(t *testing.T) {
 
 func TestConcurrentPublishLeavesExactlyOneReleasedSnapshot(t *testing.T) {
 	state := newPublishState(t)
-	logicLayer := publishNewTestLogic(t, state, &testAuthorizer{}, &testCache{})
+	logicLayer := publishNewTestLogic(t, state, &testAuthorizerFixture{}, &testCacheFixture{})
 	errorsByCall := make(chan error, 2)
 	var group sync.WaitGroup
 	for _, snapshotID := range []int64{100, 101} {
@@ -440,8 +354,8 @@ func TestPublishRejectsRepeatedAndStaleOperations(t *testing.T) {
 			target := state.snapshots[100]
 			target.Status, target.Version = test.status, test.version
 			state.snapshots[100] = target
-			cache := &testCache{}
-			logicLayer := publishNewTestLogic(t, state, &testAuthorizer{}, cache)
+			cache := &testCacheFixture{}
+			logicLayer := publishNewTestLogic(t, state, &testAuthorizerFixture{}, cache)
 			var err error
 			if test.unpublish {
 				_, err = logicLayer.Unpublish(context.Background(), &entity.UnpublishSnapshotParam{
@@ -468,8 +382,8 @@ func TestPublishRejectsRepeatedAndStaleOperations(t *testing.T) {
 
 func TestPublishRejectsPermissionAndForeignEnvironment(t *testing.T) {
 	state := newPublishState(t)
-	authorizer := &testAuthorizer{err: errDenied}
-	logicLayer := publishNewTestLogic(t, state, authorizer, &testCache{})
+	authorizer := &testAuthorizerFixture{err: errDenied}
+	logicLayer := publishNewTestLogic(t, state, authorizer, &testCacheFixture{})
 
 	_, err := logicLayer.Publish(context.Background(), &entity.PublishSnapshotParam{
 		Actor:           permission.Actor{UserID: 7},
@@ -513,7 +427,7 @@ func TestPublishRejectsInvalidSnapshotBeforeWrites(t *testing.T) {
 			target := state.snapshots[100]
 			target.Content = test.content(t)
 			state.snapshots[100] = target
-			logicLayer := publishNewTestLogic(t, state, &testAuthorizer{}, &testCache{})
+			logicLayer := publishNewTestLogic(t, state, &testAuthorizerFixture{}, &testCacheFixture{})
 
 			_, err := logicLayer.Publish(context.Background(), &entity.PublishSnapshotParam{
 				Actor:           permission.Actor{UserID: 7},
@@ -538,7 +452,7 @@ func TestPublishRejectsMultipleReleasedSnapshots(t *testing.T) {
 	second := state.snapshots[101]
 	second.Status = model.SnapshotStatusReleased
 	state.snapshots[101] = second
-	logicLayer := publishNewTestLogic(t, state, &testAuthorizer{}, &testCache{})
+	logicLayer := publishNewTestLogic(t, state, &testAuthorizerFixture{}, &testCacheFixture{})
 
 	_, err := logicLayer.Unpublish(context.Background(), &entity.UnpublishSnapshotParam{
 		Actor:           permission.Actor{UserID: 7},
@@ -557,7 +471,7 @@ func TestPublishRejectsUnsupportedSnapshotStatus(t *testing.T) {
 	target := state.snapshots[100]
 	target.Status = model.SnapshotStatus(2)
 	state.snapshots[100] = target
-	logicLayer := publishNewTestLogic(t, state, &testAuthorizer{}, &testCache{})
+	logicLayer := publishNewTestLogic(t, state, &testAuthorizerFixture{}, &testCacheFixture{})
 
 	_, err := logicLayer.Publish(context.Background(), &entity.PublishSnapshotParam{
 		Actor:           permission.Actor{UserID: 7},
@@ -578,8 +492,8 @@ func TestPublishRollsBackStateAndAuditTogether(t *testing.T) {
 	previous.Version = 2
 	state.snapshots[101] = previous
 	state.failAudit = publishErrAudit
-	cache := &testCache{}
-	logicLayer := publishNewTestLogic(t, state, &testAuthorizer{}, cache)
+	cache := &testCacheFixture{}
+	logicLayer := publishNewTestLogic(t, state, &testAuthorizerFixture{}, cache)
 
 	_, err := logicLayer.Publish(context.Background(), &entity.PublishSnapshotParam{
 		Actor:           permission.Actor{UserID: 7},
@@ -601,7 +515,7 @@ func TestPublishRollsBackStateAndAuditTogether(t *testing.T) {
 func TestPublishRollsBackWhenRuntimeVersionCannotAdvance(t *testing.T) {
 	state := newPublishState(t)
 	state.failRuntime = errRuntime
-	logicLayer := publishNewTestLogic(t, state, &testAuthorizer{}, &testCache{})
+	logicLayer := publishNewTestLogic(t, state, &testAuthorizerFixture{}, &testCacheFixture{})
 
 	_, err := logicLayer.Publish(context.Background(), &entity.PublishSnapshotParam{
 		Actor:           permission.Actor{UserID: 7},
@@ -619,8 +533,8 @@ func TestPublishRollsBackWhenRuntimeVersionCannotAdvance(t *testing.T) {
 
 func TestCacheCleanupFailureDoesNotChangeCommittedResult(t *testing.T) {
 	state := newPublishState(t)
-	cache := &testCache{err: errCache}
-	logicLayer := publishNewTestLogic(t, state, &testAuthorizer{}, cache)
+	cache := &testCacheFixture{err: errCache}
+	logicLayer := publishNewTestLogic(t, state, &testAuthorizerFixture{}, cache)
 	var logs bytes.Buffer
 	logger, loggerErr := infra.NewLoggerWithWriter(&logs, conf.LogConfig{})
 	require.NoError(t, loggerErr)
@@ -652,8 +566,8 @@ func TestUnpublishCommitsExplicitTargetAndRuntimeVersion(t *testing.T) {
 	publisher := int64(6)
 	target.PublishedBy = &publisher
 	state.snapshots[100] = target
-	cache := &testCache{}
-	logicLayer := publishNewTestLogic(t, state, &testAuthorizer{}, cache)
+	cache := &testCacheFixture{}
+	logicLayer := publishNewTestLogic(t, state, &testAuthorizerFixture{}, cache)
 
 	result, err := logicLayer.Unpublish(context.Background(), &entity.UnpublishSnapshotParam{
 		Actor: permission.Actor{
@@ -672,4 +586,144 @@ func TestUnpublishCommitsExplicitTargetAndRuntimeVersion(t *testing.T) {
 	require.Len(t, state.audits, 1)
 	assert.Equal(t, "snapshot.unpublish", state.audits[0].Action)
 	require.Len(t, cache.calls, 1)
+}
+func (state *stateStructureRepositoryFixture) configure(t *testing.T, m *mock_repository.MockStructureRepository) {
+	t.Helper()
+
+	state.MockStructureRepository = m
+	m.EXPECT().ListForConfig(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, environmentID, configID int64) ([]model.Structure, error) {
+		state.state.lockOrder = append(state.state.lockOrder, "structures")
+		if environmentID != state.state.environmentID || configID != state.state.config.ID {
+			return nil, repository.Missing("config")
+		}
+		return []model.Structure{}, nil
+	}).AnyTimes()
+}
+func (state *testAuthorizerFixture) configure(t *testing.T, m *mock_permission.MockAuthorizer) {
+	t.Helper()
+
+	state.MockAuthorizer = m
+	m.EXPECT().Require(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, _ int64, _ int64, keys ...string) error {
+		state.mu.Lock()
+		state.calls = append(state.calls, append([]string(nil), keys...))
+		state.mu.Unlock()
+		return state.err
+	}).AnyTimes()
+}
+func (state *stateEnumRepositoryFixture) configure(t *testing.T, m *mock_repository.MockConfigEnumRepository) {
+	t.Helper()
+
+	state.MockConfigEnumRepository = m
+	m.EXPECT().ListForConfig(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, environmentID, configID int64) ([]model.ConfigEnum, error) {
+		state.state.lockOrder = append(state.state.lockOrder, "enums")
+		if environmentID != state.state.environmentID || configID != state.state.config.ID {
+			return nil, repository.Missing("config")
+		}
+		return []model.ConfigEnum{}, nil
+	}).AnyTimes()
+}
+func (state *stateAuditRepositoryFixture) configure(t *testing.T, m *mock_repository.MockAuditLogRepository) {
+	t.Helper()
+
+	state.MockAuditLogRepository = m
+	m.EXPECT().Insert(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, audit *model.AuditLog) (rowsAffected int64, err error) {
+		if state.state.failAudit != nil {
+			err = state.state.failAudit
+			return
+		}
+		if audit.EnvironmentID == nil || *audit.EnvironmentID != state.state.environmentID {
+			err = repository.Missing("environment")
+			return
+		}
+		state.state.audits = append(state.state.audits, *audit)
+		return
+	}).AnyTimes()
+}
+func (state *testCacheFixture) configure(t *testing.T, m *mock_infra.MockCache) {
+	t.Helper()
+
+	state.MockCache = m
+	m.EXPECT().Delete(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, cacheKey string) error {
+		parts := strings.Split(cacheKey, ":")
+		projectID, _ := strconv.ParseInt(parts[2], 10, 64)
+		configKey := parts[3]
+		runtimeVersion, _ := strconv.ParseInt(parts[4], 10, 64)
+		state.mu.Lock()
+		state.calls = append(state.calls, publishCleanupCall{
+			projectID:      projectID,
+			configKey:      configKey,
+			runtimeVersion: runtimeVersion,
+		})
+		state.mu.Unlock()
+		return state.err
+	}).AnyTimes()
+}
+func (state *stateSnapshotReaderFixture) configure(t *testing.T, m *mock_repository.MockSnapshotRepository) {
+	t.Helper()
+
+	state.MockSnapshotRepository = m
+	m.EXPECT().FindByID(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, environmentID, snapshotID int64) (*model.Snapshot, error) {
+		state.state.mu.Lock()
+		defer state.state.mu.Unlock()
+		if environmentID != state.state.environmentID {
+			return nil, nil
+		}
+		snapshot, exists := state.state.snapshots[snapshotID]
+		if !exists {
+			return nil, nil
+		}
+		return &snapshot, nil
+	}).AnyTimes()
+	m.EXPECT().LockForConfig(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, environmentID, configID int64) ([]model.Snapshot, error) {
+		state.state.lockOrder = append(state.state.lockOrder, "snapshots")
+		if environmentID != state.state.environmentID || configID != state.state.config.ID {
+			return nil, repository.Missing("config")
+		}
+		ids := make([]int64, 0, len(state.state.snapshots))
+		for id, snapshot := range state.state.snapshots {
+			if snapshot.ConfigID == configID {
+				ids = append(ids, id)
+			}
+		}
+		slices.Sort(ids)
+		items := make([]model.Snapshot, 0, len(ids))
+		for _, id := range ids {
+			items = append(items, state.state.snapshots[id])
+		}
+		return items, nil
+	}).AnyTimes()
+	m.EXPECT().Update(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, item *model.Snapshot) (int64, error) {
+		current, exists := state.state.snapshots[item.ID]
+		if !exists || current.Version != item.Version {
+			return 0, nil
+		}
+		item.Version++
+		state.state.snapshots[item.ID] = *item
+		return 1, nil
+	}).AnyTimes()
+}
+func (state *stateConfigRepositoryFixture) configure(t *testing.T, m *mock_repository.MockConfigRepository) {
+	t.Helper()
+
+	state.MockConfigRepository = m
+	m.EXPECT().LockByID(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, environmentID, configID int64) (*model.Config, error) {
+		state.state.lockOrder = append(state.state.lockOrder, "config")
+		if environmentID != state.state.environmentID || configID != state.state.config.ID {
+			return nil, nil
+		}
+		copy := state.state.config
+		return &copy, nil
+	}).AnyTimes()
+	m.EXPECT().IncrementRuntimeVersion(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, environmentID, configID int64) (rowsAffected int64, err error) {
+		if state.state.failRuntime != nil {
+			err = state.state.failRuntime
+			return
+		}
+		if environmentID != state.state.environmentID || configID != state.state.config.ID {
+			err = repository.Unchanged("config runtime version")
+			return
+		}
+		state.state.config.RuntimeVersion++
+		return
+	}).AnyTimes()
 }

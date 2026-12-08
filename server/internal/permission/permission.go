@@ -5,16 +5,23 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sort"
 	"strings"
 	"time"
 
 	json "github.com/bytedance/sonic"
-	kratoslog "github.com/go-kratos/kratos/v2/log"
 
-	"github.com/yvvlee/kirby/server/internal/infra/cache"
+	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/repository"
 )
+
+type Authorizer interface {
+	Require(ctx context.Context, userID int64, environmentID int64, required ...string) error
+	Resolve(ctx context.Context, userID, environmentID int64) ([]string, bool, error)
+	RequireSystem(ctx context.Context, userID int64, required string) error
+	Invalidate(ctx context.Context, userID, environmentID int64) error
+}
 
 const (
 	ProjectRead         = "project:read"
@@ -63,7 +70,7 @@ type repositorySource struct {
 // ordinary environment permission sets are cached.
 type Resolver struct {
 	source source
-	cache  cache.Store
+	cache  infra.Cache
 }
 
 // NewResolver constructs the Resolver with explicit application dependencies.
@@ -71,14 +78,14 @@ type Resolver struct {
 // Parameters: source reads current identities and grants; cacheStore caches generation-specific permission sets.
 // Returns: the configured Resolver.
 // Throws: none.
-func NewResolver(source repository.PermissionRepository, cacheStore cache.Store) *Resolver {
+func NewResolver(source repository.PermissionRepository, cacheStore infra.Cache) *Resolver {
 	return &Resolver{
 		source: repositorySource{PermissionRepository: source},
 		cache:  cacheStore,
 	}
 }
 
-func newResolver(source source, cacheStore cache.Store) *Resolver {
+func newResolver(source source, cacheStore infra.Cache) *Resolver {
 	return &Resolver{
 		source: source,
 		cache:  cacheStore,
@@ -91,7 +98,7 @@ func newResolver(source source, cacheStore cache.Store) *Resolver {
 // Returns: normalized permission keys and administrator status, or a denial, dependency error, or ErrConcurrentChange after three attempts.
 // Throws: none; failures are returned as errors.
 func (r *Resolver) Resolve(ctx context.Context, userID, environmentID int64) ([]string, bool, error) {
-	for attempt := 0; attempt < maxResolveRetry; attempt++ {
+	for range maxResolveRetry {
 		keys, systemAdmin, err := r.resolveAttempt(ctx, userID, environmentID)
 		if errors.Is(err, ErrConcurrentChange) {
 			continue
@@ -140,16 +147,16 @@ func (r *Resolver) loadPermissions(ctx context.Context, userID, environmentID in
 
 func (r *Resolver) cachedPermissions(ctx context.Context, key string) ([]string, bool) {
 	encoded, err := r.cache.Get(ctx, key)
-	if errors.Is(err, cache.ErrNotFound) {
+	if errors.Is(err, infra.ErrNotFound) {
 		return nil, false
 	}
 	if err != nil {
-		kratoslog.Context(ctx).Warnw("operation", "read permission cache", "error", err)
+		slog.WarnContext(ctx, "read permission cache", "operation", "read permission cache", "error", err)
 		return nil, false
 	}
 	keys, err := decodePermissions(encoded)
 	if err != nil {
-		kratoslog.Context(ctx).Warnw("operation", "decode permission cache", "error", err)
+		slog.WarnContext(ctx, "decode permission cache", "operation", "decode permission cache", "error", err)
 		return nil, false
 	}
 	return keys, true
@@ -159,11 +166,11 @@ func (r *Resolver) cachedPermissions(ctx context.Context, key string) ([]string,
 func (r *Resolver) cachePermissions(ctx context.Context, key string, keys []string) {
 	encoded, err := json.Marshal(keys)
 	if err != nil {
-		kratoslog.Context(ctx).Errorw("operation", "encode permission cache", "error", err)
+		slog.ErrorContext(ctx, "encode permission cache", "operation", "encode permission cache", "error", err)
 		return
 	}
 	if err := r.cache.Set(ctx, key, encoded, cacheTTL); err != nil {
-		kratoslog.Context(ctx).Warnw("operation", "write permission cache", "error", err)
+		slog.WarnContext(ctx, "write permission cache", "operation", "write permission cache", "error", err)
 	}
 }
 

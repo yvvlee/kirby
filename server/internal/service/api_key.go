@@ -40,13 +40,13 @@ var _ adminv1.ProjectApiKeyServiceHTTPServer = (*APIKeyService)(nil)
 // Returns: the public response, or a sanitized authorization, conflict, conversion, or persistence error.
 // Throws: none; failures are returned as errors.
 //
-// The method spelling is fixed by the published protobuf HTTP server interface.
+//nolint:staticcheck // ST1003: method spelling must match the generated protobuf HTTP server interface.
 func (s *APIKeyService) ListProjectApiKeys(ctx context.Context, request *adminv1.ProjectApiKeyScopeRequest) (*adminv1.ListProjectApiKeysReply, error) {
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
 		return nil, apiError(err)
 	}
-	items, err := s.apiKeyLogic.List(ctx, actor, request.EnvironmentId, request.ProjectId)
+	items, err := s.apiKeyLogic.List(ctx, actor, request.EnvironmentID, request.ProjectID)
 	if err != nil {
 		return nil, apiError(err)
 	}
@@ -59,7 +59,7 @@ func (s *APIKeyService) ListProjectApiKeys(ctx context.Context, request *adminv1
 // Returns: the public response, or a sanitized authorization, conflict, conversion, or persistence error.
 // Throws: none; failures are returned as errors.
 //
-// The method spelling is fixed by the published protobuf HTTP server interface.
+//nolint:staticcheck // ST1003: method spelling must match the generated protobuf HTTP server interface.
 func (s *APIKeyService) CreateProjectApiKey(ctx context.Context, request *adminv1.CreateProjectApiKeyRequest) (*adminv1.ProjectApiKeySecretReply, error) {
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
@@ -67,8 +67,8 @@ func (s *APIKeyService) CreateProjectApiKey(ctx context.Context, request *adminv
 	}
 	result, err := s.apiKeyLogic.Create(ctx, &entity.CreateAPIKeyParam{
 		Actor:         actor,
-		EnvironmentID: request.EnvironmentId,
-		ProjectID:     request.ProjectId,
+		EnvironmentID: request.EnvironmentID,
+		ProjectID:     request.ProjectID,
 		Name:          request.Name,
 	})
 	if err != nil {
@@ -86,7 +86,7 @@ func (s *APIKeyService) CreateProjectApiKey(ctx context.Context, request *adminv
 // Returns: the public response, or a sanitized authorization, conflict, conversion, or persistence error.
 // Throws: none; failures are returned as errors.
 //
-// The method spelling is fixed by the published protobuf HTTP server interface.
+//nolint:staticcheck // ST1003: method spelling must match the generated protobuf HTTP server interface.
 func (s *APIKeyService) RotateProjectApiKey(ctx context.Context, request *adminv1.ProjectApiKeyIDRequest) (*adminv1.ProjectApiKeySecretReply, error) {
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
@@ -94,9 +94,9 @@ func (s *APIKeyService) RotateProjectApiKey(ctx context.Context, request *adminv
 	}
 	result, err := s.apiKeyLogic.Rotate(ctx, &entity.RotateAPIKeyParam{
 		Actor:         actor,
-		EnvironmentID: request.EnvironmentId,
-		ProjectID:     request.ProjectId,
-		KeyID:         request.KeyId,
+		EnvironmentID: request.EnvironmentID,
+		ProjectID:     request.ProjectID,
+		KeyID:         request.KeyID,
 	})
 	if err != nil {
 		return nil, apiError(err)
@@ -113,7 +113,7 @@ func (s *APIKeyService) RotateProjectApiKey(ctx context.Context, request *adminv
 // Returns: an empty success response, or a sanitized authorization, conflict, conversion, or persistence error.
 // Throws: none; failures are returned as errors.
 //
-// The method spelling is fixed by the published protobuf HTTP server interface.
+//nolint:staticcheck // ST1003: method spelling must match the generated protobuf HTTP server interface.
 func (s *APIKeyService) RevokeProjectApiKey(ctx context.Context, request *adminv1.ProjectApiKeyIDRequest) (*emptypb.Empty, error) {
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
@@ -121,9 +121,9 @@ func (s *APIKeyService) RevokeProjectApiKey(ctx context.Context, request *adminv
 	}
 	if err := s.apiKeyLogic.Revoke(ctx, &entity.RevokeAPIKeyParam{
 		Actor:         actor,
-		EnvironmentID: request.EnvironmentId,
-		ProjectID:     request.ProjectId,
-		KeyID:         request.KeyId,
+		EnvironmentID: request.EnvironmentID,
+		ProjectID:     request.ProjectID,
+		KeyID:         request.KeyID,
 	}); err != nil {
 		return nil, apiError(err)
 	}

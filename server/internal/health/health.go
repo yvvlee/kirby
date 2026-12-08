@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"sync/atomic"
 
-	kratoshttp "github.com/go-kratos/kratos/v2/transport/http"
+	kratoshttp "github.com/go-kratos/kratos/v3/transport/http"
 )
 
 const (

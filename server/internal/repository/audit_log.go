@@ -19,12 +19,12 @@ type AuditLogRepositoryImpl struct {
 
 // NewAuditLogRepository creates AuditLogRepositoryImpl with its shared database engine.
 //
-// Parameters: storage supplies the shared database engine.
+// Parameters: db supplies the shared database engine.
 // Returns: *AuditLogRepositoryImpl.
 // Throws: none.
-func NewAuditLogRepository(storage *infra.Storage) *AuditLogRepositoryImpl {
+func NewAuditLogRepository(db *infra.DB) *AuditLogRepositoryImpl {
 	return &AuditLogRepositoryImpl{
-		Repository: storage.CoreDB.Repository[*model.AuditLog](),
+		Repository: db.Repository[*model.AuditLog](),
 	}
 }
 

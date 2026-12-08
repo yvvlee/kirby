@@ -1,4 +1,4 @@
-package kirby
+package main
 
 import (
 	"context"
@@ -6,7 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	serverruntime "github.com/yvvlee/kirby/server/internal/server"
+	"github.com/yvvlee/kirby/server/internal/server"
 )
 
 func newServeCommand() *cobra.Command {
@@ -27,11 +27,7 @@ func newServeCommand() *cobra.Command {
 }
 
 func runServer(ctx context.Context, webRoot string) error {
-	webHandler, err := serverruntime.NewWebHandler(webRoot)
-	if err != nil {
-		return fmt.Errorf("load web application: %w", err)
-	}
-	app, cleanup, err := wireServer(ctx, webHandler)
+	app, cleanup, err := wireServer(ctx, webRoot, server.ApplicationVersion(Version))
 	if err != nil {
 		return fmt.Errorf("initialize server: %w", err)
 	}

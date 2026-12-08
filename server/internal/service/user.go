@@ -92,7 +92,7 @@ func (s *UserService) UpdateUser(ctx context.Context, request *adminv1.UpdateUse
 	}
 	updated, err := s.userLogic.Update(ctx, &entity.UserUpdateParam{
 		Actor:       actor,
-		UserID:      request.UserId,
+		UserID:      request.UserID,
 		Nickname:    request.Nickname,
 		SystemAdmin: request.IsSystemAdmin,
 		Version:     int64(request.Version),
@@ -116,7 +116,7 @@ func (s *UserService) UpdateUserPassword(ctx context.Context, request *adminv1.U
 	if err != nil {
 		return nil, permission.APIError(err)
 	}
-	if err := s.userLogic.UpdatePassword(ctx, actor, request.UserId, request.Password); err != nil {
+	if err := s.userLogic.UpdatePassword(ctx, actor, request.UserID, request.Password); err != nil {
 		return nil, permission.APIError(err)
 	}
 	return &emptypb.Empty{}, nil
@@ -134,7 +134,7 @@ func (s *UserService) UpdateUserStatus(ctx context.Context, request *adminv1.Upd
 	}
 	updated, err := s.userLogic.UpdateStatus(ctx, &entity.UpdateUserStatusParam{
 		Actor:   actor,
-		UserID:  request.UserId,
+		UserID:  request.UserID,
 		Enabled: request.Enabled,
 		Version: int64(request.Version),
 	})

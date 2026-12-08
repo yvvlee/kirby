@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strings"
 
 	"github.com/yvvlee/kirby/server/internal/conf"
@@ -70,9 +71,9 @@ func (resolver *ClientIPResolver) Resolve(request *http.Request) (netip.Addr, er
 		chain[index] = address.Unmap()
 	}
 
-	for index := len(chain) - 1; index >= 0; index-- {
-		if !resolver.isTrusted(chain[index]) {
-			return chain[index], nil
+	for _, c := range slices.Backward(chain) {
+		if !resolver.isTrusted(c) {
+			return c, nil
 		}
 	}
 	return chain[0], nil

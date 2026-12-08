@@ -92,8 +92,8 @@ func (s *ProjectService) ListProject(ctx context.Context, request *adminv1.ListP
 		return nil, apiError(err)
 	}
 	environmentID := int64(0)
-	if request.EnvironmentId != nil {
-		environmentID = *request.EnvironmentId
+	if request.EnvironmentID != nil {
+		environmentID = *request.EnvironmentID
 	}
 	items, err := s.projectLogic.List(ctx, &entity.ListProjectParam{
 		Actor:         actor,
@@ -117,8 +117,8 @@ func (s *ProjectService) ProjectDetail(ctx context.Context, request *adminv1.Pro
 		return nil, apiError(err)
 	}
 	environmentID := int64(0)
-	if request.EnvironmentId != nil {
-		environmentID = *request.EnvironmentId
+	if request.EnvironmentID != nil {
+		environmentID = *request.EnvironmentID
 	}
 	item, err := s.projectLogic.Detail(ctx, actor, environmentID, request.Id)
 	if err != nil {

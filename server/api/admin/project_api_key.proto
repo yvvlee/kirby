@@ -2,60 +2,80 @@ syntax = "proto3";
 
 package kirby.admin.v1;
 
+import "common/entity.proto";
 import "google/api/annotations.proto";
 import "google/protobuf/empty.proto";
-import "common/entity.proto";
 import "validate/validate.proto";
 
 option go_package = "github.com/yvvlee/kirby/server/api/admin;adminv1";
 
+// Operations for project api key.
 service ProjectApiKeyService {
+  // List project api keys.
   rpc ListProjectApiKeys(ProjectApiKeyScopeRequest) returns (ListProjectApiKeysReply) {
-    option (google.api.http) = {
-      get: "/admin/environments/{environment_id}/projects/{project_id}/api-keys"
-    };
+    option (google.api.http) = {get: "/admin/environments/{environmentID}/projects/{projectID}/api-keys"};
   }
+  // Create project api key.
   rpc CreateProjectApiKey(CreateProjectApiKeyRequest) returns (ProjectApiKeySecretReply) {
     option (google.api.http) = {
-      post: "/admin/environments/{environment_id}/projects/{project_id}/api-keys"
+      post: "/admin/environments/{environmentID}/projects/{projectID}/api-keys"
       body: "*"
     };
   }
+  // Rotate project api key.
   rpc RotateProjectApiKey(ProjectApiKeyIDRequest) returns (ProjectApiKeySecretReply) {
     option (google.api.http) = {
-      post: "/admin/environments/{environment_id}/projects/{project_id}/api-keys/{key_id}/rotate"
+      post: "/admin/environments/{environmentID}/projects/{projectID}/api-keys/{keyID}/rotate"
       body: "*"
     };
   }
+  // Revoke project api key.
   rpc RevokeProjectApiKey(ProjectApiKeyIDRequest) returns (google.protobuf.Empty) {
-    option (google.api.http) = {
-      delete: "/admin/environments/{environment_id}/projects/{project_id}/api-keys/{key_id}"
-    };
+    option (google.api.http) = {delete: "/admin/environments/{environmentID}/projects/{projectID}/api-keys/{keyID}"};
   }
 }
 
+// Parameters for project api key scope.
 message ProjectApiKeyScopeRequest {
-  int64 environment_id = 1 [(validate.rules).int64 = {gt: 0}];
-  int64 project_id = 2 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the environment that scopes the operation.
+  int64 environmentID = 1 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the project that scopes the operation.
+  int64 projectID = 2 [(validate.rules).int64 = {gt: 0}];
 }
 
+// Parameters for project api key id.
 message ProjectApiKeyIDRequest {
-  int64 environment_id = 1 [(validate.rules).int64 = {gt: 0}];
-  int64 project_id = 2 [(validate.rules).int64 = {gt: 0}];
-  int64 key_id = 3 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the environment that scopes the operation.
+  int64 environmentID = 1 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the project that scopes the operation.
+  int64 projectID = 2 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the API key record.
+  int64 keyID = 3 [(validate.rules).int64 = {gt: 0}];
 }
 
+// Parameters for create project api key.
 message CreateProjectApiKeyRequest {
-  int64 environment_id = 1 [(validate.rules).int64 = {gt: 0}];
-  int64 project_id = 2 [(validate.rules).int64 = {gt: 0}];
-  string name = 3 [(validate.rules).string = {min_len: 1, max_len: 64}];
+  // Identifier of the environment that scopes the operation.
+  int64 environmentID = 1 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the project that scopes the operation.
+  int64 projectID = 2 [(validate.rules).int64 = {gt: 0}];
+  // Human-readable display name.
+  string name = 3 [(validate.rules).string = {
+    min_len: 1
+    max_len: 64
+  }];
 }
 
+// Result of list project api keys.
 message ListProjectApiKeysReply {
+  // Items matching the requested scope and filters.
   repeated kirby.common.v1.ProjectApiKey list = 1;
 }
 
+// Result of project api key secret.
 message ProjectApiKeySecretReply {
-  kirby.common.v1.ProjectApiKey api_key = 1;
+  // The api key represented by this response.
+  kirby.common.v1.ProjectApiKey apiKey = 1;
+  // API key secret returned only when created or rotated.
   string secret = 2;
 }

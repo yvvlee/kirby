@@ -22,8 +22,8 @@ type ApplicationSettingsRepositoryImpl struct {
 // Parameters: dependencies provide persistence and authorization.
 // Returns: the configured component.
 // Throws: none; errors are returned.
-func NewApplicationSettingsRepository(storage *infra.Storage) *ApplicationSettingsRepositoryImpl {
-	return &ApplicationSettingsRepositoryImpl{Repository: storage.CoreDB.Repository[*model.ApplicationSettings]()}
+func NewApplicationSettingsRepository(db *infra.DB) *ApplicationSettingsRepositoryImpl {
+	return &ApplicationSettingsRepositoryImpl{Repository: db.Repository[*model.ApplicationSettings]()}
 }
 
 var _ ApplicationSettingsRepository = (*ApplicationSettingsRepositoryImpl)(nil)

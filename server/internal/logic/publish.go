@@ -2,6 +2,7 @@ package logic
 
 import (
 	"context"
+	"log/slog"
 	"math"
 	"strconv"
 	"time"
@@ -15,39 +16,35 @@ import (
 	"github.com/yvvlee/kirby/server/internal/repository"
 )
 
-// publishedContentCleaner removes only an obsolete versioned entry. Runtime correctness
-// comes from configs.runtime_version, so cleanup errors must not undo commits.
-type publishedContentCleaner interface {
-	DeletePublishedConfigVersion(ctx context.Context, configID int64, configKey string, runtimeVersion int64) error
-}
-
 type PublishLogic struct {
-	logger       *infra.Logger
+	logger       *slog.Logger
 	configs      repository.ConfigRepository
 	structures   repository.StructureRepository
 	enums        repository.ConfigEnumRepository
 	snapshots    repository.SnapshotRepository
-	permissions  environmentPermissionChecker
+	permissions  permission.Authorizer
 	audits       repository.AuditLogRepository
-	transactions TransactionRunner
-	cache        publishedContentCleaner
+	transactions infra.Transactor
+	runtime      *RuntimeLogic
 }
 
 // NewPublishLogic creates PublishLogic with its configuration dependencies.
 //
-// Parameters: configs reads and writes configuration rows; structures locks and reconciles structure definitions; enums locks and reconciles enum definitions; snapshots reads and writes snapshot rows; permissions checks the caller permissions; audits records successful changes in the transaction; transactions commits state changes and audit events together; cache removes stale published-content cache entries; logger records operational failures.
+// Parameters: configs reads and writes configuration rows; structures locks and reconciles structure definitions; enums locks and reconciles enum definitions; snapshots reads and writes snapshot rows; permissions checks the caller permissions; audits records successful changes in the transaction; transactions commits state changes and audit events together; runtime removes stale published-content cache entries; logger records operational failures.
 // Returns: *PublishLogic.
 // Throws: none.
+//
+//revive:disable-next-line:argument-limit Wire constructors list their injected dependencies explicitly.
 func NewPublishLogic(
 	configs repository.ConfigRepository,
 	structures repository.StructureRepository,
 	enums repository.ConfigEnumRepository,
 	snapshots repository.SnapshotRepository,
-	permissions environmentPermissionChecker,
+	permissions permission.Authorizer,
 	audits repository.AuditLogRepository,
-	transactions TransactionRunner,
-	cache publishedContentCleaner,
-	logger *infra.Logger,
+	transactions infra.Transactor,
+	runtime *RuntimeLogic,
+	logger *slog.Logger,
 ) *PublishLogic {
 	return &PublishLogic{
 		logger:       logger,
@@ -58,7 +55,7 @@ func NewPublishLogic(
 		permissions:  permissions,
 		audits:       audits,
 		transactions: transactions,
-		cache:        cache,
+		runtime:      runtime,
 	}
 }
 
@@ -351,16 +348,16 @@ func validateSnapshot(snapshot *model.Snapshot, config *model.Config) error {
 	if content == nil || content.Config == nil || content.Config.Type == nil || config == nil {
 		return entity.Invalid("snapshot content is incomplete")
 	}
-	if content.Config.Id != config.ID || content.Config.ProjectId != config.ProjectID || content.Config.Key != config.Key {
+	if content.Config.Id != config.ID || content.Config.ProjectID != config.ProjectID || content.Config.Key != config.Key {
 		return entity.Conflict("snapshot content does not belong to config")
 	}
 	for _, item := range content.Structures {
-		if item == nil || item.ConfigId != config.ID {
+		if item == nil || item.ConfigID != config.ID {
 			return entity.Invalid("snapshot structure belongs to another config")
 		}
 	}
 	for _, item := range content.Enums {
-		if item == nil || item.ConfigId != config.ID {
+		if item == nil || item.ConfigID != config.ID {
 			return entity.Invalid("snapshot enum belongs to another config")
 		}
 	}
@@ -378,8 +375,8 @@ type cleanupKey struct {
 }
 
 func (l *PublishLogic) cleanup(ctx context.Context, key cleanupKey) {
-	if err := l.cache.DeletePublishedConfigVersion(ctx, key.configID, key.configKey, key.runtimeVersion); err != nil {
-		l.logger.WithContext(ctx).Errorw("msg", "清理发布后的配置缓存失败", "config_id", key.configID, "config_key", key.configKey, "runtime_version", key.runtimeVersion, "error", err)
+	if err := l.runtime.deletePublishedConfigVersion(ctx, key.configID, key.configKey, key.runtimeVersion); err != nil {
+		l.logger.ErrorContext(ctx, "清理发布后的配置缓存失败", "config_id", key.configID, "config_key", key.configKey, "runtime_version", key.runtimeVersion, "error", err)
 	}
 }
 

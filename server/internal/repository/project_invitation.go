@@ -27,8 +27,8 @@ type ProjectInvitationRepositoryImpl struct {
 // Parameters: dependencies provide persistence and authorization.
 // Returns: the configured component.
 // Throws: none; errors are returned.
-func NewProjectInvitationRepository(storage *infra.Storage) *ProjectInvitationRepositoryImpl {
-	return &ProjectInvitationRepositoryImpl{Repository: storage.CoreDB.Repository[*model.ProjectInvitation]()}
+func NewProjectInvitationRepository(db *infra.DB) *ProjectInvitationRepositoryImpl {
+	return &ProjectInvitationRepositoryImpl{Repository: db.Repository[*model.ProjectInvitation]()}
 }
 
 // GetActive rejects consumed, expired and revoked invitation links at lookup.

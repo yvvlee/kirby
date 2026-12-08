@@ -2,50 +2,104 @@ syntax = "proto3";
 
 package kirby.admin.v1;
 
+import "common/entity.proto";
 import "google/api/annotations.proto";
 import "google/protobuf/empty.proto";
-import "common/entity.proto";
 import "validate/validate.proto";
 
 option go_package = "github.com/yvvlee/kirby/server/api/admin;adminv1";
 
+// Operations for auth.
 service AuthService {
+  // Authenticates a user and creates a session.
   rpc Login(LoginRequest) returns (LoginReply) {
-    option (google.api.http) = {post: "/auth/login", body: "*"};
+    option (google.api.http) = {
+      post: "/auth/login"
+      body: "*"
+    };
   }
+  // Creates a user account and an authenticated session.
   rpc Register(RegisterRequest) returns (LoginReply) {
-    option (google.api.http) = {post: "/auth/register", body: "*"};
+    option (google.api.http) = {
+      post: "/auth/register"
+      body: "*"
+    };
   }
+  // Renews the access token using the refresh session.
   rpc Refresh(google.protobuf.Empty) returns (LoginReply) {
-    option (google.api.http) = {post: "/auth/refresh", body: "*"};
+    option (google.api.http) = {
+      post: "/auth/refresh"
+      body: "*"
+    };
   }
+  // Revokes the current session.
   rpc Logout(google.protobuf.Empty) returns (google.protobuf.Empty) {
-    option (google.api.http) = {post: "/auth/logout", body: "*"};
+    option (google.api.http) = {
+      post: "/auth/logout"
+      body: "*"
+    };
   }
+  // Returns the current authenticated user.
   rpc Me(google.protobuf.Empty) returns (MeReply) {
     option (google.api.http) = {get: "/auth/me"};
   }
 }
 
+// Parameters for login.
 message LoginRequest {
-  string username = 1 [(validate.rules).string = {min_len: 1, max_len: 128}];
-  string password = 2 [(validate.rules).string = {min_len: 1, max_len: 1024}];
+  // Unique account login name.
+  string username = 1 [(validate.rules).string = {
+    min_len: 1
+    max_len: 128
+  }];
+  // Plaintext password supplied over an encrypted transport.
+  string password = 2 [(validate.rules).string = {
+    min_len: 1
+    max_len: 1024
+  }];
 }
 
+// Parameters for register.
 message RegisterRequest {
-  string username = 1 [(validate.rules).string = {min_len: 1, max_len: 128, pattern: "^[A-Za-z0-9][A-Za-z0-9_.-]*$"}];
-  string nickname = 2 [(validate.rules).string = {min_len: 1, max_len: 128}];
-  string email = 3 [(validate.rules).string = {email: true, min_len: 3, max_len: 320}];
-  string password = 4 [(validate.rules).string = {min_bytes: 8, max_bytes: 32, pattern: "^[!-~]+$"}];
+  // Unique account login name.
+  string username = 1 [(validate.rules).string = {
+    min_len: 1
+    max_len: 128
+    pattern: "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+  }];
+  // Display name of the user.
+  string nickname = 2 [(validate.rules).string = {
+    min_len: 1
+    max_len: 128
+  }];
+  // Email address associated with the account.
+  string email = 3 [(validate.rules).string = {
+    email: true
+    min_len: 3
+    max_len: 320
+  }];
+  // Plaintext password supplied over an encrypted transport.
+  string password = 4 [(validate.rules).string = {
+    min_bytes: 8
+    max_bytes: 32
+    pattern: "^[!-~]+$"
+  }];
 }
 
+// Result of login.
 message LoginReply {
-  string access_token = 1;
-  uint32 expires_in = 2;
+  // Short-lived bearer token for authenticated management requests.
+  string accessToken = 1;
+  // Number of seconds until the access token expires.
+  uint32 expiresIn = 2;
+  // The user represented by this response.
   kirby.common.v1.User user = 3;
 }
 
+// Result of me.
 message MeReply {
+  // The user represented by this response.
   kirby.common.v1.User user = 1;
+  // Environments accessible to the current user.
   repeated kirby.common.v1.Environment environments = 2;
 }

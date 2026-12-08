@@ -1,39 +1,14 @@
 package middleware
 
 import (
-	"context"
-
-	"github.com/go-kratos/kratos/v2/errors"
-	kratosmiddleware "github.com/go-kratos/kratos/v2/middleware"
+	kratosmiddleware "github.com/go-kratos/kratos/v3/middleware"
+	"github.com/go-kratos/kratos/v3/middleware/validate"
 )
 
-type validatedRequest interface {
-	Validate() error
-}
-
-// ValidateRequest preserves the generated PGV rules on both HTTP and gRPC requests.
-//
+// ValidateRequest uses the official PGV validator on both transports.
 // Parameters: none.
-// Returns: middleware that validates before invoking the next handler.
-// Throws: returns VALIDATOR bad-request errors with their original validation cause.
+// Returns: middleware preserving VALIDATOR errors and their original causes.
+// Throws: propagates validation and downstream errors.
 func ValidateRequest() kratosmiddleware.Middleware {
-	return func(next kratosmiddleware.Handler) kratosmiddleware.Handler {
-		return func(ctx context.Context, request any) (any, error) {
-			if err := validateRequest(request); err != nil {
-				return nil, err
-			}
-			return next(ctx, request)
-		}
-	}
-}
-
-func validateRequest(request any) error {
-	validator, ok := request.(validatedRequest)
-	if !ok {
-		return nil
-	}
-	if err := validator.Validate(); err != nil {
-		return errors.BadRequest("VALIDATOR", err.Error()).WithCause(err)
-	}
-	return nil
+	return validate.Validator()
 }

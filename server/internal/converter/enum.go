@@ -21,7 +21,7 @@ func EnumToProto(item *model.ConfigEnum) (*commonv1.ConfigEnum, error) {
 	}
 	return &commonv1.ConfigEnum{
 		Id:          item.ID,
-		ConfigId:    item.ConfigID,
+		ConfigID:    item.ConfigID,
 		Key:         item.Key,
 		Name:        item.Name,
 		Description: item.Description,

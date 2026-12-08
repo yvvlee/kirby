@@ -8,7 +8,7 @@ import (
 
 	"github.com/yvvlee/kirby/server/internal/infra"
 
-	kratoshttp "github.com/go-kratos/kratos/v2/transport/http"
+	kratoshttp "github.com/go-kratos/kratos/v3/transport/http"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/repository"
 )
@@ -26,18 +27,20 @@ type ManagedUserStatusUpdate struct {
 
 // AccountChanges coordinates account writes with administrator and session rules.
 type AccountChanges struct {
-	users    repository.UserRepository
-	sessions repository.RefreshTokenRepository
+	transactor infra.Transactor
+	users      repository.UserRepository
+	sessions   repository.RefreshTokenRepository
 }
 
-// NewAccountChanges shares repositories with the caller's transaction.
-// Parameters: users persists accounts; sessions persists refresh tokens.
+// NewAccountChanges shares the database engine so account resets own their transaction.
+// Parameters: users persists accounts; sessions persists refresh tokens; transactor provides transactions.
 // Returns: account mutation operations.
 // Throws: none.
-func NewAccountChanges(users repository.UserRepository, sessions repository.RefreshTokenRepository) *AccountChanges {
+func NewAccountChanges(users repository.UserRepository, sessions repository.RefreshTokenRepository, transactor infra.Transactor) *AccountChanges {
 	return &AccountChanges{
-		users:    users,
-		sessions: sessions,
+		transactor: transactor,
+		users:      users,
+		sessions:   sessions,
 	}
 }
 func (l *AccountChanges) update(ctx context.Context, input ManagedUserUpdate) (*model.User, error) {
@@ -122,10 +125,16 @@ func (l *AccountChanges) requireAnotherAdmin(ctx context.Context, userID int64) 
 }
 
 // ResetSystemAdminPassword changes credentials and revokes sessions without promoting accounts.
-// Parameters: ctx carries the transaction; username selects the administrator; hash is the prepared password hash.
+// Parameters: ctx controls the transaction; username selects the administrator; hash is the prepared password hash.
 // Returns: an authorization or persistence error, or nil.
 // Throws: none.
 func (l *AccountChanges) ResetSystemAdminPassword(ctx context.Context, username, hash string) error {
+	return l.transactor.TX(ctx, func(ctx context.Context) error {
+		return l.resetSystemAdminPassword(ctx, username, hash)
+	})
+}
+
+func (l *AccountChanges) resetSystemAdminPassword(ctx context.Context, username, hash string) error {
 	user, err := l.users.LockByUsername(ctx, username)
 	if err != nil {
 		return err

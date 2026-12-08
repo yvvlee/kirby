@@ -26,8 +26,8 @@ func SnapshotToProto(item *model.Snapshot) (*commonv1.Snapshot, error) {
 	}
 	return &commonv1.Snapshot{
 		Id:          item.ID,
-		ProjectId:   item.ProjectID,
-		ConfigId:    item.ConfigID,
+		ProjectID:   item.ProjectID,
+		ConfigID:    item.ConfigID,
 		ConfigKey:   item.ConfigKey,
 		Description: item.Description,
 		Content:     item.Content,
@@ -54,8 +54,8 @@ func SimpleSnapshotToProto(item *model.Snapshot) (*commonv1.SimpleSnapshot, erro
 	}
 	return &commonv1.SimpleSnapshot{
 		Id:          full.Id,
-		ProjectId:   full.ProjectId,
-		ConfigId:    full.ConfigId,
+		ProjectID:   full.ProjectID,
+		ConfigID:    full.ConfigID,
 		ConfigKey:   full.ConfigKey,
 		Description: full.Description,
 		Status:      full.Status,

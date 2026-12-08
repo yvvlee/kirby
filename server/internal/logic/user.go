@@ -5,28 +5,22 @@ import (
 	"fmt"
 
 	commonv1 "github.com/yvvlee/kirby/server/api/common"
+	"github.com/yvvlee/kirby/server/internal/auth/password"
 	"github.com/yvvlee/kirby/server/internal/converter"
 	"github.com/yvvlee/kirby/server/internal/entity"
+	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
 )
 
-type userAuthorizer interface {
-	RequireSystem(ctx context.Context, userID int64, required string) error
-}
-
-type userPasswordHasher interface {
-	Hash(plainPassword string) (string, error)
-}
-
 type UserLogic struct {
 	accounts     *AccountChanges
 	audits       repository.AuditLogRepository
 	users        repository.UserRepository
-	permissions  userAuthorizer
-	passwords    userPasswordHasher
-	transactions TransactionRunner
+	permissions  permission.Authorizer
+	passwords    password.Hasher
+	transactions infra.Transactor
 }
 
 // NewUserLogic constructs the UserLogic with explicit application dependencies.
@@ -34,12 +28,14 @@ type UserLogic struct {
 // Parameters: audits records account changes; users persists accounts; permissions enforces administrative access; passwords hashes credentials; transactions commits account changes and audits together.
 // Returns: the configured UserLogic.
 // Throws: none.
+//
+//revive:disable-next-line:argument-limit Wire constructors list their injected dependencies explicitly.
 func NewUserLogic(
 	audits repository.AuditLogRepository,
 	users repository.UserRepository,
-	permissions userAuthorizer,
-	passwords userPasswordHasher,
-	transactions TransactionRunner,
+	permissions permission.Authorizer,
+	passwords password.Hasher,
+	transactions infra.Transactor,
 	accounts *AccountChanges,
 ) *UserLogic {
 	return &UserLogic{
@@ -97,10 +93,8 @@ func (l *UserLogic) Create(ctx context.Context, param *entity.UserCreateParam) (
 		PasswordHash:  hash,
 		Enabled:       true,
 		IsSystemAdmin: param.SystemAdmin,
-		Meta: model.Meta{
-			CreatedBy: actor.UserID,
-			UpdatedBy: actor.UserID,
-		},
+		CreatedBy:     actor.UserID,
+		UpdatedBy:     actor.UserID,
 	}
 	if err := l.transactions.TX(ctx, func(txctx context.Context) error {
 		err := writeModel("user", l.users.Insert, txctx, user)

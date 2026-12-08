@@ -17,6 +17,7 @@ import (
 	"github.com/minio/minio-go/v7/pkg/credentials"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/mock/gomock"
 
 	"github.com/yvvlee/kirby/server/internal/conf"
 )
@@ -26,7 +27,9 @@ type fakeS3Object struct {
 	info minio.ObjectInfo
 }
 
-type fakeS3 struct {
+type s3Fixture struct {
+	s3PresignAPI
+	s3InternalAPI
 	presignURL    *url.URL
 	presignFields map[string]string
 	presignErr    error
@@ -48,110 +51,6 @@ type fakeS3 struct {
 	bucketCalls   int
 }
 
-func (fake *fakeS3) PresignedPostPolicy(_ context.Context, policy *minio.PostPolicy) (*url.URL, map[string]string, error) {
-	fake.presignCalls++
-	fake.presignPolicy = policy.String()
-	return fake.presignURL, cloneStringMap(fake.presignFields), fake.presignErr
-}
-
-func (fake *fakeS3) StatObject(_ context.Context, _ string, key string, _ minio.StatObjectOptions) (minio.ObjectInfo, error) {
-	fake.statCalls++
-	if fake.statErr != nil {
-		return minio.ObjectInfo{}, fake.statErr
-	}
-	if fake.objects != nil {
-		stored, found := fake.objects[key]
-		if !found {
-			return minio.ObjectInfo{}, minio.ErrorResponse{
-				Code:       "NoSuchKey",
-				StatusCode: http.StatusNotFound,
-			}
-		}
-		return stored.info, nil
-	}
-	return fake.statInfo, nil
-}
-
-func (fake *fakeS3) OpenObject(_ context.Context, _ string, key, etag string) (io.ReadCloser, error) {
-	fake.openedETag = etag
-	if fake.openErr != nil {
-		return nil, fake.openErr
-	}
-	if fake.objects != nil {
-		stored, found := fake.objects[key]
-		if !found {
-			return nil, minio.ErrorResponse{
-				Code:       "NoSuchKey",
-				StatusCode: http.StatusNotFound,
-			}
-		}
-		if stored.info.ETag != etag {
-			return nil, minio.ErrorResponse{
-				Code:       "PreconditionFailed",
-				StatusCode: http.StatusPreconditionFailed,
-			}
-		}
-		return io.NopCloser(bytes.NewReader(stored.data)), nil
-	}
-	return io.NopCloser(bytes.NewReader(fake.openData)), nil
-}
-
-func (fake *fakeS3) PutObjectIfAbsent(_ context.Context, input objectWriteInput) (minio.UploadInfo, error) {
-	key, source, size, contentType, metadata := input.Key, input.Source, input.Size, input.ContentType, input.Metadata
-	fake.putKey = key
-	if fake.putErr != nil {
-		return minio.UploadInfo{}, fake.putErr
-	}
-	if fake.objects == nil {
-		fake.objects = make(map[string]fakeS3Object)
-	}
-	if _, exists := fake.objects[key]; exists {
-		return minio.UploadInfo{}, minio.ErrorResponse{
-			Code:       "PreconditionFailed",
-			StatusCode: http.StatusPreconditionFailed,
-		}
-	}
-	contents, err := io.ReadAll(source)
-	if err != nil {
-		return minio.UploadInfo{}, err
-	}
-	if int64(len(contents)) != size {
-		return minio.UploadInfo{}, errors.New("source size changed")
-	}
-	etag := "published-etag"
-	lastModified := time.Date(2026, 8, 17, 10, 1, 0, 0, time.UTC)
-	fake.objects[key] = fakeS3Object{
-		data: contents,
-		info: minio.ObjectInfo{
-			Key:          key,
-			ETag:         etag,
-			Size:         size,
-			ContentType:  contentType,
-			UserMetadata: minio.StringMap(metadata),
-			LastModified: lastModified,
-		},
-	}
-	return minio.UploadInfo{
-		Key:          key,
-		ETag:         etag,
-		LastModified: lastModified,
-	}, nil
-}
-
-func (fake *fakeS3) RemoveObject(_ context.Context, _ string, key string, _ minio.RemoveObjectOptions) error {
-	fake.removedKeys = append(fake.removedKeys, key)
-	if fake.removeErr != nil {
-		return fake.removeErr
-	}
-	delete(fake.objects, key)
-	return nil
-}
-
-func (fake *fakeS3) BucketExists(context.Context, string) (bool, error) {
-	fake.bucketCalls++
-	return fake.bucketExists, fake.bucketErr
-}
-
 func TestS3PostPolicyEnforcesProviderMaximum(t *testing.T) {
 	uploadURL, err := url.Parse("https://objects.example.test/bucket")
 	require.NoError(t, err)
@@ -159,7 +58,7 @@ func TestS3PostPolicyEnforcesProviderMaximum(t *testing.T) {
 	require.NoError(t, err)
 	temporaryKey, err := BuildUploadObjectKey(5, 6, testObjectID, ".png")
 	require.NoError(t, err)
-	presign := &fakeS3{
+	presign := newS3Fixture(t, &s3Fixture{
 		presignURL: uploadURL,
 		presignFields: map[string]string{
 			"key":                                    temporaryKey,
@@ -169,10 +68,10 @@ func TestS3PostPolicyEnforcesProviderMaximum(t *testing.T) {
 			"policy":                                 "signed-policy",
 			"x-amz-signature":                        "storage-signature",
 		},
-	}
+	})
 	publicBaseURL, err := url.Parse("https://cdn.example.test/public/kirby")
 	require.NoError(t, err)
-	storage := newS3(&fakeS3{}, presign, "bucket", publicBaseURL)
+	storage := newS3(newS3Fixture(t, &s3Fixture{}), presign, "bucket", publicBaseURL)
 
 	ticket, err := storage.PresignUpload(context.Background(), PresignUploadInput{
 		Key:         key,
@@ -184,8 +83,7 @@ func TestS3PostPolicyEnforcesProviderMaximum(t *testing.T) {
 	assert.Equal(t, temporaryKey, ticket.Key)
 	assert.Equal(t, UploadMethodPost, ticket.Method)
 	assert.Empty(t, ticket.Headers)
-	assert.Equal(t, "/bucket/", ticket.URL)
-	assert.NotContains(t, ticket.URL, uploadURL.Host)
+	assert.Equal(t, uploadURL.String(), ticket.URL)
 	assert.Equal(t, "signed-policy", ticket.FormFields["policy"])
 	assert.Contains(t, presign.presignPolicy, `["content-length-range", 1, 67108864]`)
 	assert.Contains(t, presign.presignPolicy, temporaryKey)
@@ -213,7 +111,7 @@ func TestS3PostTicketNeverContainsManagementOrSecretCredentials(t *testing.T) {
 	require.NoError(t, err)
 	publicBaseURL, err := url.Parse("https://cdn.example.test/kirby")
 	require.NoError(t, err)
-	storage := newS3(&fakeS3{}, presignClient, "bucket", publicBaseURL)
+	storage := newS3(newS3Fixture(t, &s3Fixture{}), presignClient, "bucket", publicBaseURL)
 	key, err := BuildObjectKey(5, 6, testObjectID, ".png")
 	require.NoError(t, err)
 
@@ -240,12 +138,14 @@ func TestS3CompletePublishesImmutableObjectAndReplayConflicts(t *testing.T) {
 	require.NoError(t, err)
 	temporaryKey, err := BuildUploadObjectKey(5, 6, testObjectID, ".png")
 	require.NoError(t, err)
-	internal := &fakeS3{objects: map[string]fakeS3Object{
-		temporaryKey: uploadedObject("first", "first-etag"),
-	}}
+	internal := newS3Fixture(t, &s3Fixture{
+		objects: map[string]fakeS3Object{
+			temporaryKey: uploadedObject("first", "first-etag"),
+		},
+	})
 	publicBaseURL, err := url.Parse("https://cdn.example.test/public/kirby")
 	require.NoError(t, err)
-	storage := newS3(internal, &fakeS3{}, "bucket", publicBaseURL)
+	storage := newS3(internal, newS3Fixture(t, &s3Fixture{}), "bucket", publicBaseURL)
 
 	metadata, err := storage.CompleteUpload(context.Background(), temporaryKey)
 	require.NoError(t, err)
@@ -283,15 +183,15 @@ func TestS3CleanupFailureKeepsPublishedObject(t *testing.T) {
 	require.NoError(t, err)
 	temporaryKey, err := BuildUploadObjectKey(5, 6, testObjectID, ".png")
 	require.NoError(t, err)
-	internal := &fakeS3{
+	internal := newS3Fixture(t, &s3Fixture{
 		objects: map[string]fakeS3Object{
 			temporaryKey: uploadedObject("first", "first-etag"),
 		},
 		removeErr: errors.New("temporary cleanup unavailable"),
-	}
+	})
 	publicBaseURL, err := url.Parse("https://cdn.example.test/kirby")
 	require.NoError(t, err)
-	storage := newS3(internal, &fakeS3{}, "bucket", publicBaseURL)
+	storage := newS3(internal, newS3Fixture(t, &s3Fixture{}), "bucket", publicBaseURL)
 
 	metadata, err := storage.CompleteUpload(context.Background(), temporaryKey)
 	require.NoError(t, err)
@@ -337,7 +237,7 @@ func TestMinioConditionalPublisherSendsIfNoneMatch(t *testing.T) {
 }
 
 func TestNewS3UsesSingleProviderClientAndOptionalCDNAddress(t *testing.T) {
-	storage, err := NewS3(conf.S3Config{
+	storage, err := NewS3Storage(conf.S3Config{
 		Endpoint:      "minio:9000",
 		Region:        "us-east-1",
 		Bucket:        "kirby",
@@ -360,13 +260,13 @@ func TestNewS3UsesSingleProviderClientAndOptionalCDNAddress(t *testing.T) {
 		ExpiresIn:   time.Minute,
 	})
 	require.NoError(t, err)
-	assert.Equal(t, "/kirby/", ticket.URL)
+	assert.Equal(t, "http://minio:9000/kirby/", ticket.URL)
 	assert.NotEmpty(t, ticket.FormFields["policy"])
 	assert.NotEmpty(t, ticket.FormFields["x-amz-signature"])
 }
 
 func TestNewS3DefaultsPublicObjectsToSameOriginBucketProxy(t *testing.T) {
-	storage, err := NewS3(conf.S3Config{
+	storage, err := NewS3Storage(conf.S3Config{
 		Endpoint:  "minio:9000",
 		Region:    "us-east-1",
 		Bucket:    "kirby",
@@ -384,8 +284,8 @@ func TestNewS3DefaultsPublicObjectsToSameOriginBucketProxy(t *testing.T) {
 		ExpiresIn:   time.Minute,
 	})
 	require.NoError(t, err)
-	assert.Equal(t, "/kirby/", ticket.URL)
-	assert.NotContains(t, ticket.URL, "minio:9000")
+	assert.Equal(t, "http://minio:9000/kirby/", ticket.URL)
+	assert.Contains(t, ticket.URL, "minio:9000")
 	assert.NotEmpty(t, ticket.FormFields["policy"])
 }
 
@@ -394,12 +294,12 @@ func TestS3CompletedObjectUsesRelativeURLWithoutPublicBase(t *testing.T) {
 	require.NoError(t, err)
 	temporaryKey, err := BuildUploadObjectKey(5, 6, testObjectID, ".png")
 	require.NoError(t, err)
-	internal := &fakeS3{
+	internal := newS3Fixture(t, &s3Fixture{
 		objects: map[string]fakeS3Object{
 			temporaryKey: uploadedObject("first", "first-etag"),
 		},
-	}
-	storage := newS3(internal, &fakeS3{}, "bucket", &url.URL{})
+	})
+	storage := newS3(internal, newS3Fixture(t, &s3Fixture{}), "bucket", &url.URL{})
 	metadata, err := storage.CompleteUpload(context.Background(), temporaryKey)
 	require.NoError(t, err)
 	assert.Equal(t, "/bucket/"+finalKey, metadata.URL)
@@ -409,8 +309,8 @@ func TestS3CompletedObjectUsesRelativeURLWithoutPublicBase(t *testing.T) {
 }
 
 func TestS3BucketCheckUsesOnlyInternalClient(t *testing.T) {
-	internal := &fakeS3{bucketExists: true}
-	presign := &fakeS3{bucketExists: false}
+	internal := newS3Fixture(t, &s3Fixture{bucketExists: true})
+	presign := newS3Fixture(t, &s3Fixture{bucketExists: false})
 	publicBaseURL, err := url.Parse("https://cdn.example.test/kirby")
 	require.NoError(t, err)
 	storage := newS3(internal, presign, "bucket", publicBaseURL)
@@ -425,15 +325,17 @@ func TestS3BucketCheckUsesOnlyInternalClient(t *testing.T) {
 func TestS3CompleteRejectsMetadataMismatch(t *testing.T) {
 	temporaryKey, err := BuildUploadObjectKey(5, 6, testObjectID, ".png")
 	require.NoError(t, err)
-	fake := &fakeS3{statInfo: minio.ObjectInfo{
-		Size:        5,
-		ETag:        "etag",
-		ContentType: "image/jpeg",
-		UserMetadata: minio.StringMap{
-			"Kirby-Declared-Size":         "4",
-			"Kirby-Declared-Content-Type": "image/png",
+	fake := newS3Fixture(t, &s3Fixture{
+		statInfo: minio.ObjectInfo{
+			Size:        5,
+			ETag:        "etag",
+			ContentType: "image/jpeg",
+			UserMetadata: minio.StringMap{
+				"Kirby-Declared-Size":         "4",
+				"Kirby-Declared-Content-Type": "image/png",
+			},
 		},
-	}}
+	})
 	publicBaseURL, err := url.Parse("https://cdn.example.test/kirby")
 	require.NoError(t, err)
 	storage := newS3(fake, fake, "bucket", publicBaseURL)
@@ -445,7 +347,7 @@ func TestS3ErrorsDoNotLeakEndpointOrSignedPolicy(t *testing.T) {
 	key, err := BuildObjectKey(5, 6, testObjectID, ".png")
 	require.NoError(t, err)
 	leaking := errors.New("request failed https://internal-storage:9000/bucket/key?policy=secret")
-	fake := &fakeS3{presignErr: leaking}
+	fake := newS3Fixture(t, &s3Fixture{presignErr: leaking})
 	publicBaseURL, err := url.Parse("https://cdn.example.test/kirby")
 	require.NoError(t, err)
 	storage := newS3(fake, fake, "bucket", publicBaseURL)
@@ -462,11 +364,156 @@ func TestS3ErrorsDoNotLeakEndpointOrSignedPolicy(t *testing.T) {
 }
 
 func TestS3DeleteIncompleteValidatesKey(t *testing.T) {
-	fake := &fakeS3{}
+	fake := newS3Fixture(t, &s3Fixture{})
 	publicBaseURL, err := url.Parse("https://cdn.example.test/kirby")
 	require.NoError(t, err)
 	storage := newS3(fake, fake, "bucket", publicBaseURL)
 	err = storage.DeleteIncomplete(context.Background(), "../../forged")
 	require.Error(t, err)
 	assert.Empty(t, fake.removedKeys)
+}
+
+func TestNewS3SignsForBrowserEndpoint(t *testing.T) {
+	storage, err := NewS3Storage(conf.S3Config{
+		Endpoint:       "minio:9000",
+		UploadEndpoint: "https://uploads.example.test",
+		Region:         "us-east-1",
+		Bucket:         "kirby",
+		AccessKey:      "access-key",
+		SecretKey:      "secret-key",
+	})
+	require.NoError(t, err)
+	key, err := BuildObjectKey(5, 6, testObjectID, ".png")
+	require.NoError(t, err)
+	ticket, err := storage.PresignUpload(context.Background(), PresignUploadInput{
+		Key:         key,
+		ContentType: "image/png",
+		Size:        4,
+		ExpiresIn:   time.Minute,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "https://uploads.example.test/kirby/", ticket.URL)
+	assert.NotEmpty(t, ticket.FormFields["x-amz-signature"])
+	assert.Equal(t, "minio:9000", storage.internalClient.(*minioInternalClient).EndpointURL().Host)
+}
+func newS3Fixture(t *testing.T, state *s3Fixture) *s3Fixture {
+	t.Helper()
+	m := NewMockS3TestAPI(gomock.NewController(t))
+	state.MockS3TestAPI = m
+	m.EXPECT().PresignedPostPolicy(gomock.Any(), gomock.Any()).DoAndReturn(func(
+		_ context.Context,
+		policy *minio.PostPolicy,
+	) (*url.URL, map[string]string, error) {
+		state.presignCalls++
+		state.presignPolicy = policy.String()
+		return state.presignURL, cloneStringMap(state.presignFields), state.presignErr
+	}).AnyTimes()
+	m.EXPECT().StatObject(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(
+		_ context.Context,
+		_ string,
+		key string,
+		_ minio.StatObjectOptions,
+	) (minio.ObjectInfo, error) {
+		state.statCalls++
+		if state.statErr != nil {
+			return minio.ObjectInfo{}, state.statErr
+		}
+		if state.objects != nil {
+			stored, found := state.objects[key]
+			if !found {
+				return minio.ObjectInfo{}, minio.ErrorResponse{
+					Code:       "NoSuchKey",
+					StatusCode: http.StatusNotFound,
+				}
+			}
+			return stored.info, nil
+		}
+		return state.statInfo, nil
+	}).AnyTimes()
+	m.EXPECT().OpenObject(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(
+		_ context.Context,
+		_ string,
+		key, etag string,
+	) (io.ReadCloser, error) {
+		state.openedETag = etag
+		if state.openErr != nil {
+			return nil, state.openErr
+		}
+		if state.objects != nil {
+			stored, found := state.objects[key]
+			if !found {
+				return nil, minio.ErrorResponse{
+					Code:       "NoSuchKey",
+					StatusCode: http.StatusNotFound,
+				}
+			}
+			if stored.info.ETag != etag {
+				return nil, minio.ErrorResponse{
+					Code:       "PreconditionFailed",
+					StatusCode: http.StatusPreconditionFailed,
+				}
+			}
+			return io.NopCloser(bytes.NewReader(stored.data)), nil
+		}
+		return io.NopCloser(bytes.NewReader(state.openData)), nil
+	}).AnyTimes()
+	m.EXPECT().PutObjectIfAbsent(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, input objectWriteInput) (minio.UploadInfo, error) {
+		key, source, size, contentType, metadata := input.Key, input.Source, input.Size, input.ContentType, input.Metadata
+		state.putKey = key
+		if state.putErr != nil {
+			return minio.UploadInfo{}, state.putErr
+		}
+		if state.objects == nil {
+			state.objects = make(map[string]fakeS3Object)
+		}
+		if _, exists := state.objects[key]; exists {
+			return minio.UploadInfo{}, minio.ErrorResponse{
+				Code:       "PreconditionFailed",
+				StatusCode: http.StatusPreconditionFailed,
+			}
+		}
+		contents, err := io.ReadAll(source)
+		if err != nil {
+			return minio.UploadInfo{}, err
+		}
+		if int64(len(contents)) != size {
+			return minio.UploadInfo{}, errors.New("source size changed")
+		}
+		etag := "published-etag"
+		lastModified := time.Date(2026, 8, 17, 10, 1, 0, 0, time.UTC)
+		state.objects[key] = fakeS3Object{
+			data: contents,
+			info: minio.ObjectInfo{
+				Key:          key,
+				ETag:         etag,
+				Size:         size,
+				ContentType:  contentType,
+				UserMetadata: minio.StringMap(metadata),
+				LastModified: lastModified,
+			},
+		}
+		return minio.UploadInfo{
+			Key:          key,
+			ETag:         etag,
+			LastModified: lastModified,
+		}, nil
+	}).AnyTimes()
+	m.EXPECT().RemoveObject(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(
+		_ context.Context,
+		_ string,
+		key string,
+		_ minio.RemoveObjectOptions,
+	) error {
+		state.removedKeys = append(state.removedKeys, key)
+		if state.removeErr != nil {
+			return state.removeErr
+		}
+		delete(state.objects, key)
+		return nil
+	}).AnyTimes()
+	m.EXPECT().BucketExists(gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, string) (bool, error) {
+		state.bucketCalls++
+		return state.bucketExists, state.bucketErr
+	}).AnyTimes()
+	return state
 }

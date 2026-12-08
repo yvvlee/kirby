@@ -34,12 +34,12 @@ type ProjectRepositoryImpl struct {
 
 // NewProjectRepository creates ProjectRepositoryImpl with its shared database engine.
 //
-// Parameters: storage supplies the shared database engine.
+// Parameters: db supplies the shared database engine.
 // Returns: *ProjectRepositoryImpl.
 // Throws: none.
-func NewProjectRepository(storage *infra.Storage) *ProjectRepositoryImpl {
+func NewProjectRepository(db *infra.DB) *ProjectRepositoryImpl {
 	return &ProjectRepositoryImpl{
-		Repository: storage.CoreDB.Repository[*model.Project](),
+		Repository: db.Repository[*model.Project](),
 	}
 }
 
@@ -116,7 +116,9 @@ var _ ProjectRepository = (*ProjectRepositoryImpl)(nil)
 
 // scope selects only this model’s columns so joined rows cannot overwrite its fields.
 func (r *ProjectRepositoryImpl) scope() *lorm.SelectStmt[*model.Project] {
-	return r.Engine().Query[*model.Project]().Select("p.*").From("projects AS p").
+	return r.Engine().Query[*model.Project]().
+		Select("p.*").
+		From("projects AS p").
 		InnerJoin("environments AS e ON e.project_id = p.id")
 }
 
@@ -126,7 +128,9 @@ func (r *ProjectRepositoryImpl) scope() *lorm.SelectStmt[*model.Project] {
 // Returns: the locked project, nil when absent, or a database error.
 // Throws: none; failures are returned as errors.
 func (r *ProjectRepositoryImpl) FindRuntimeProject(ctx context.Context, environmentID, projectID int64) (*model.Project, error) {
-	project, found, err := r.Engine().Query[*model.Project]().From("projects p").Select("p.*").
+	project, found, err := r.Engine().Query[*model.Project]().
+		Select("p.*").
+		From("projects p").
 		InnerJoin("environments e ON e.project_id = p.id AND e.enabled = TRUE").
 		Where(builder.Eq{
 			"p.id": projectID,

@@ -36,12 +36,12 @@ type PermissionRepositoryImpl struct {
 
 // NewPermissionRepository binds the PermissionRepository to the application database.
 //
-// Parameters: storage supplies the shared CoreDB engine and its transaction context.
+// Parameters: db supplies the shared database engine and its transaction context.
 // Returns: the configured PermissionRepository.
 // Throws: none.
-func NewPermissionRepository(storage *infra.Storage) *PermissionRepositoryImpl {
+func NewPermissionRepository(db *infra.DB) *PermissionRepositoryImpl {
 	return &PermissionRepositoryImpl{
-		Repository: storage.CoreDB.Repository[*model.ProjectMember](),
+		Repository: db.Repository[*model.ProjectMember](),
 	}
 }
 
@@ -121,7 +121,9 @@ func (r *PermissionRepositoryImpl) enabledUser(ctx context.Context, userID int64
 // Returns: stored permission points, or a database error.
 // Throws: none; failures are returned as errors.
 func (r *PermissionRepositoryImpl) PointsForUserEnvironment(ctx context.Context, userID, environmentID int64) ([]string, error) {
-	grants, err := r.Engine().Query[*model.EnvironmentPermissionGrant]().From("environment_permission_grants epg").Select("epg.*").
+	grants, err := r.Engine().Query[*model.EnvironmentPermissionGrant]().
+		Select("epg.*").
+		From("environment_permission_grants epg").
 		InnerJoin("environments e ON e.id = epg.environment_id").
 		InnerJoin("project_members pm ON pm.project_id = e.project_id AND pm.role = epg.role").
 		Where(builder.Eq{

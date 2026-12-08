@@ -43,8 +43,8 @@ func (s *StructureService) CreateStructure(ctx context.Context, request *adminv1
 	}
 	item, err := s.structureLogic.Create(ctx, &entity.CreateStructureParam{
 		Actor:         actor,
-		EnvironmentID: request.EnvironmentId,
-		ConfigID:      request.ConfigId,
+		EnvironmentID: request.EnvironmentID,
+		ConfigID:      request.ConfigID,
 		Key:           request.Key,
 		Name:          request.Name,
 		Description:   request.Description,
@@ -67,7 +67,7 @@ func (s *StructureService) UpdateStructure(ctx context.Context, request *adminv1
 	}
 	item, err := s.structureLogic.Update(ctx, &entity.UpdateStructureParam{
 		Actor:         actor,
-		EnvironmentID: request.EnvironmentId,
+		EnvironmentID: request.EnvironmentID,
 		StructureID:   request.Id,
 		Key:           request.Key,
 		Name:          request.Name,
@@ -93,10 +93,10 @@ func (s *StructureService) ListStructure(ctx context.Context, request *adminv1.L
 	}
 	items, err := s.structureLogic.List(ctx, &entity.ListStructureParam{
 		Actor:         actor,
-		EnvironmentID: request.EnvironmentId,
-		ProjectID:     request.ProjectId,
-		ConfigID:      request.ConfigId,
-		IgnoreID:      request.IgnoreDependencyId,
+		EnvironmentID: request.EnvironmentID,
+		ProjectID:     request.ProjectID,
+		ConfigID:      request.ConfigID,
+		IgnoreID:      request.IgnoreDependencyID,
 	})
 	if err != nil {
 		return nil, apiError(err)
@@ -114,7 +114,7 @@ func (s *StructureService) DeleteStructure(ctx context.Context, request *adminv1
 	if err != nil {
 		return nil, apiError(err)
 	}
-	if err := s.structureLogic.Delete(ctx, actor, request.EnvironmentId, request.Id); err != nil {
+	if err := s.structureLogic.Delete(ctx, actor, request.EnvironmentID, request.Id); err != nil {
 		return nil, apiError(err)
 	}
 	return &emptypb.Empty{}, nil

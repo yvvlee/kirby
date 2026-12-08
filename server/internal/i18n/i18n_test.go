@@ -5,7 +5,7 @@ import (
 	"sync"
 	"testing"
 
-	kratoserrors "github.com/go-kratos/kratos/v2/errors"
+	kratoserrors "github.com/go-kratos/kratos/v3/errors"
 	"github.com/stretchr/testify/require"
 )
 

@@ -1,20 +1,17 @@
-package kirby
+package main
 
 import (
 	"context"
 	"crypto/rand"
 	"fmt"
-	"io"
+	"log/slog"
 	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/yvvlee/kirby/server/internal/auth/password"
 	"github.com/yvvlee/kirby/server/internal/auth/passwordpolicy"
-	"github.com/yvvlee/kirby/server/internal/conf"
-	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/logic"
-	"github.com/yvvlee/kirby/server/internal/repository"
 )
 
 func newResetAdminPasswordCommand() *cobra.Command {
@@ -22,13 +19,13 @@ func newResetAdminPasswordCommand() *cobra.Command {
 	command := &cobra.Command{
 		Use:   "reset-admin-password",
 		Short: "Reset an existing system administrator's password",
-		Long:  "Generate a random password for an existing system administrator and print it after saving successfully.",
+		Long:  "Generate a random password for an existing system administrator and log it after saving successfully.",
 		Args:  cobra.NoArgs,
 		RunE: func(command *cobra.Command, _ []string) error {
 			if strings.TrimSpace(username) == "" {
 				return fmt.Errorf("administrator username is required")
 			}
-			return runResetAdminPassword(command.Context(), command.OutOrStdout(), command.ErrOrStderr(), strings.ToLower(strings.TrimSpace(username)))
+			return runResetAdminPassword(command.Context(), strings.ToLower(strings.TrimSpace(username)))
 		},
 	}
 	command.Flags().StringVar(&username, "username", "", "existing system administrator username")
@@ -44,47 +41,34 @@ func randomAdminPassword() string {
 	}
 }
 
-func runResetAdminPassword(ctx context.Context, stdout, stderr io.Writer, username string) error {
-	cfg, cleanup, err := conf.NewConfig()
-	if err != nil {
-		return err
-	}
-	defer cleanup()
-	store, closeStore, err := openAdminStorage(ctx, cfg, stderr)
-	if err != nil {
-		return err
-	}
-	defer closeStore()
-	plain := randomAdminPassword()
-	hash, err := password.NewDefault().Hash(plain)
-	if err != nil {
-		return err
-	}
-	users := logic.NewAccountChanges(repository.NewUserRepository(store), repository.NewRefreshTokenRepository(store))
-	err = store.CoreDB.TX(ctx, func(txctx context.Context) error {
-		return users.ResetSystemAdminPassword(txctx, username, hash)
-	})
-	if err != nil {
-		return err
-	}
-	_, err = fmt.Fprintf(stdout, "Password reset for system administrator %q.\nPassword: %s\n", username, plain)
-	return err
+type adminPasswordReset struct {
+	Accounts *logic.AccountChanges
+	Hasher   password.Hasher
+	Logger   *slog.Logger
 }
 
-func openAdminStorage(ctx context.Context, cfg *conf.Config, stderr io.Writer) (*infra.Storage, func(), error) {
-	logger, err := infra.NewLoggerWithWriter(stderr, cfg.Log)
+func runResetAdminPassword(ctx context.Context, username string) error {
+	dependencies, cleanup, err := wireAdminPasswordReset(ctx)
 	if err != nil {
-		return nil, nil, err
+		return fmt.Errorf("initialize administrator password reset: %w", err)
 	}
-	engine, cleanupEngine, err := infra.NewCoreEngine(ctx, cfg, infra.NewDBLogger(logger))
+	defer cleanup()
+	plain, err := dependencies.reset(ctx, username)
 	if err != nil {
-		_ = logger.Close()
-		return nil, nil, err
+		return fmt.Errorf("reset administrator password: %w", err)
 	}
-	return &infra.Storage{CoreDB: engine}, func() {
-		cleanupEngine()
-		if err := logger.Close(); err != nil {
-			_, _ = fmt.Fprintf(stderr, "close logger: %v\n", err)
-		}
-	}, nil
+	dependencies.Logger.InfoContext(ctx, "System administrator password reset", "username", username, "password", plain)
+	return nil
+}
+
+func (r *adminPasswordReset) reset(ctx context.Context, username string) (string, error) {
+	plain := randomAdminPassword()
+	hash, err := r.Hasher.Hash(plain)
+	if err != nil {
+		return "", err
+	}
+	if err := r.Accounts.ResetSystemAdminPassword(ctx, username, hash); err != nil {
+		return "", err
+	}
+	return plain, nil
 }

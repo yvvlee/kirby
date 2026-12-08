@@ -39,11 +39,11 @@ func (s *ImportService) ImportSnapshot(ctx context.Context, request *adminv1.Imp
 	}
 	result, err := s.importLogic.Import(ctx, &entity.ImportSnapshotParam{
 		Actor:               actor,
-		SourceEnvironmentID: request.SourceEnvironmentId,
-		SourceSnapshotID:    request.SourceSnapshotId,
-		TargetEnvironmentID: request.TargetEnvironmentId,
-		TargetProjectID:     request.TargetProjectId,
-		TargetConfigID:      request.TargetConfigId,
+		SourceEnvironmentID: request.SourceEnvironmentID,
+		SourceSnapshotID:    request.SourceSnapshotID,
+		TargetEnvironmentID: request.TargetEnvironmentID,
+		TargetProjectID:     request.TargetProjectID,
+		TargetConfigID:      request.TargetConfigID,
 		Description:         request.Description,
 		Tags:                request.Tags,
 		IdempotencyKey:      request.IdempotencyKey,

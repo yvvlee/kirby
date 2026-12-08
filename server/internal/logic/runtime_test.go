@@ -9,12 +9,14 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/mock/gomock"
 
 	commonv1 "github.com/yvvlee/kirby/server/api/common"
 	credential "github.com/yvvlee/kirby/server/internal/auth/api_key"
 	"github.com/yvvlee/kirby/server/internal/entity"
+	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/model"
-	"github.com/yvvlee/kirby/server/internal/repository"
+	"github.com/yvvlee/kirby/server/internal/repository/mock_repository"
 	"github.com/yvvlee/kirby/server/internal/testutil/cachetest"
 )
 
@@ -36,48 +38,10 @@ func (s *runtimeState) tx(_ context.Context, operation func(context.Context) err
 	return operation(context.Background())
 }
 
-type stateRepository struct {
-	repository.ProjectAPIKeyRepository
+type stateRepositoryFixture struct {
+	*mock_repository.MockProjectAPIKeyRepository
+
 	state *runtimeState
-}
-
-func (r stateRepository) LockRuntimeCredential(_ context.Context, secretHash []byte) (*model.ProjectAPIKey, error) {
-	if !bytes.Equal(secretHash, r.state.key.SecretHash) {
-		return nil, nil
-	}
-	clone := r.state.key
-	clone.SecretHash = append([]byte(nil), r.state.key.SecretHash...)
-	return &clone, nil
-}
-
-func (r runtimeProjects) FindRuntimeProject(context.Context, int64, int64) (*model.Project, error) {
-	clone := r.state.project
-	if r.state.projectMissing {
-		return nil, nil
-	}
-	return &clone, nil
-}
-
-func (r runtimeConfigs) FindRuntimeConfig(_ context.Context, environmentID, projectID int64, key string) (*model.Config, error) {
-	r.state.configReads++
-	if environmentID != r.state.config.EnvironmentID || projectID != r.state.config.ProjectID || key != r.state.config.Key {
-		return nil, nil
-	}
-	clone := r.state.config
-	return &clone, nil
-}
-
-func (r runtimeSnapshots) FindReleasedSnapshot(context.Context, int64, int64) (*model.Snapshot, error) {
-	r.state.snapshotReads++
-	clone := r.state.snapshot
-	return &clone, nil
-}
-
-func (r stateRepository) MarkUsed(context.Context, []byte, time.Time) (rowsAffected int64, err error) {
-	r.state.mu.Lock()
-	r.state.used++
-	r.state.mu.Unlock()
-	return
 }
 
 func snapshotContent(t *testing.T, value string) string {
@@ -86,7 +50,7 @@ func snapshotContent(t *testing.T, value string) string {
 	content, err := entity.EncodeConfigSnapshot(&entity.ConfigSnapshot{
 		Config: &commonv1.Config{
 			Id:        10,
-			ProjectId: 20,
+			ProjectID: 20,
 			Key:       "feature",
 			Type:      fieldType,
 			Value:     value,
@@ -103,7 +67,7 @@ func snapshotContent(t *testing.T, value string) string {
 	return content
 }
 
-func newRuntimeFixture(t *testing.T) (*credential.Manager, *runtimeState, string, *ContentCache) {
+func newRuntimeFixture(t *testing.T) (*credential.Manager, *runtimeState, string, infra.Cache) {
 	t.Helper()
 	manager, err := credential.New("01234567890123456789012345678901")
 	require.NoError(t, err)
@@ -134,14 +98,25 @@ func newRuntimeFixture(t *testing.T) (*credential.Manager, *runtimeState, string
 			Content:   snapshotContent(t, `"one"`),
 		},
 	}
-	contentCache := NewContentCache(cachetest.New(t))
+	contentCache := cachetest.New(t)
 	return manager, state, generated.Full, contentCache
 }
 
-func newRuntimeLogic(t *testing.T, manager *credential.Manager, state *runtimeState, contentCache *ContentCache) *RuntimeLogic {
+func newRuntimeLogic(t *testing.T, manager *credential.Manager, state *runtimeState, contentCache infra.Cache) *RuntimeLogic {
 	t.Helper()
-	store := transactionFunc(state.tx)
-	return NewRuntimeLogic(stateRepository{state: state}, manager, store, contentCache, runtimeProjects{state: state}, runtimeConfigs{state: state}, runtimeSnapshots{state: state})
+	store := state.tx
+
+	container := newTestContainer(t)
+
+	(&stateRepositoryFixture{state: state}).configure(t, container.RuntimeLogic.repository.(*mock_repository.MockProjectAPIKeyRepository))
+	container.RuntimeLogic.credentials = manager
+	container.injectTransactions(store)
+	container.injectCache(contentCache)
+
+	(&runtimeProjectsFixture{state: state}).configure(t, container.RuntimeLogic.projects.(*mock_repository.MockProjectRepository))
+	(&runtimeConfigsFixture{state: state}).configure(t, container.RuntimeLogic.configs.(*mock_repository.MockConfigRepository))
+	(&runtimeSnapshotsFixture{state: state}).configure(t, container.RuntimeLogic.snapshots.(*mock_repository.MockSnapshotRepository))
+	return container.RuntimeLogic
 }
 
 func TestRuntimeReadsDatabaseVersionBeforeSharedCache(t *testing.T) {
@@ -191,12 +166,14 @@ func TestRuntimeRejectsRotatedAndRevokedKeys(t *testing.T) {
 	assert.ErrorIs(t, err, ErrUnauthenticated)
 }
 
-func TestContentCacheCleanerDeletesOnlyRequestedVersion(t *testing.T) {
+func TestRuntimeReloadsContentAfterCacheDeletion(t *testing.T) {
 	manager, state, full, contentCache := newRuntimeFixture(t)
 	logicLayer := newRuntimeLogic(t, manager, state, contentCache)
 	_, err := logicLayer.Read(context.Background(), full, "feature")
 	require.NoError(t, err)
-	require.NoError(t, contentCache.DeletePublishedConfigVersion(context.Background(), state.config.ID, "feature", 1))
+	container := newTestContainer(t)
+	container.injectCache(contentCache)
+	require.NoError(t, (container.RuntimeLogic).deletePublishedConfigVersion(context.Background(), state.config.ID, "feature", 1))
 
 	_, err = logicLayer.Read(context.Background(), full, "feature")
 	require.NoError(t, err)
@@ -229,8 +206,7 @@ func TestRuntimeCacheIsolatesSameProjectAndKeyAcrossEnvironments(t *testing.T) {
 	secondLogic := newRuntimeLogic(t, manager, second, shared)
 	_, err := firstLogic.Read(context.Background(), full, first.config.Key)
 	require.NoError(t, err)
-	// An invalid sibling snapshot must be examined, never bypassed by the first environment's cache.
-	second.snapshot.Content = "invalid snapshot"
+	// An invalid sibling snapshot must be examined, never bypassed by the first environment's cache.second.snapshot.Content = "invalid snapshot"
 	_, err = secondLogic.Read(context.Background(), full, second.config.Key)
 	require.Error(t, err)
 	require.Equal(t, 1, second.snapshotReads)
@@ -249,7 +225,7 @@ func TestRuntimeCredentialDeterminesProjectAndEnvironment(t *testing.T) {
 	decoded, err := entity.DecodeConfigSnapshot(second.snapshot.Content)
 	require.NoError(t, err)
 	decoded.Config.Id = second.config.ID
-	decoded.Config.ProjectId = second.config.ProjectID
+	decoded.Config.ProjectID = second.config.ProjectID
 	decoded.Config.Value = `"other-environment"`
 	second.snapshot.Content, err = entity.EncodeConfigSnapshot(decoded)
 	require.NoError(t, err)
@@ -276,17 +252,75 @@ func TestRuntimeRejectsUnavailableCredentialScopeBeforeCache(t *testing.T) {
 	assert.Equal(t, 1, state.configReads)
 }
 
-type runtimeProjects struct {
-	repository.ProjectRepository
+type runtimeProjectsFixture struct {
+	*mock_repository.MockProjectRepository
+
 	state *runtimeState
 }
 
-type runtimeConfigs struct {
-	repository.ConfigRepository
+type runtimeConfigsFixture struct {
+	*mock_repository.MockConfigRepository
+
 	state *runtimeState
 }
 
-type runtimeSnapshots struct {
-	repository.SnapshotRepository
+type runtimeSnapshotsFixture struct {
+	*mock_repository.MockSnapshotRepository
+
 	state *runtimeState
+}
+
+func (state *stateRepositoryFixture) configure(t *testing.T, m *mock_repository.MockProjectAPIKeyRepository) {
+	t.Helper()
+
+	state.MockProjectAPIKeyRepository = m
+	m.EXPECT().LockRuntimeCredential(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, secretHash []byte) (*model.ProjectAPIKey, error) {
+		if !bytes.Equal(secretHash, state.state.key.SecretHash) {
+			return nil, nil
+		}
+		clone := state.state.key
+		clone.SecretHash = append([]byte(nil), state.state.key.SecretHash...)
+		return &clone, nil
+	}).AnyTimes()
+	m.EXPECT().MarkUsed(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, []byte, time.Time) (rowsAffected int64, err error) {
+		state.state.mu.Lock()
+		state.state.used++
+		state.state.mu.Unlock()
+		return
+	}).AnyTimes()
+}
+func (state *runtimeConfigsFixture) configure(t *testing.T, m *mock_repository.MockConfigRepository) {
+	t.Helper()
+
+	state.MockConfigRepository = m
+	m.EXPECT().FindRuntimeConfig(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, environmentID, projectID int64, key string) (*model.Config, error) {
+		state.state.configReads++
+		if environmentID != state.state.config.EnvironmentID || projectID != state.state.config.ProjectID || key != state.state.config.Key {
+			return nil, nil
+		}
+		clone := state.state.config
+		return &clone, nil
+	}).AnyTimes()
+}
+func (state *runtimeSnapshotsFixture) configure(t *testing.T, m *mock_repository.MockSnapshotRepository) {
+	t.Helper()
+
+	state.MockSnapshotRepository = m
+	m.EXPECT().FindReleasedSnapshot(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, int64, int64) (*model.Snapshot, error) {
+		state.state.snapshotReads++
+		clone := state.state.snapshot
+		return &clone, nil
+	}).AnyTimes()
+}
+func (state *runtimeProjectsFixture) configure(t *testing.T, m *mock_repository.MockProjectRepository) {
+	t.Helper()
+
+	state.MockProjectRepository = m
+	m.EXPECT().FindRuntimeProject(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, int64, int64) (*model.Project, error) {
+		clone := state.state.project
+		if state.state.projectMissing {
+			return nil, nil
+		}
+		return &clone, nil
+	}).AnyTimes()
 }

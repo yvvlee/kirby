@@ -7,35 +7,30 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+	"go.uber.org/mock/gomock"
 
 	authjwt "github.com/yvvlee/kirby/server/internal/auth/jwt"
 	"github.com/yvvlee/kirby/server/internal/auth/password"
 	authsession "github.com/yvvlee/kirby/server/internal/auth/session"
 	"github.com/yvvlee/kirby/server/internal/conf"
-	"github.com/yvvlee/kirby/server/internal/infra/cache"
+	"github.com/yvvlee/kirby/server/internal/infra"
+	"github.com/yvvlee/kirby/server/internal/infra/mock_infra"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/repository"
+	"github.com/yvvlee/kirby/server/internal/repository/mock_repository"
 	"github.com/yvvlee/kirby/server/internal/testutil/cachetest"
 )
 
-type authTestUsers struct {
-	repository.UserRepository
+type authTestUsersFixture struct {
+	*mock_repository.MockUserRepository
+
 	user                   *model.User
 	previousHash, nextHash string
 }
 
-func (r *authTestUsers) FindByIdentifier(context.Context, string) (*model.User, error) {
-	user := *r.user
-	return &user, nil
-}
+type authTestRefreshTokensFixture struct {
+	*mock_repository.MockRefreshTokenRepository
 
-func (r *authTestUsers) UpdatePasswordHash(_ context.Context, _ int64, previous, next string) (rowsAffected int64, err error) {
-	r.previousHash, r.nextHash = previous, next
-	return
-}
-
-type authTestRefreshTokens struct {
-	repository.RefreshTokenRepository
 	created     *model.RefreshToken
 	rotateErr   error
 	revokeErr   error
@@ -43,31 +38,7 @@ type authTestRefreshTokens struct {
 	revokedAt   time.Time
 }
 
-func (*authTestUsers) TouchLogin(context.Context, int64, time.Time) (int64, error) { return 1, nil }
-func (r *authTestRefreshTokens) Insert(_ context.Context, token *model.RefreshToken) (int64, error) {
-	r.created = token
-	return 1, nil
-}
-func (r *authTestRefreshTokens) LockByHash(_ context.Context, hash []byte) (*model.RefreshToken, error) {
-	r.revokedHash = hash
-	if r.rotateErr == repository.ErrRefreshTokenReplay {
-		now := time.Now()
-		nextID := int64(2)
-		return &model.RefreshToken{
-			UserID:       1,
-			SessionID:    "session",
-			RevokedAt:    &now,
-			ReplacedByID: &nextID,
-		}, nil
-	}
-	return r.created, r.rotateErr
-}
-func (r *authTestRefreshTokens) RevokeSession(_ context.Context, _ int64, _ string, now time.Time) (int64, error) {
-	r.revokedAt = now
-	return 1, r.revokeErr
-}
-
-func newAuthTestLogic(t *testing.T, users *authTestUsers, refresh *authTestRefreshTokens) *AuthLogic {
+func newAuthTestLogic(t *testing.T, users *authTestUsersFixture, refresh *authTestRefreshTokensFixture) *AuthLogic {
 	t.Helper()
 	hasher, err := password.New(password.Params{
 		MemoryKiB:   16 * 1024,
@@ -93,8 +64,18 @@ func newAuthTestLogic(t *testing.T, users *authTestUsers, refresh *authTestRefre
 		},
 	})
 	require.NoError(t, err)
-	logic, err := NewAuthLogic(cfg, users, refresh, cachetest.New(t), directTransactions{}, hasher, tokens, nil, nil)
-	require.NoError(t, err)
+
+	container := newTestContainer(t)
+	container.AuthLogic.refreshTTL = time.Duration(cfg.JWT.RefreshTTL) * time.Millisecond
+
+	users.configure(t, container.AuthLogic.users.(*mock_repository.MockUserRepository))
+	refresh.configure(t, container.AuthLogic.refresh.(*mock_repository.MockRefreshTokenRepository))
+	container.injectCache(cachetest.New(t))
+	container.injectDirectTransactions()
+	container.AuthLogic.passwords = hasher
+	container.AuthLogic.tokens = tokens
+	logic := container.AuthLogic
+
 	return logic
 }
 
@@ -109,7 +90,7 @@ func TestAuthLoginRehashesPasswordAndUsesRefreshClock(t *testing.T) {
 	require.NoError(t, err)
 	oldHash, err := oldHasher.Hash("correct password")
 	require.NoError(t, err)
-	users := &authTestUsers{
+	users := &authTestUsersFixture{
 		user: &model.User{
 			Meta: model.Meta{
 				ID:      1,
@@ -120,7 +101,7 @@ func TestAuthLoginRehashesPasswordAndUsesRefreshClock(t *testing.T) {
 			Enabled:      true,
 		},
 	}
-	refresh := &authTestRefreshTokens{}
+	refresh := &authTestRefreshTokensFixture{}
 	logic := newAuthTestLogic(t, users, refresh)
 	before := time.Now()
 	result, err := logic.Login(context.Background(), " alice ", "correct password", "192.0.2.1")
@@ -140,8 +121,8 @@ func TestAuthLoginRehashesPasswordAndUsesRefreshClock(t *testing.T) {
 }
 
 func TestAuthRefreshReplayRevokesSessionAndClearsCredential(t *testing.T) {
-	refresh := &authTestRefreshTokens{rotateErr: repository.ErrRefreshTokenReplay}
-	logic := newAuthTestLogic(t, &authTestUsers{}, refresh)
+	refresh := &authTestRefreshTokensFixture{rotateErr: repository.ErrRefreshTokenReplay}
+	logic := newAuthTestLogic(t, &authTestUsersFixture{}, refresh)
 	result, err := logic.Refresh(context.Background(), "replayed-refresh-token")
 	require.ErrorIs(t, err, ErrAuthFailed)
 	require.True(t, result.ClearRefresh)
@@ -149,19 +130,16 @@ func TestAuthRefreshReplayRevokesSessionAndClearsCredential(t *testing.T) {
 	require.False(t, refresh.revokedAt.IsZero())
 }
 
-type authFailingCache struct {
-	cache.Store
+type authFailingCacheFixture struct {
+	*mock_infra.MockCache
+	Store   infra.Cache
 	failure error
-}
-
-func (c authFailingCache) Increment(context.Context, string, time.Duration) (int64, error) {
-	return 0, c.failure
 }
 
 func TestAuthLoginPreservesRateLimitStorageCause(t *testing.T) {
 	failure := errors.New("rate limit storage unavailable")
-	logic := newAuthTestLogic(t, &authTestUsers{}, &authTestRefreshTokens{})
-	logic.cache = authFailingCache{failure: failure}
+	logic := newTestContainer(t).AuthLogic
+	(&authFailingCacheFixture{failure: failure}).configure(t, logic.cache.(*mock_infra.MockCache))
 	_, err := logic.Login(context.Background(), "alice", "plain password", "192.0.2.1")
 	require.ErrorIs(t, err, ErrAuthUnavailable)
 	require.ErrorIs(t, err, failure)
@@ -170,11 +148,11 @@ func TestAuthLoginPreservesRateLimitStorageCause(t *testing.T) {
 
 func TestAuthRefreshReplayRevocationFailureIsUnavailable(t *testing.T) {
 	failure := errors.New("session revocation failed")
-	refresh := &authTestRefreshTokens{
+	refresh := &authTestRefreshTokensFixture{
 		rotateErr: repository.ErrRefreshTokenReplay,
 		revokeErr: failure,
 	}
-	logic := newAuthTestLogic(t, &authTestUsers{}, refresh)
+	logic := newAuthTestLogic(t, &authTestUsersFixture{}, refresh)
 	result, err := logic.Refresh(context.Background(), "replayed-credential")
 	require.ErrorIs(t, err, ErrAuthUnavailable)
 	require.ErrorIs(t, err, failure)
@@ -182,4 +160,55 @@ func TestAuthRefreshReplayRevocationFailureIsUnavailable(t *testing.T) {
 	require.NotErrorIs(t, err, ErrAuthFailed)
 	require.True(t, result.ClearRefresh)
 	require.NotContains(t, err.Error(), "replayed-credential")
+}
+func (state *authTestRefreshTokensFixture) configure(t *testing.T, m *mock_repository.MockRefreshTokenRepository) {
+	t.Helper()
+
+	state.MockRefreshTokenRepository = m
+	m.EXPECT().Insert(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, token *model.RefreshToken) (int64, error) {
+		state.created = token
+		return 1, nil
+	}).AnyTimes()
+	m.EXPECT().LockByHash(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, hash []byte) (*model.RefreshToken, error) {
+		state.revokedHash = hash
+		if state.rotateErr == repository.ErrRefreshTokenReplay {
+			now := time.Now()
+			nextID := int64(2)
+			return &model.RefreshToken{
+				UserID:       1,
+				SessionID:    "session",
+				RevokedAt:    &now,
+				ReplacedByID: &nextID,
+			}, nil
+		}
+		return state.created, state.rotateErr
+	}).AnyTimes()
+	m.EXPECT().RevokeSession(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, _ int64, _ string, now time.Time) (int64, error) {
+		state.revokedAt = now
+		return 1, state.revokeErr
+	}).AnyTimes()
+}
+func (state *authFailingCacheFixture) configure(t *testing.T, m *mock_infra.MockCache) {
+	t.Helper()
+
+	state.MockCache = m
+	m.EXPECT().Increment(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, string, time.Duration) (int64, error) {
+		return 0, state.failure
+	}).AnyTimes()
+}
+func (state *authTestUsersFixture) configure(t *testing.T, m *mock_repository.MockUserRepository) {
+	t.Helper()
+
+	state.MockUserRepository = m
+	m.EXPECT().FindByIdentifier(gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, string) (*model.User, error) {
+		user := *state.user
+		return &user, nil
+	}).AnyTimes()
+	m.EXPECT().UpdatePasswordHash(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, _ int64, previous, next string) (rowsAffected int64, err error) {
+		state.previousHash, state.nextHash = previous, next
+		return
+	}).AnyTimes()
+	m.EXPECT().TouchLogin(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, int64, time.Time) (int64, error) {
+		return 1, nil
+	}).AnyTimes()
 }

@@ -6,31 +6,26 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/mock/gomock"
 
 	commonv1 "github.com/yvvlee/kirby/server/api/common"
 	"github.com/yvvlee/kirby/server/internal/entity"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
-	"github.com/yvvlee/kirby/server/internal/repository"
+	"github.com/yvvlee/kirby/server/internal/permission/mock_permission"
+	"github.com/yvvlee/kirby/server/internal/repository/mock_repository"
 )
 
-type snapshotFake struct {
-	repository.SnapshotRepository
+type snapshotFixture struct {
+	*mock_repository.MockSnapshotRepository
+
 	item *model.Snapshot
 }
 
-func (f snapshotFake) FindByID(context.Context, int64, int64) (*model.Snapshot, error) {
-	return f.item, nil
-}
-
-type permissionFake struct {
+type permissionFixture struct {
+	*mock_permission.MockAuthorizer
 	required []string
 	err      error
-}
-
-func (f *permissionFake) Require(_ context.Context, _, _ int64, required ...string) error {
-	f.required = append(f.required, required...)
-	return f.err
 }
 
 func exportSnapshot(t *testing.T) *model.Snapshot {
@@ -39,7 +34,7 @@ func exportSnapshot(t *testing.T) *model.Snapshot {
 	content, err := entity.EncodeConfigSnapshot(&entity.ConfigSnapshot{
 		Config: &commonv1.Config{
 			Id:        10,
-			ProjectId: 11,
+			ProjectID: 11,
 			Key:       "feature",
 			Type:      fieldType,
 			Value:     `"on"`,
@@ -65,8 +60,13 @@ func exportSnapshot(t *testing.T) *model.Snapshot {
 }
 
 func TestExportRequiresAllSourceReadPermissionsAndRebuildsTree(t *testing.T) {
-	permissions := &permissionFake{}
-	logicLayer := NewExportLogic(snapshotFake{item: exportSnapshot(t)}, permissions)
+	permissions := &permissionFixture{}
+
+	container := newTestContainer(t)
+
+	(&snapshotFixture{item: exportSnapshot(t)}).configure(t, container.ExportLogic.snapshots.(*mock_repository.MockSnapshotRepository))
+	permissions.configure(t, container.ExportLogic.permissions.(*mock_permission.MockAuthorizer))
+	logicLayer := container.ExportLogic
 
 	result, err := logicLayer.Export(context.Background(), &entity.ExportSnapshotParam{
 		Actor:               permission.Actor{UserID: 9},
@@ -88,8 +88,14 @@ func TestValidateSnapshotRejectsMismatchedEmbeddedScope(t *testing.T) {
 }
 
 func TestExportStopsBeforeReadingWhenPermissionIsDenied(t *testing.T) {
-	permissions := &permissionFake{err: permission.ErrForbidden}
-	logicLayer := NewExportLogic(snapshotFake{item: exportSnapshot(t)}, permissions)
+	permissions := &permissionFixture{err: permission.ErrForbidden}
+
+	container := newTestContainer(t)
+
+	(&snapshotFixture{item: exportSnapshot(t)}).configure(t, container.ExportLogic.snapshots.(*mock_repository.MockSnapshotRepository))
+	permissions.configure(t, container.ExportLogic.permissions.(*mock_permission.MockAuthorizer))
+	logicLayer := container.ExportLogic
+
 	_, err := logicLayer.Export(context.Background(), &entity.ExportSnapshotParam{
 		Actor:               permission.Actor{UserID: 9},
 		SourceEnvironmentID: 1,
@@ -100,7 +106,24 @@ func TestExportStopsBeforeReadingWhenPermissionIsDenied(t *testing.T) {
 
 func TestExportRejectsFieldsOutsideFixedSnapshotContract(t *testing.T) {
 	snapshot := exportSnapshot(t)
-	snapshot.Content = `{"config":{},"structures":[],"enums":[],"tree":{},"api_key":"secret"}`
+	snapshot.Content = `{"config":{},"structures":[],"enums":[],"tree":{},"apiKey":"secret"}`
 	_, err := ValidateSnapshot(snapshot)
 	assert.Error(t, err)
+}
+func (state *snapshotFixture) configure(t *testing.T, m *mock_repository.MockSnapshotRepository) {
+	t.Helper()
+
+	state.MockSnapshotRepository = m
+	m.EXPECT().FindByID(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, int64, int64) (*model.Snapshot, error) {
+		return state.item, nil
+	}).AnyTimes()
+}
+func (state *permissionFixture) configure(t *testing.T, m *mock_permission.MockAuthorizer) {
+	t.Helper()
+
+	state.MockAuthorizer = m
+	m.EXPECT().Require(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, _, _ int64, required ...string) error {
+		state.required = append(state.required, required...)
+		return state.err
+	}).AnyTimes()
 }

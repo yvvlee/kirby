@@ -14,11 +14,13 @@ import (
 )
 
 func TestLastEnabledSystemAdministratorCannotBeRemoved(t *testing.T) {
-	admins := []model.User{{
-		Meta:          model.Meta{ID: 7},
-		Enabled:       true,
-		IsSystemAdmin: true,
-	}}
+	admins := []model.User{
+		{
+			Meta:          model.Meta{ID: 7},
+			Enabled:       true,
+			IsSystemAdmin: true,
+		},
+	}
 	if err := ensureSystemAdminSurvives(admins, 7); !errors.Is(err, repository.ErrLastSystemAdmin) {
 		t.Fatalf("last administrator removal error = %v", err)
 	}
@@ -62,27 +64,107 @@ func TestUnknownLoginIdentifierReturnsNil(t *testing.T) {
 
 func TestResetSystemAdminPasswordRejectsNonAdmin(t *testing.T) {
 	storage, mock := newSmokeEngine(t)
-	mock.ExpectQuery("SELECT .* FROM `users`").WithArgs("member").WillReturnRows(sqlmock.NewRows([]string{"id", "created_by", "updated_by", "created_at", "updated_at", "version", "username", "email", "nickname", "password_hash", "enabled", "is_system_admin", "must_change_password", "last_login_at"}).AddRow(1, 0, 0, time.Now(), time.Now(), 1, "member", "member@example.test", "Member", "hash", true, false, false, nil))
-	err := NewAccountChanges(repository.NewUserRepository(storage), repository.NewRefreshTokenRepository(storage)).ResetSystemAdminPassword(context.Background(), "member", "hash")
+	mock.ExpectBegin()
+	mock.ExpectQuery("SELECT .* FROM `users`").WithArgs("member").WillReturnRows(sqlmock.NewRows([]string{
+		"id",
+		"created_by",
+		"updated_by",
+		"created_at",
+		"updated_at",
+		"version",
+		"username",
+		"email",
+		"nickname",
+		"password_hash",
+		"enabled",
+		"is_system_admin",
+		"must_change_password",
+		"last_login_at",
+	}).AddRow(1, 0, 0, time.Now(), time.Now(), 1, "member", "member@example.test", "Member", "hash", true, false, false, nil))
+	mock.ExpectRollback()
+
+	container := newTestContainer(t)
+	container.AccountChanges.users = repository.NewUserRepository(storage)
+	container.AccountChanges.sessions = repository.NewRefreshTokenRepository(storage)
+	container.AccountChanges.transactor = storage
+	err := container.AccountChanges.ResetSystemAdminPassword(context.Background(), "member", "hash")
 	require.EqualError(t, err, "account is not a system administrator")
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
 func TestResetSystemAdminPasswordRejectsMissingUser(t *testing.T) {
 	storage, mock := newSmokeEngine(t)
+	mock.ExpectBegin()
 	mock.ExpectQuery("SELECT .* FROM `users`").WithArgs("missing").WillReturnRows(sqlmock.NewRows([]string{"id"}))
-	err := NewAccountChanges(repository.NewUserRepository(storage), repository.NewRefreshTokenRepository(storage)).ResetSystemAdminPassword(context.Background(), "missing", "hash")
+	mock.ExpectRollback()
+
+	container := newTestContainer(t)
+	container.AccountChanges.users = repository.NewUserRepository(storage)
+	container.AccountChanges.sessions = repository.NewRefreshTokenRepository(storage)
+	container.AccountChanges.transactor = storage
+	err := container.AccountChanges.ResetSystemAdminPassword(context.Background(), "missing", "hash")
 	require.ErrorIs(t, err, repository.ErrUserNotFound)
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
 func TestResetSystemAdminPasswordUpdatesHashAndRevokesSessions(t *testing.T) {
 	storage, mock := newSmokeEngine(t)
-	rows := sqlmock.NewRows([]string{"id", "created_by", "updated_by", "created_at", "updated_at", "version", "username", "email", "nickname", "password_hash", "enabled", "is_system_admin", "must_change_password", "last_login_at"}).AddRow(1, 0, 0, time.Now(), time.Now(), 1, "admin", "admin@example.test", "Admin", "old-hash", true, true, false, nil)
+	mock.ExpectBegin()
+	rows := sqlmock.NewRows([]string{
+		"id",
+		"created_by",
+		"updated_by",
+		"created_at",
+		"updated_at",
+		"version",
+		"username",
+		"email",
+		"nickname",
+		"password_hash",
+		"enabled",
+		"is_system_admin",
+		"must_change_password",
+		"last_login_at",
+	}).AddRow(1, 0, 0, time.Now(), time.Now(), 1, "admin", "admin@example.test", "Admin", "old-hash", true, true, false, nil)
 	mock.ExpectQuery("SELECT .* FROM `users`").WithArgs("admin").WillReturnRows(rows)
 	mock.ExpectExec("UPDATE `users`").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("UPDATE `refresh_tokens`").WillReturnResult(sqlmock.NewResult(0, 2))
-	err := NewAccountChanges(repository.NewUserRepository(storage), repository.NewRefreshTokenRepository(storage)).ResetSystemAdminPassword(context.Background(), "admin", "new-hash")
+	mock.ExpectCommit()
+
+	container := newTestContainer(t)
+	container.AccountChanges.users = repository.NewUserRepository(storage)
+	container.AccountChanges.sessions = repository.NewRefreshTokenRepository(storage)
+	container.AccountChanges.transactor = storage
+	err := container.AccountChanges.ResetSystemAdminPassword(context.Background(), "admin", "new-hash")
 	require.NoError(t, err)
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestResetSystemAdminPasswordRollsBackWhenSessionRevocationFails(t *testing.T) {
+	storage, mock := newSmokeEngine(t)
+	failure := errors.New("session revocation failed")
+	user := &model.User{
+		Meta: model.Meta{
+			ID:      1,
+			Version: 1,
+		},
+		Username:      "admin",
+		PasswordHash:  "old-hash",
+		Enabled:       true,
+		IsSystemAdmin: true,
+	}
+	mock.ExpectBegin()
+	mock.ExpectQuery("SELECT .* FROM `users`.*FOR UPDATE").WithArgs("admin").WillReturnRows(smokeModelRows(t, user))
+	mock.ExpectExec("UPDATE `users`").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec("UPDATE `refresh_tokens`").WillReturnError(failure)
+	mock.ExpectRollback()
+
+	container := newTestContainer(t)
+	container.AccountChanges.users = repository.NewUserRepository(storage)
+	container.AccountChanges.sessions = repository.NewRefreshTokenRepository(storage)
+	container.AccountChanges.transactor = storage
+	changes := container.AccountChanges
+
+	require.ErrorIs(t, changes.ResetSystemAdminPassword(context.Background(), "admin", "new-hash"), failure)
 	require.NoError(t, mock.ExpectationsWereMet())
 }

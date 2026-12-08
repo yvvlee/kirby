@@ -2,51 +2,82 @@ syntax = "proto3";
 
 package kirby.admin.v1;
 
+import "common/entity.proto";
 import "google/api/annotations.proto";
 import "google/protobuf/timestamp.proto";
-import "common/entity.proto";
 import "validate/validate.proto";
 
 option go_package = "github.com/yvvlee/kirby/server/api/admin;adminv1";
 
+// Operations for asset.
 service AssetService {
+  // Creates a scoped upload authorization.
   rpc PresignAsset(PresignAssetRequest) returns (PresignAssetReply) {
     option (google.api.http) = {
-      post: "/admin/environments/{environment_id}/projects/{project_id}/assets/presign"
+      post: "/admin/environments/{environmentID}/projects/{projectID}/assets/presign"
       body: "*"
     };
   }
+  // Verifies an uploaded object and returns its metadata.
   rpc CompleteAsset(CompleteAssetRequest) returns (CompleteAssetReply) {
     option (google.api.http) = {
-      post: "/admin/environments/{environment_id}/projects/{project_id}/assets/complete"
+      post: "/admin/environments/{environmentID}/projects/{projectID}/assets/complete"
       body: "*"
     };
   }
 }
 
+// Parameters for presign asset.
 message PresignAssetRequest {
-  int64 environment_id = 1 [(validate.rules).int64 = {gt: 0}];
-  int64 project_id = 2 [(validate.rules).int64 = {gt: 0}];
-  string filename = 3 [(validate.rules).string = {min_len: 1, max_len: 255}];
-  string content_type = 4 [(validate.rules).string = {min_len: 1, max_len: 255}];
+  // Identifier of the environment that scopes the operation.
+  int64 environmentID = 1 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the project that scopes the operation.
+  int64 projectID = 2 [(validate.rules).int64 = {gt: 0}];
+  // Original filename supplied by the client.
+  string filename = 3 [(validate.rules).string = {
+    min_len: 1
+    max_len: 255
+  }];
+  // MIME type of the uploaded content.
+  string contentType = 4 [(validate.rules).string = {
+    min_len: 1
+    max_len: 255
+  }];
+  // Content size in bytes.
   uint64 size = 5 [(validate.rules).uint64 = {gt: 0}];
 }
 
+// Result of presign asset.
 message PresignAssetReply {
-  string object_key = 1;
-  string upload_url = 2;
+  // Storage key identifying the uploaded object.
+  string objectKey = 1;
+  // URL to which the client uploads the object.
+  string uploadURL = 2;
+  // HTTP headers required by the upload authorization.
   map<string, string> headers = 3;
-  google.protobuf.Timestamp expires_at = 4;
-  string upload_method = 5;
-  map<string, string> form_fields = 6;
+  // Time when the token or upload authorization expires.
+  google.protobuf.Timestamp expiresAt = 4;
+  // HTTP method required for the upload.
+  string uploadMethod = 5;
+  // Form fields required for a multipart upload.
+  map<string, string> formFields = 6;
 }
 
+// Parameters for complete asset.
 message CompleteAssetRequest {
-  int64 environment_id = 1 [(validate.rules).int64 = {gt: 0}];
-  int64 project_id = 2 [(validate.rules).int64 = {gt: 0}];
-  string object_key = 3 [(validate.rules).string = {min_len: 1, max_len: 1024}];
+  // Identifier of the environment that scopes the operation.
+  int64 environmentID = 1 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the project that scopes the operation.
+  int64 projectID = 2 [(validate.rules).int64 = {gt: 0}];
+  // Storage key identifying the uploaded object.
+  string objectKey = 3 [(validate.rules).string = {
+    min_len: 1
+    max_len: 1024
+  }];
 }
 
+// Result of complete asset.
 message CompleteAssetReply {
+  // The asset represented by this response.
   kirby.common.v1.Asset asset = 1;
 }

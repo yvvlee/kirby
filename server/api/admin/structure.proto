@@ -2,66 +2,119 @@ syntax = "proto3";
 
 package kirby.admin.v1;
 
+import "common/entity.proto";
 import "google/api/annotations.proto";
 import "google/protobuf/empty.proto";
-import "common/entity.proto";
 import "validate/validate.proto";
 
 option go_package = "github.com/yvvlee/kirby/server/api/admin;adminv1";
 
+// Operations for structure.
 service StructureService {
+  // Create structure.
   rpc CreateStructure(CreateStructureRequest) returns (StructureReply) {
-    option (google.api.http) = {post: "/admin/environments/{environment_id}/structure/create", body: "*"};
+    option (google.api.http) = {
+      post: "/admin/environments/{environmentID}/structure/create"
+      body: "*"
+    };
   }
+  // Update structure.
   rpc UpdateStructure(UpdateStructureRequest) returns (StructureReply) {
-    option (google.api.http) = {post: "/admin/environments/{environment_id}/structure/update", body: "*"};
+    option (google.api.http) = {
+      post: "/admin/environments/{environmentID}/structure/update"
+      body: "*"
+    };
   }
+  // List structure.
   rpc ListStructure(ListStructureRequest) returns (ListStructureReply) {
-    option (google.api.http) = {post: "/admin/environments/{environment_id}/structure/list", body: "*"};
+    option (google.api.http) = {
+      post: "/admin/environments/{environmentID}/structure/list"
+      body: "*"
+    };
   }
+  // Delete structure.
   rpc DeleteStructure(StructureIDRequest) returns (google.protobuf.Empty) {
-    option (google.api.http) = {post: "/admin/environments/{environment_id}/structure/delete", body: "*"};
+    option (google.api.http) = {
+      post: "/admin/environments/{environmentID}/structure/delete"
+      body: "*"
+    };
   }
 }
 
+// Parameters for structure id.
 message StructureIDRequest {
-  int64 environment_id = 1 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the environment that scopes the operation.
+  int64 environmentID = 1 [(validate.rules).int64 = {gt: 0}];
+  // Unique identifier of the resource.
   int64 id = 2 [(validate.rules).int64 = {gt: 0}];
 }
 
+// Parameters for create structure.
 message CreateStructureRequest {
-  int64 environment_id = 1 [(validate.rules).int64 = {gt: 0}];
-  int64 config_id = 2 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the environment that scopes the operation.
+  int64 environmentID = 1 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the configuration.
+  int64 configID = 2 [(validate.rules).int64 = {gt: 0}];
+  // Stable key used to address the resource.
   string key = 3 [(validate.rules).string = {
-    min_len: 1, max_len: 64, pattern: "^[A-Za-z][A-Za-z0-9]*$"
+    min_len: 1
+    max_len: 64
+    pattern: "^[A-Za-z][A-Za-z0-9]*$"
   }];
-  string name = 4 [(validate.rules).string = {min_len: 1, max_len: 64}];
+  // Human-readable display name.
+  string name = 4 [(validate.rules).string = {
+    min_len: 1
+    max_len: 64
+  }];
+  // Human-readable description.
   string description = 5 [(validate.rules).string = {max_len: 255}];
 }
 
+// Parameters for update structure.
 message UpdateStructureRequest {
-  int64 environment_id = 1 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the environment that scopes the operation.
+  int64 environmentID = 1 [(validate.rules).int64 = {gt: 0}];
+  // Unique identifier of the resource.
   int64 id = 2 [(validate.rules).int64 = {gt: 0}];
+  // Stable key used to address the resource.
   string key = 3 [(validate.rules).string = {
-    min_len: 1, max_len: 64, pattern: "^[A-Za-z][A-Za-z0-9]*$"
+    min_len: 1
+    max_len: 64
+    pattern: "^[A-Za-z][A-Za-z0-9]*$"
   }];
-  string name = 4 [(validate.rules).string = {min_len: 1, max_len: 64}];
+  // Human-readable display name.
+  string name = 4 [(validate.rules).string = {
+    min_len: 1
+    max_len: 64
+  }];
+  // Human-readable description.
   string description = 5 [(validate.rules).string = {max_len: 255}];
+  // Fields declared by the structure.
   repeated kirby.common.v1.Field fields = 6 [(validate.rules).repeated = {min_items: 1}];
-  uint32 version = 55;
+  // Revision used for optimistic concurrency control.
+  uint32 version = 7;
 }
 
+// Parameters for list structure.
 message ListStructureRequest {
-  int64 environment_id = 1 [(validate.rules).int64 = {gt: 0}];
-  int64 config_id = 2 [(validate.rules).int64 = {gt: 0}];
-  int64 project_id = 3 [(validate.rules).int64 = {gt: 0}];
-  optional int64 ignore_dependency_id = 4 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the environment that scopes the operation.
+  int64 environmentID = 1 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the configuration.
+  int64 configID = 2 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the project that scopes the operation.
+  int64 projectID = 3 [(validate.rules).int64 = {gt: 0}];
+  // Identifier excluded from dependency checks.
+  optional int64 ignoreDependencyID = 4 [(validate.rules).int64 = {gt: 0}];
 }
 
+// Result of structure.
 message StructureReply {
+  // The structure represented by this response.
   kirby.common.v1.Structure structure = 1;
 }
 
+// Result of list structure.
 message ListStructureReply {
+  // Items matching the requested scope and filters.
   repeated kirby.common.v1.Structure list = 1;
 }

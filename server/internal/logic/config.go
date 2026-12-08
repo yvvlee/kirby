@@ -10,6 +10,7 @@ import (
 	commonv1 "github.com/yvvlee/kirby/server/api/common"
 	"github.com/yvvlee/kirby/server/internal/converter"
 	"github.com/yvvlee/kirby/server/internal/entity"
+	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
@@ -21,9 +22,9 @@ type ConfigLogic struct {
 	structures   repository.StructureRepository
 	enums        repository.ConfigEnumRepository
 	snapshots    repository.SnapshotRepository
-	permissions  environmentPermissionChecker
+	permissions  permission.Authorizer
 	audits       repository.AuditLogRepository
-	transactions TransactionRunner
+	transactions infra.Transactor
 }
 
 // NewConfigLogic creates ConfigLogic with its configuration dependencies.
@@ -31,15 +32,17 @@ type ConfigLogic struct {
 // Parameters: projects locks the parent project; configs reads and writes configuration rows; structures locks and reconciles structure definitions; enums locks and reconciles enum definitions; snapshots reads and writes snapshot rows; permissions checks the caller permissions; audits records successful changes in the transaction; transactions commits state changes and audit events together.
 // Returns: *ConfigLogic.
 // Throws: none.
+//
+//revive:disable-next-line:argument-limit Wire constructors list their injected dependencies explicitly.
 func NewConfigLogic(
 	projects repository.ProjectRepository,
 	configs repository.ConfigRepository,
 	structures repository.StructureRepository,
 	enums repository.ConfigEnumRepository,
 	snapshots repository.SnapshotRepository,
-	permissions environmentPermissionChecker,
+	permissions permission.Authorizer,
 	audits repository.AuditLogRepository,
-	transactions TransactionRunner,
+	transactions infra.Transactor,
 ) *ConfigLogic {
 	return &ConfigLogic{
 		projects:     projects,
@@ -297,7 +300,10 @@ func (l *ConfigLogic) Delete(ctx context.Context, actor permission.Actor, enviro
 
 // lockedResources is the canonical lock order for configuration-domain writes:
 // config, structures, then enums. Validation must use only these locked rows.
-func (l *ConfigLogic) lockedResources(ctx context.Context, environmentID, configID int64) (*model.Config, []*commonv1.Structure, []*commonv1.ConfigEnum, error) {
+func (l *ConfigLogic) lockedResources(
+	ctx context.Context,
+	environmentID, configID int64,
+) (*model.Config, []*commonv1.Structure, []*commonv1.ConfigEnum, error) {
 	resources := configResources{
 		configs:    l.configs,
 		structures: l.structures,
@@ -311,7 +317,11 @@ func (l *ConfigLogic) lockedResources(ctx context.Context, environmentID, config
 // Parameters: ctx carries cancellation and transaction state; actor identifies the authenticated caller; environmentID selects the authorized environment; configID selects the configuration.
 // Returns: the authorized resource and derived detail data, or an access, decoding, or schema error.
 // Throws: none.
-func (l *ConfigLogic) Detail(ctx context.Context, actor permission.Actor, environmentID, configID int64) (*commonv1.Config, *commonv1.TreeNode, error) {
+func (l *ConfigLogic) Detail(
+	ctx context.Context,
+	actor permission.Actor,
+	environmentID, configID int64,
+) (*commonv1.Config, *commonv1.TreeNode, error) {
 	if err := l.permissions.Require(ctx, actor.UserID, environmentID, permission.ConfigRead, permission.StructureRead, permission.EnumRead); err != nil {
 		return nil, nil, err
 	}
@@ -341,7 +351,10 @@ func (l *ConfigLogic) Detail(ctx context.Context, actor permission.Actor, enviro
 	return converted, tree, nil
 }
 
-func (l *ConfigLogic) resources(ctx context.Context, environmentID, projectID, configID int64) ([]*commonv1.Structure, []*commonv1.ConfigEnum, error) {
+func (l *ConfigLogic) resources(
+	ctx context.Context,
+	environmentID, projectID, configID int64,
+) ([]*commonv1.Structure, []*commonv1.ConfigEnum, error) {
 	structures := make([]*commonv1.Structure, 0)
 	for pageNumber := 1; ; pageNumber++ {
 		page, err := l.structures.List(ctx, environmentID, repository.StructureFilter{

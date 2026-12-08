@@ -50,41 +50,41 @@ func runInitialAdministratorLifecycle(t *testing.T, driver, dsnEnv string) {
 	assertSetupState(t, ctx, first, false, 0)
 	verifySetupRollback(t, ctx, first)
 	verifyConcurrentSetup(t, ctx, first, second)
-	require.NoError(t, first.CoreDB.Close())
+	require.NoError(t, first.Close())
 	restarted := openSetupEngine(t, driver, dsn)
 	assertSetupState(t, ctx, restarted, true, 1)
-	_, err := restarted.CoreDB.Exec(ctx, "DELETE FROM users")
+	_, err := restarted.Exec(ctx, "DELETE FROM users")
 	require.NoError(t, err)
 	assertSetupState(t, ctx, restarted, true, 0)
-	err = restarted.CoreDB.TX(ctx, func(txctx context.Context) error {
+	err = restarted.TX(ctx, func(txctx context.Context) error {
 		err := testSetupLogic(restarted).initialize(txctx, initialTestUser("replacement"))
 		return err
 	})
 	require.ErrorIs(t, err, repository.ErrAlreadyInitialized)
 }
 
-func openSetupEngine(t *testing.T, driver, dsn string) *infra.Storage {
+func openSetupEngine(t *testing.T, driver, dsn string) *infra.DB {
 	t.Helper()
 	engine, err := lorm.NewEngine(driver, dsn, lorm.WithLogger(nil))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = engine.Close() })
-	return &infra.Storage{CoreDB: engine}
+	return &infra.DB{Engine: engine}
 }
 
-func assertSetupState(t *testing.T, ctx context.Context, engine *infra.Storage, initialized bool, users int64) {
+func assertSetupState(t *testing.T, ctx context.Context, engine *infra.DB, initialized bool, users int64) {
 	t.Helper()
 	actual, err := testSetupLogic(engine).GetSetupStatus(ctx)
 	require.NoError(t, err)
 	require.Equal(t, initialized, actual)
-	count, err := engine.CoreDB.Query[*model.User]().Count(ctx)
+	count, err := engine.Query[*model.User]().Count(ctx)
 	require.NoError(t, err)
 	require.EqualValues(t, users, count)
 }
 
-func verifySetupRollback(t *testing.T, ctx context.Context, engine *infra.Storage) {
+func verifySetupRollback(t *testing.T, ctx context.Context, engine *infra.DB) {
 	t.Helper()
 	sentinel := errors.New("operation failed after writing administrator")
-	err := engine.CoreDB.TX(ctx, func(txctx context.Context) error {
+	err := engine.TX(ctx, func(txctx context.Context) error {
 		if err := testSetupLogic(engine).initialize(txctx, initialTestUser("rolled-back")); err != nil {
 			return err
 		}
@@ -92,7 +92,7 @@ func verifySetupRollback(t *testing.T, ctx context.Context, engine *infra.Storag
 	})
 	require.ErrorIs(t, err, sentinel)
 	assertSetupState(t, ctx, engine, false, 0)
-	err = engine.CoreDB.TX(ctx, func(txctx context.Context) error {
+	err = engine.TX(ctx, func(txctx context.Context) error {
 		if _, err := repository.NewSetupRepository(engine).Update(txctx, &model.ApplicationSecrets{ID: 1, AdminInitialized: true}); err != nil {
 			return err
 		}
@@ -102,7 +102,7 @@ func verifySetupRollback(t *testing.T, ctx context.Context, engine *infra.Storag
 	assertSetupState(t, ctx, engine, false, 0)
 }
 
-func verifyConcurrentSetup(t *testing.T, ctx context.Context, engines ...*infra.Storage) {
+func verifyConcurrentSetup(t *testing.T, ctx context.Context, engines ...*infra.DB) {
 	t.Helper()
 	start := make(chan struct{})
 	results := make(chan error, len(engines))
@@ -110,7 +110,7 @@ func verifyConcurrentSetup(t *testing.T, ctx context.Context, engines ...*infra.
 	for _, engine := range engines {
 		group.Go(func() {
 			<-start
-			results <- engine.CoreDB.TX(ctx, func(txctx context.Context) error {
+			results <- engine.TX(ctx, func(txctx context.Context) error {
 				err := testSetupLogic(engine).initialize(txctx, initialTestUser("first-admin"))
 				return err
 			})

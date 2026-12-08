@@ -3,6 +3,7 @@ package infra
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"regexp"
 	"testing"
@@ -20,12 +21,11 @@ func TestDatabaseLogsRetainFailuresWithoutCredentialArguments(t *testing.T) {
 	var output bytes.Buffer
 	logger, err := NewLoggerWithWriter(&output, conf.LogConfig{Level: "DEBUG"})
 	require.NoError(t, err)
-	defer logger.Close()
 	cfg := conf.DatabaseConfig{
 		Driver: conf.DatabaseDriverMySQL,
 		DSN:    t.Name(),
 	}
-	engine, err := connectEngine(context.Background(), cfg, "sqlmock", NewDBLogger(logger))
+	engine, err := connectEngine(context.Background(), cfg, "sqlmock", logger)
 	require.NoError(t, err)
 	defer engine.Close()
 	failure := errors.New("connection unavailable")
@@ -38,5 +38,14 @@ func TestDatabaseLogsRetainFailuresWithoutCredentialArguments(t *testing.T) {
 	require.ErrorIs(t, err, failure)
 	require.Contains(t, output.String(), failure.Error())
 	require.NotContains(t, output.String(), credential)
+	for _, line := range bytes.Split(bytes.TrimSpace(output.Bytes()), []byte("\n")) {
+		var record map[string]any
+		require.NoError(t, json.Unmarshal(line, &record))
+		require.Contains(t, record, "_MSG_")
+		require.Contains(t, record, "_LEVEL_")
+		require.Contains(t, record, "_TS_")
+		require.Contains(t, record, "_CALLER_")
+		require.NotContains(t, record, "msg")
+	}
 	require.NoError(t, mock.ExpectationsWereMet())
 }

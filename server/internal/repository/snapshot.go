@@ -43,12 +43,12 @@ type SnapshotRepositoryImpl struct {
 
 // NewSnapshotRepository creates SnapshotRepositoryImpl with its shared database engine.
 //
-// Parameters: storage supplies the shared database engine.
+// Parameters: db supplies the shared database engine.
 // Returns: *SnapshotRepositoryImpl.
 // Throws: none.
-func NewSnapshotRepository(storage *infra.Storage) *SnapshotRepositoryImpl {
+func NewSnapshotRepository(db *infra.DB) *SnapshotRepositoryImpl {
 	return &SnapshotRepositoryImpl{
-		Repository: storage.CoreDB.Repository[*model.Snapshot](),
+		Repository: db.Repository[*model.Snapshot](),
 	}
 }
 
@@ -78,7 +78,12 @@ func (r *SnapshotRepositoryImpl) FindByID(ctx context.Context, environmentID, sn
 // Parameters: ctx carries cancellation and transaction state; environmentID selects the authorized environment; filter restricts the returned rows; page contains pagination bounds.
 // Returns: the scoped page, total row count, normalized page number and limit, or a database error.
 // Throws: none.
-func (r *SnapshotRepositoryImpl) List(ctx context.Context, environmentID int64, filter SnapshotFilter, page PageRequest) (PageResult[model.Snapshot], error) {
+func (r *SnapshotRepositoryImpl) List(
+	ctx context.Context,
+	environmentID int64,
+	filter SnapshotFilter,
+	page PageRequest,
+) (PageResult[model.Snapshot], error) {
 	cond := builder.And{
 		builder.Eq{
 			"e.id": environmentID,

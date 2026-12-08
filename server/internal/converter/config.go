@@ -26,7 +26,7 @@ func ConfigToProto(item *model.Config) (*commonv1.Config, error) {
 	}
 	return &commonv1.Config{
 		Id:             item.ID,
-		ProjectId:      item.ProjectID,
+		ProjectID:      item.ProjectID,
 		Key:            item.Key,
 		Description:    item.Description,
 		IsArray:        item.IsArray,

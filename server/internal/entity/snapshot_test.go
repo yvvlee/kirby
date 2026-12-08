@@ -14,14 +14,14 @@ func TestConfigSnapshotRoundTripsProtobufOneofs(t *testing.T) {
 	value := &ConfigSnapshot{
 		Config: &commonv1.Config{
 			Id:        1,
-			ProjectId: 2,
+			ProjectID: 2,
 			Key:       "user",
 			Type:      structureType("User"),
 			Value:     `{"name":"Ada"}`,
 		},
 		Structures: []*commonv1.Structure{{
 			Id:       3,
-			ConfigId: 1,
+			ConfigID: 1,
 			Key:      "User",
 			Name:     "User",
 			Fields: []*commonv1.Field{{

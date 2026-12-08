@@ -39,14 +39,14 @@ func (s *ExportService) ExportSnapshot(ctx context.Context, request *adminv1.Exp
 	}
 	item, err := s.exportLogic.Export(ctx, &entity.ExportSnapshotParam{
 		Actor:               actor,
-		SourceEnvironmentID: request.SourceEnvironmentId,
-		SnapshotID:          request.SnapshotId,
+		SourceEnvironmentID: request.SourceEnvironmentID,
+		SnapshotID:          request.SnapshotID,
 	})
 	if err != nil {
 		return nil, apiError(err)
 	}
 	return &adminv1.ExportSnapshotReply{
-		SourceEnvironmentId: request.SourceEnvironmentId,
+		SourceEnvironmentID: request.SourceEnvironmentID,
 		Snapshot:            item,
 	}, nil
 }

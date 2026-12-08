@@ -8,6 +8,7 @@ import (
 	commonv1 "github.com/yvvlee/kirby/server/api/common"
 	"github.com/yvvlee/kirby/server/internal/converter"
 	"github.com/yvvlee/kirby/server/internal/entity"
+	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
@@ -18,9 +19,9 @@ type SnapshotLogic struct {
 	structures   repository.StructureRepository
 	enums        repository.ConfigEnumRepository
 	snapshots    repository.SnapshotRepository
-	permissions  environmentPermissionChecker
+	permissions  permission.Authorizer
 	audits       repository.AuditLogRepository
-	transactions TransactionRunner
+	transactions infra.Transactor
 }
 
 // NewSnapshotLogic creates SnapshotLogic with its configuration dependencies.
@@ -28,14 +29,16 @@ type SnapshotLogic struct {
 // Parameters: configs reads and writes configuration rows; structures locks and reconciles structure definitions; enums locks and reconciles enum definitions; snapshots reads and writes snapshot rows; permissions checks the caller permissions; audits records successful changes in the transaction; transactions commits state changes and audit events together.
 // Returns: *SnapshotLogic.
 // Throws: none.
+//
+//revive:disable-next-line:argument-limit Wire constructors list their injected dependencies explicitly.
 func NewSnapshotLogic(
 	configs repository.ConfigRepository,
 	structures repository.StructureRepository,
 	enums repository.ConfigEnumRepository,
 	snapshots repository.SnapshotRepository,
-	permissions environmentPermissionChecker,
+	permissions permission.Authorizer,
 	audits repository.AuditLogRepository,
-	transactions TransactionRunner,
+	transactions infra.Transactor,
 ) *SnapshotLogic {
 	return &SnapshotLogic{
 		configs:      configs,
@@ -82,7 +85,7 @@ func (l *SnapshotLogic) Create(ctx context.Context, param *entity.CreateSnapshot
 		if err != nil {
 			return err
 		}
-		if preview.Config.ProjectId != param.ProjectID {
+		if preview.Config.ProjectID != param.ProjectID {
 			return repository.Missing("config")
 		}
 		content, err := entity.EncodeConfigSnapshot(preview)
@@ -279,7 +282,13 @@ func (l *SnapshotLogic) loadSnapshot(ctx context.Context, actor permission.Actor
 	return err
 }
 
-func (l *SnapshotLogic) autoSave(ctx context.Context, actor permission.Actor, environmentID int64, current *model.Config, preview *entity.ConfigSnapshot) error {
+func (l *SnapshotLogic) autoSave(
+	ctx context.Context,
+	actor permission.Actor,
+	environmentID int64,
+	current *model.Config,
+	preview *entity.ConfigSnapshot,
+) error {
 	content, err := entity.EncodeConfigSnapshot(preview)
 	if err != nil {
 		return err
@@ -312,7 +321,13 @@ func (l *SnapshotLogic) autoSave(ctx context.Context, actor permission.Actor, en
 	return err
 }
 
-func (l *SnapshotLogic) restoreConfig(ctx context.Context, actor permission.Actor, environmentID int64, current *model.Config, content *entity.ConfigSnapshot) error {
+func (l *SnapshotLogic) restoreConfig(
+	ctx context.Context,
+	actor permission.Actor,
+	environmentID int64,
+	current *model.Config,
+	content *entity.ConfigSnapshot,
+) error {
 	typeJSON, err := converter.EncodeFieldType(content.Config.Type)
 	if err != nil {
 		return err
@@ -461,7 +476,10 @@ func buildPreview(config *model.Config, structures []*commonv1.Structure, enums 
 	}, nil
 }
 
-func (l *SnapshotLogic) lockedResources(ctx context.Context, environmentID, configID int64) (*model.Config, []*commonv1.Structure, []*commonv1.ConfigEnum, error) {
+func (l *SnapshotLogic) lockedResources(
+	ctx context.Context,
+	environmentID, configID int64,
+) (*model.Config, []*commonv1.Structure, []*commonv1.ConfigEnum, error) {
 	resources := configResources{
 		configs:    l.configs,
 		structures: l.structures,
@@ -474,16 +492,16 @@ func validateSnapshotContent(content *entity.ConfigSnapshot, current *model.Conf
 	if content == nil || content.Config == nil || content.Config.Type == nil || current == nil {
 		return entity.Invalid("snapshot content is incomplete")
 	}
-	if content.Config.Id != current.ID || content.Config.ProjectId != current.ProjectID || content.Config.Key != current.Key {
+	if content.Config.Id != current.ID || content.Config.ProjectID != current.ProjectID || content.Config.Key != current.Key {
 		return entity.Conflict("snapshot does not belong to config")
 	}
 	for _, item := range content.Structures {
-		if item == nil || item.ConfigId != current.ID {
+		if item == nil || item.ConfigID != current.ID {
 			return entity.Invalid("snapshot structure belongs to another config")
 		}
 	}
 	for _, item := range content.Enums {
-		if item == nil || item.ConfigId != current.ID {
+		if item == nil || item.ConfigID != current.ID {
 			return entity.Invalid("snapshot enum belongs to another config")
 		}
 	}

@@ -7,7 +7,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	kratoshttp "github.com/go-kratos/kratos/v2/transport/http"
+	kratoshttp "github.com/go-kratos/kratos/v3/transport/http"
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	adminv1 "github.com/yvvlee/kirby/server/api/admin"

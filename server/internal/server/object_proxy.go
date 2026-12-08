@@ -2,17 +2,16 @@ package server
 
 import (
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
 	"strings"
 
-	"github.com/yvvlee/kirby/server/internal/infra"
-
 	"github.com/yvvlee/kirby/server/internal/conf"
 )
 
-func newObjectStorageProxy(cfg conf.S3Config, logger *infra.Logger) (http.Handler, string, error) {
+func newObjectStorageProxy(cfg conf.S3Config, logger *slog.Logger) (http.Handler, string, error) {
 	scheme := "http"
 	if cfg.UseSSL {
 		scheme = "https"
@@ -27,7 +26,7 @@ func newObjectStorageProxy(cfg conf.S3Config, logger *infra.Logger) (http.Handle
 	}
 	proxy := httputil.NewSingleHostReverseProxy(target)
 	proxy.ErrorHandler = func(writer http.ResponseWriter, request *http.Request, _ error) {
-		logger.Errorw("msg", "object storage proxy request failed", "request_id", request.Header.Get(requestIDHeader), "method", request.Method, "path", request.URL.Path)
+		logger.Error("object storage proxy request failed", "request_id", request.Header.Get(requestIDHeader), "method", request.Method, "path", request.URL.Path)
 		writeLocalizedHTTPError(writer, request, http.StatusBadGateway, "object storage is unavailable")
 	}
 	return proxy, prefix, nil

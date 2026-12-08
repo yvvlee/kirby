@@ -43,7 +43,7 @@ func testImportInsertRollback(t *testing.T, driver, dsnEnv string) {
 	engine, err := lorm.NewEngine(driver, dsn)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = engine.Close() })
-	repo := NewImportRecordRepository(&infra.Storage{CoreDB: engine})
+	repo := NewImportRecordRepository(&infra.DB{Engine: engine})
 	request := claimRecordForSmoke()
 	request.IdempotencyKey = uuid.NewString()
 	t.Cleanup(func() {

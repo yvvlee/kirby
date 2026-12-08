@@ -90,28 +90,45 @@ type S3Storage struct {
 	publicBaseURL  url.URL
 }
 
-// NewS3 constructs one S3 client for storage operations and same-origin upload policies.
-// Parameters: cfg supplies the provider connection and optional public CDN base URL.
+// NewS3Storage constructs S3 clients for storage operations and direct browser uploads.
+// Parameters: cfg supplies internal and browser-facing S3 endpoints and an optional CDN URL.
 // Returns: the S3 storage adapter.
 // Throws: an error when provider configuration or client construction fails.
-func NewS3(cfg conf.S3Config) (*S3Storage, error) {
+func NewS3Storage(ctx context.Context, config *conf.Config) (*S3Storage, error) {
+	cfg := config.ObjectStorage.S3
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
+	// Path-style URLs keep uploads on the configured origin allowed by the page CSP.
 	sharedCredentials := credentials.NewStaticV4(cfg.AccessKey, cfg.SecretKey, "")
 	client, err := minio.New(cfg.Endpoint, &minio.Options{
-		Creds:  sharedCredentials,
-		Secure: cfg.UseSSL,
-		Region: cfg.Region,
+		Creds:        sharedCredentials,
+		BucketLookup: minio.BucketLookupPath,
+		Secure:       cfg.UseSSL,
+		Region:       cfg.Region,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("create S3 client: invalid configuration")
+	}
+	exists, err := client.BucketExists(ctx, cfg.Bucket)
+	if err != nil {
+		return nil, safeS3Error("check S3 bucket", err)
+	}
+	if !exists {
+		return nil, safeS3Error("check S3 bucket", fmt.Errorf("bucket %s does not exist", cfg.Bucket))
+	}
+	presignClient := client
+	if cfg.UploadEndpoint != "" {
+		presignClient, err = newUploadClient(cfg, sharedCredentials)
+		if err != nil {
+			return nil, err
+		}
 	}
 	publicBaseURL, err := url.Parse(cfg.PublicBaseURL)
 	if err != nil {
 		return nil, fmt.Errorf("parse S3 public base URL: invalid configuration")
 	}
-	return newS3(&minioInternalClient{Client: client}, client, cfg.Bucket, publicBaseURL), nil
+	return newS3(&minioInternalClient{Client: client}, presignClient, cfg.Bucket, publicBaseURL), nil
 }
 
 func newS3(
@@ -128,19 +145,11 @@ func newS3(
 	}
 }
 
-func (s *S3Storage) bucketExists(ctx context.Context) (bool, error) {
-	exists, err := s.internalClient.BucketExists(ctx, s.bucket)
-	if err != nil {
-		return false, safeS3Error("check S3 bucket", err)
-	}
-	return exists, nil
-}
-
 // PresignUpload creates a POST policy whose content-length-range is enforced
 // by S3 while it receives the request body. Management credentials never
 // cross the object storage boundary.
 // Parameters: ctx controls policy signing; input supplies the object scope and limits.
-// Returns: a signed POST ticket targeting the same-origin bucket proxy.
+// Returns: a signed POST ticket targeting the browser-accessible S3 endpoint.
 // Throws: an error for invalid upload inputs or provider signing failure.
 func (s *S3Storage) PresignUpload(ctx context.Context, input PresignUploadInput) (*UploadTicket, error) {
 	contentType, err := validatePresignInput(input)
@@ -178,13 +187,13 @@ func (s *S3Storage) PresignUpload(ctx context.Context, input PresignUploadInput)
 	if err := policy.SetUserMetadata(declaredContentTypeMetadata, contentType); err != nil {
 		return nil, fmt.Errorf("%w: build S3 upload policy", ErrInvalidInput)
 	}
-	_, formFields, err := s.presignClient.PresignedPostPolicy(ctx, policy)
+	uploadURL, formFields, err := s.presignClient.PresignedPostPolicy(ctx, policy)
 	if err != nil {
 		return nil, safeS3Error("presign S3 upload", err)
 	}
 	return &UploadTicket{
 		Key:        uploadKey,
-		URL:        "/" + s.bucket + "/",
+		URL:        uploadURL.String(),
 		Method:     UploadMethodPost,
 		Headers:    map[string]string{},
 		FormFields: cloneStringMap(formFields),
@@ -368,4 +377,21 @@ func safeS3Error(operation string, err error) error {
 		return fmt.Errorf("%s: %w (provider code %s)", operation, ErrStorageUnavailable, response.Code)
 	}
 	return fmt.Errorf("%s: %w", operation, ErrStorageUnavailable)
+}
+
+func newUploadClient(cfg conf.S3Config, creds *credentials.Credentials) (*minio.Client, error) {
+	endpoint, err := url.Parse(cfg.UploadEndpoint)
+	if err != nil {
+		return nil, fmt.Errorf("parse S3 upload endpoint: %w", err)
+	}
+	client, err := minio.New(endpoint.Host, &minio.Options{
+		Creds:        creds,
+		BucketLookup: minio.BucketLookupPath,
+		Secure:       endpoint.Scheme == "https",
+		Region:       cfg.Region,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("create S3 upload client: %w", err)
+	}
+	return client, nil
 }

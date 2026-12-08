@@ -15,12 +15,12 @@ import (
 	"github.com/yvvlee/kirby/server/internal/model"
 )
 
-func newSmokeEngine(t *testing.T) (*infra.Storage, sqlmock.Sqlmock) {
+func newSmokeEngine(t *testing.T) (*infra.DB, sqlmock.Sqlmock) {
 	t.Helper()
 	return newDialectSmokeEngine(t, "mysql")
 }
 
-func newDialectSmokeEngine(t *testing.T, dialect string) (*infra.Storage, sqlmock.Sqlmock) {
+func newDialectSmokeEngine(t *testing.T, dialect string) (*infra.DB, sqlmock.Sqlmock) {
 	t.Helper()
 	dsn := uuid.NewString()
 	db, mock, err := sqlmock.NewWithDSN(dsn)
@@ -31,8 +31,8 @@ func newDialectSmokeEngine(t *testing.T, dialect string) (*infra.Storage, sqlmoc
 		_ = engine.Close()
 		_ = db.Close()
 	})
-	return &infra.Storage{
-		CoreDB: engine,
+	return &infra.DB{
+		Engine: engine,
 	}, mock
 }
 

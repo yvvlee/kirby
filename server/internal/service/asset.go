@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	kratoshttp "github.com/go-kratos/kratos/v2/transport/http"
+	kratoshttp "github.com/go-kratos/kratos/v3/transport/http"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	adminv1 "github.com/yvvlee/kirby/server/api/admin"
@@ -35,7 +35,7 @@ func NewAssetService(cfg *conf.Config, logicLayer *logic.AssetLogic) (*AssetServ
 	return &AssetService{
 		assetLogic: logicLayer,
 		origins:    origins,
-		sameOrigin: cfg.ObjectStorage.Driver == "s3" && cfg.ObjectStorage.S3.PublicBaseURL == "",
+		sameOrigin: cfg.ObjectStorage.S3.PublicBaseURL == "",
 	}, nil
 }
 
@@ -45,8 +45,8 @@ func NewAssetService(cfg *conf.Config, logicLayer *logic.AssetLogic) (*AssetServ
 // Throws: an API error when authorization, validation, or storage fails.
 func (service *AssetService) PresignAsset(ctx context.Context, request *adminv1.PresignAssetRequest) (*adminv1.PresignAssetReply, error) {
 	ticket, err := service.assetLogic.Presign(ctx, &entity.PresignAssetParam{
-		EnvironmentID: request.GetEnvironmentId(),
-		ProjectID:     request.GetProjectId(),
+		EnvironmentID: request.GetEnvironmentID(),
+		ProjectID:     request.GetProjectID(),
 		Filename:      request.GetFilename(),
 		ContentType:   request.GetContentType(),
 		Size:          request.GetSize(),
@@ -56,7 +56,7 @@ func (service *AssetService) PresignAsset(ctx context.Context, request *adminv1.
 	}
 	return &adminv1.PresignAssetReply{
 		ObjectKey:    ticket.Key,
-		UploadUrl:    ticket.URL,
+		UploadURL:    ticket.URL,
 		Headers:      ticket.Headers,
 		ExpiresAt:    timestamppb.New(ticket.ExpiresAt),
 		UploadMethod: ticket.Method,
@@ -73,7 +73,7 @@ func (service *AssetService) CompleteAsset(ctx context.Context, request *adminv1
 	if err != nil {
 		return nil, err
 	}
-	metadata, err := service.assetLogic.Complete(ctx, request.GetEnvironmentId(), request.GetProjectId(), request.GetObjectKey())
+	metadata, err := service.assetLogic.Complete(ctx, request.GetEnvironmentID(), request.GetProjectID(), request.GetObjectKey())
 	if err != nil {
 		return nil, assetPublicError(err)
 	}

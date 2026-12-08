@@ -14,6 +14,11 @@ import (
 	"golang.org/x/crypto/argon2"
 )
 
+type Hasher interface {
+	Hash(plainPassword string) (string, error)
+	Verify(encoded, plain string) (match bool, needsRehash bool, err error)
+}
+
 const (
 	// AlgorithmVersion identifies Kirby's current password-hash policy. The
 	// Argon2 version and all work parameters are also embedded in every hash.
@@ -43,8 +48,8 @@ var defaultParams = Params{
 	KeyLength:   32,
 }
 
-// Hasher hashes and verifies passwords using one policy.
-type Hasher struct {
+// Argon2Hasher hashes and verifies passwords using one policy.
+type Argon2Hasher struct {
 	params Params
 	random io.Reader
 }
@@ -54,7 +59,7 @@ type Hasher struct {
 // Parameters: params contains the Argon2id cost settings.
 // Returns: the configured hasher.
 // Throws: an error for unsupported or unsafe cost settings.
-func New(params Params) (*Hasher, error) {
+func New(params Params) (*Argon2Hasher, error) {
 	return newHasher(params, rand.Reader)
 }
 
@@ -63,18 +68,18 @@ func New(params Params) (*Hasher, error) {
 // Parameters: none.
 // Returns: a hasher configured with the current policy.
 // Throws: none.
-func NewDefault() *Hasher {
-	return &Hasher{
+func NewDefault() *Argon2Hasher {
+	return &Argon2Hasher{
 		params: defaultParams,
 		random: rand.Reader,
 	}
 }
 
-func newHasher(params Params, random io.Reader) (*Hasher, error) {
+func newHasher(params Params, random io.Reader) (*Argon2Hasher, error) {
 	if err := validateParams(params); err != nil {
 		return nil, err
 	}
-	return &Hasher{
+	return &Argon2Hasher{
 		params: params,
 		random: random,
 	}, nil
@@ -104,7 +109,7 @@ func validateParams(params Params) error {
 // Parameters: plain is the password to protect.
 // Returns: the encoded Argon2id hash including its salt and cost parameters.
 // Throws: an error when the random source cannot provide a password salt.
-func (h *Hasher) Hash(plain string) (string, error) {
+func (h *Argon2Hasher) Hash(plain string) (string, error) {
 	salt := make([]byte, h.params.SaltLength)
 	if _, err := io.ReadFull(h.random, salt); err != nil {
 		return "", fmt.Errorf("generate password salt: %w", err)
@@ -127,7 +132,7 @@ func (h *Hasher) Hash(plain string) (string, error) {
 // Parameters: encoded is the stored hash; plain is the supplied password.
 // Returns: whether it matches and whether a new hash is needed.
 // Throws: an error for malformed or unsafe encoded hash parameters.
-func (h *Hasher) Verify(encoded, plain string) (match bool, needsRehash bool, err error) {
+func (h *Argon2Hasher) Verify(encoded, plain string) (match bool, needsRehash bool, err error) {
 	params, salt, expected, err := parse(encoded)
 	if err != nil {
 		return false, false, err

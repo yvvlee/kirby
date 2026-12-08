@@ -6,26 +6,31 @@ import (
 	"testing"
 
 	"github.com/yvvlee/kirby/server/internal/permission"
+	"github.com/yvvlee/kirby/server/internal/repository/mock_repository"
 )
 
 func TestProjectOwnerRequirement(t *testing.T) {
 	for _, role := range []string{"MAINTAINER", "MEMBER", "GUEST", "UNKNOWN"} {
 		t.Run(role, func(t *testing.T) {
-			l := &ProjectLogic{
-				members: memberRejectRepo{
-					actor: role,
-				},
-			}
+			container1 := newTestContainer(t)
+
+			(&memberRejectRepoFixture{
+				actor: role,
+			}).configure(t, container1.ProjectLogic.members.(*mock_repository.MockProjectMemberRepository))
+			l := container1.ProjectLogic
+
 			if err := l.requireOwner(context.Background(), 7, 1); !errors.Is(err, permission.ErrForbidden) {
 				t.Fatalf("expected forbidden for %s, got %v", role, err)
 			}
 		})
 	}
-	l := &ProjectLogic{
-		members: memberRejectRepo{
-			actor: "OWNER",
-		},
-	}
+	container2 := newTestContainer(t)
+
+	(&memberRejectRepoFixture{
+		actor: "OWNER",
+	}).configure(t, container2.ProjectLogic.members.(*mock_repository.MockProjectMemberRepository))
+	l := container2.ProjectLogic
+
 	if err := l.requireOwner(context.Background(), 7, 1); err != nil {
 		t.Fatal(err)
 	}

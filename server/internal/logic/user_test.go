@@ -5,57 +5,46 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/yvvlee/kirby/server/internal/auth/password/mock_password"
 	"github.com/yvvlee/kirby/server/internal/entity"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
-	"github.com/yvvlee/kirby/server/internal/repository"
+	"github.com/yvvlee/kirby/server/internal/permission/mock_permission"
+	"github.com/yvvlee/kirby/server/internal/repository/mock_repository"
+	"go.uber.org/mock/gomock"
 )
 
-type fakeUserRepository struct {
-	repository.UserRepository
+type userRepositoryFixture struct {
+	*mock_repository.MockUserRepository
+
 	created *model.User
 	audit   *model.AuditLog
 }
 
-func (*fakeUserRepository) ListManagedUsers(context.Context) ([]model.User, error) { return nil, nil }
-func (f *fakeUserRepository) Get(_ context.Context, id any) (*model.User, error) {
-	result := *f.created
-	result.ID = id.(int64)
-	return &result, nil
-}
-func (f *fakeUserRepository) Insert(_ context.Context, user *model.User) (rowsAffected int64, err error) {
-	f.created = user
-	f.created.ID = 17
-	return 1, nil
+type userAuthorizerFixture struct {
+	*mock_permission.MockAuthorizer
+	allowed bool
 }
 
-func userTestStorage() TransactionRunner {
-	return directTransactions{}
-}
-
-type fakeUserAuthorizer struct{ allowed bool }
-
-func (f *fakeUserAuthorizer) RequireSystem(context.Context, int64, string) error {
-	if f.allowed {
-		return nil
-	}
-	return permission.ErrForbidden
-}
-
-type fakePasswordHasher struct {
+type passwordHasherFixture struct {
+	*mock_password.MockHasher
 	input string
 	hash  string
 }
 
-func (f *fakePasswordHasher) Hash(value string) (string, error) {
-	f.input = value
-	return f.hash, nil
-}
-
 func TestCreateHashesPasswordAndWritesAudit(t *testing.T) {
-	users := new(fakeUserRepository)
-	hasher := &fakePasswordHasher{hash: "$argon2id$hash"}
-	logic := NewUserLogic(&accountAuditFake{user: users}, users, &fakeUserAuthorizer{allowed: true}, hasher, userTestStorage(), nil)
+	users := new(userRepositoryFixture)
+	hasher := &passwordHasherFixture{hash: "$argon2id$hash"}
+
+	container := newTestContainer(t)
+
+	(&accountAuditFixture{user: users}).configure(t, container.UserLogic.audits.(*mock_repository.MockAuditLogRepository))
+	users.configure(t, container.UserLogic.users.(*mock_repository.MockUserRepository))
+	(&userAuthorizerFixture{allowed: true}).configure(t, container.UserLogic.permissions.(*mock_permission.MockAuthorizer))
+	hasher.configure(t, container.UserLogic.passwords.(*mock_password.MockHasher))
+	container.injectDirectTransactions()
+	logic := container.UserLogic
+
 	actor := permission.Actor{
 		UserID:    9,
 		RequestID: "request-4",
@@ -78,9 +67,18 @@ func TestCreateHashesPasswordAndWritesAudit(t *testing.T) {
 }
 
 func TestOrdinaryUserCannotCreateGlobalUser(t *testing.T) {
-	users := new(fakeUserRepository)
-	hasher := &fakePasswordHasher{hash: "hash"}
-	logic := NewUserLogic(&accountAuditFake{user: users}, users, &fakeUserAuthorizer{}, hasher, userTestStorage(), nil)
+	users := new(userRepositoryFixture)
+	hasher := &passwordHasherFixture{hash: "hash"}
+
+	container := newTestContainer(t)
+
+	(&accountAuditFixture{user: users}).configure(t, container.UserLogic.audits.(*mock_repository.MockAuditLogRepository))
+	users.configure(t, container.UserLogic.users.(*mock_repository.MockUserRepository))
+	(&userAuthorizerFixture{}).configure(t, container.UserLogic.permissions.(*mock_permission.MockAuthorizer))
+	hasher.configure(t, container.UserLogic.passwords.(*mock_password.MockHasher))
+	container.injectDirectTransactions()
+	logic := container.UserLogic
+
 	_, err := logic.Create(context.Background(), &entity.UserCreateParam{
 		Actor:         permission.Actor{UserID: 3},
 		Username:      "alice",
@@ -92,12 +90,56 @@ func TestOrdinaryUserCannotCreateGlobalUser(t *testing.T) {
 	}
 }
 
-type accountAuditFake struct {
-	repository.AuditLogRepository
-	user *fakeUserRepository
+type accountAuditFixture struct {
+	*mock_repository.MockAuditLogRepository
+
+	user *userRepositoryFixture
 }
 
-func (f *accountAuditFake) Insert(_ context.Context, audit *model.AuditLog) (int64, error) {
-	f.user.audit = audit
-	return 1, nil
+func (state *userAuthorizerFixture) configure(t *testing.T, m *mock_permission.MockAuthorizer) {
+	t.Helper()
+
+	state.MockAuthorizer = m
+	m.EXPECT().RequireSystem(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, int64, string) error {
+		if state.allowed {
+			return nil
+		}
+		return permission.ErrForbidden
+	}).AnyTimes()
+}
+func (state *passwordHasherFixture) configure(t *testing.T, m *mock_password.MockHasher) {
+	t.Helper()
+
+	state.MockHasher = m
+	m.EXPECT().Hash(gomock.Any()).DoAndReturn(func(value string) (string, error) {
+		state.input = value
+		return state.hash, nil
+	}).AnyTimes()
+}
+func (state *accountAuditFixture) configure(t *testing.T, m *mock_repository.MockAuditLogRepository) {
+	t.Helper()
+
+	state.MockAuditLogRepository = m
+	m.EXPECT().Insert(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, audit *model.AuditLog) (int64, error) {
+		state.user.audit = audit
+		return 1, nil
+	}).AnyTimes()
+}
+func (state *userRepositoryFixture) configure(t *testing.T, m *mock_repository.MockUserRepository) {
+	t.Helper()
+
+	state.MockUserRepository = m
+	m.EXPECT().ListManagedUsers(gomock.Any()).DoAndReturn(func(context.Context) ([]model.User, error) {
+		return nil, nil
+	}).AnyTimes()
+	m.EXPECT().Get(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, id any) (*model.User, error) {
+		result := *state.created
+		result.ID = id.(int64)
+		return &result, nil
+	}).AnyTimes()
+	m.EXPECT().Insert(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, user *model.User) (rowsAffected int64, err error) {
+		state.created = user
+		state.created.ID = 17
+		return 1, nil
+	}).AnyTimes()
 }

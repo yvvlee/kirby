@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/yvvlee/kirby/server/internal/auth/password"
+	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/repository"
 )
@@ -13,15 +14,20 @@ import (
 type SetupLogic struct {
 	users        repository.UserRepository
 	repo         repository.SetupRepository
-	passwords    userPasswordHasher
-	transactions TransactionRunner
+	passwords    password.Hasher
+	transactions infra.Transactor
 }
 
 // NewSetupLogic wires first-run setup without process-local initialization state.
 // Parameters: repo persists setup state; hasher hashes passwords; transactions runs atomic database operations.
 // Returns: the initial administrator setup logic.
 // Throws: none.
-func NewSetupLogic(repo repository.SetupRepository, hasher *password.Hasher, transactions TransactionRunner, users repository.UserRepository) *SetupLogic {
+func NewSetupLogic(
+	repo repository.SetupRepository,
+	hasher password.Hasher,
+	transactions infra.Transactor,
+	users repository.UserRepository,
+) *SetupLogic {
 	return &SetupLogic{
 		users:        users,
 		repo:         repo,

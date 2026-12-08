@@ -8,8 +8,6 @@ import (
 	"mime"
 	"strings"
 	"time"
-
-	"github.com/yvvlee/kirby/server/internal/conf"
 )
 
 const (
@@ -66,32 +64,6 @@ type ObjectStorage interface {
 	CompleteUpload(ctx context.Context, key string) (*Metadata, error)
 	ReadMetadata(ctx context.Context, key string) (*Metadata, error)
 	DeleteIncomplete(ctx context.Context, key string) error
-	Close() error
-}
-
-// Open creates the S3-compatible adapter and checks the configured bucket.
-//
-// Parameters: ctx controls startup; cfg selects the provider.
-// Returns: the configured storage adapter.
-// Throws: an error for unsupported deployment combinations, invalid settings, or provider connectivity.
-func Open(ctx context.Context, cfg conf.ObjectStorageConfig) (ObjectStorage, error) {
-	switch cfg.Driver {
-	case "s3":
-		storage, err := NewS3(cfg.S3)
-		if err != nil {
-			return nil, err
-		}
-		exists, err := storage.bucketExists(ctx)
-		if err != nil {
-			return nil, err
-		}
-		if !exists {
-			return nil, fmt.Errorf("configured S3 bucket does not exist")
-		}
-		return storage, nil
-	default:
-		return nil, fmt.Errorf("unsupported object storage driver %q", cfg.Driver)
-	}
 }
 
 func validatePresignInput(input PresignUploadInput) (string, error) {

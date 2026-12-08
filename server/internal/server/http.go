@@ -7,10 +7,10 @@ import (
 	"strings"
 	"time"
 
-	kratoserrors "github.com/go-kratos/kratos/v2/errors"
-	"github.com/go-kratos/kratos/v2/middleware/recovery"
-	"github.com/go-kratos/kratos/v2/middleware/selector"
-	kratoshttp "github.com/go-kratos/kratos/v2/transport/http"
+	kratoserrors "github.com/go-kratos/kratos/v3/errors"
+	"github.com/go-kratos/kratos/v3/middleware/recovery"
+	"github.com/go-kratos/kratos/v3/middleware/selector"
+	kratoshttp "github.com/go-kratos/kratos/v3/transport/http"
 
 	adminv1 "github.com/yvvlee/kirby/server/api/admin"
 	errorsv1 "github.com/yvvlee/kirby/server/api/errors"
@@ -31,9 +31,9 @@ func NewHTTPServer(deps *Dependencies, webHandler http.Handler, probe *health.Pr
 		return nil, err
 	}
 	adminAuth := adminmiddleware.AdminAuth(deps.Tokens, deps.Users)
-	adminRate := adminmiddleware.FixedWindowRateLimit(deps.Store.Cache, "admin", adminRateLimit, rateWindow, adminmiddleware.AuthorizationIdentity)
-	authRate := adminmiddleware.FixedWindowRateLimit(deps.Store.Cache, "auth", authRateLimit, rateWindow, adminmiddleware.ClientIdentity)
-	runtimeRate := adminmiddleware.FixedWindowRateLimit(deps.Store.Cache, "runtime", runtimeRateLimit, rateWindow, adminmiddleware.RuntimeIdentity)
+	adminRate := adminmiddleware.FixedWindowRateLimit(deps.Cache, "admin", adminRateLimit, rateWindow, adminmiddleware.AuthorizationIdentity)
+	authRate := adminmiddleware.FixedWindowRateLimit(deps.Cache, "auth", authRateLimit, rateWindow, adminmiddleware.ClientIdentity)
+	runtimeRate := adminmiddleware.FixedWindowRateLimit(deps.Cache, "runtime", runtimeRateLimit, rateWindow, adminmiddleware.RuntimeIdentity)
 
 	adminSelector := selector.Server(adminRate, adminAuth).Match(func(_ context.Context, operation string) bool {
 		return strings.HasPrefix(operation, "/kirby.admin.v1.") && !publicManagementOperation(operation)
@@ -44,7 +44,7 @@ func NewHTTPServer(deps *Dependencies, webHandler http.Handler, probe *health.Pr
 	httpServer := kratoshttp.NewServer(
 		kratoshttp.Address(":"+strconv.Itoa(deps.Config.HTTP.Port)),
 		kratoshttp.Timeout(time.Duration(deps.Config.HTTP.Timeout)*time.Millisecond),
-		kratoshttp.Filter(HTTPBoundary(deps.Logger), browserInvitations(webHandler), APIPrefix(), SameOrigin(origins)),
+		kratoshttp.Filter(HTTPBoundary(deps.Logger, deps.Config.ObjectStorage.S3), APIPrefix(), SameOrigin(origins)),
 		kratoshttp.Middleware(recovery.Recovery(), adminmiddleware.ValidateRequest(), authSelector, adminSelector, runtimeHTTPSelector),
 		kratoshttp.ErrorEncoder(localizedErrorEncoder),
 		kratoshttp.NotFoundHandler(http.HandlerFunc(localizedNotFoundHandler)),
@@ -52,16 +52,14 @@ func NewHTTPServer(deps *Dependencies, webHandler http.Handler, probe *health.Pr
 	)
 	registerHTTP(httpServer, deps)
 	health.Register(httpServer, probe)
-	if deps.Config.ObjectStorage.Driver == "s3" {
+	if deps.Config.ObjectStorage.S3.Endpoint != "" {
 		proxy, prefix, err := newObjectStorageProxy(deps.Config.ObjectStorage.S3, deps.Logger)
 		if err != nil {
 			return nil, err
 		}
 		registerObjectStorageProxy(httpServer, prefix, proxy)
 	}
-	if webHandler != nil {
-		httpServer.HandlePrefix("/", webHandler)
-	}
+	registerWebRoutes(httpServer, webHandler)
 
 	return httpServer, nil
 }
@@ -121,4 +119,35 @@ func registerHTTP(server *kratoshttp.Server, deps *Dependencies) {
 	adminv1.RegisterProjectApiKeyServiceHTTPServer(server, deps.APIKeys)
 	adminv1.RegisterSnapshotTransferServiceHTTPServer(server, deps.Transfers)
 	runtimev1.RegisterApiHTTPServer(server, deps.Runtime)
+}
+
+func registerWebRoutes(server *kratoshttp.Server, files http.Handler) {
+	if files == nil {
+		return
+	}
+	index := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cloned := r.Clone(r.Context())
+		cloned.URL.Path = "/index.html"
+		files.ServeHTTP(w, cloned)
+	})
+	entry := webRoute(cacheWebFiles(index, "no-cache"))
+	server.Handle("/", entry)
+	server.Handle("/index.html", entry)
+	server.HandlePrefix("/assets/", webRoute(cacheWebFiles(files, immutableCacheControl)))
+}
+
+func webRoute(handler http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// API prefix rewriting must not expose web routes through /api.
+		if isAPIRequest(r) {
+			localizedNotFoundHandler(w, r)
+			return
+		}
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			w.Header().Set("Allow", "GET, HEAD")
+			localizedMethodNotAllowedHandler(w, r)
+			return
+		}
+		handler.ServeHTTP(w, r)
+	})
 }

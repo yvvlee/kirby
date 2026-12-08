@@ -5,13 +5,18 @@ import (
 	"errors"
 	"testing"
 
+	"go.uber.org/mock/gomock"
+
 	"github.com/yvvlee/kirby/server/internal/auth/password"
+	"github.com/yvvlee/kirby/server/internal/auth/password/mock_password"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/repository"
+	"github.com/yvvlee/kirby/server/internal/repository/mock_repository"
 )
 
-type setupTestRepository struct {
-	repository.SetupRepository
+type setupTestRepositoryFixture struct {
+	*mock_repository.MockSetupRepository
+
 	initialized bool
 	statusErr   error
 	createErr   error
@@ -19,36 +24,18 @@ type setupTestRepository struct {
 	createCtx   context.Context
 }
 
-func (r *setupTestRepository) Get(context.Context, any) (*model.ApplicationSecrets, error) {
-	return &model.ApplicationSecrets{AdminInitialized: r.initialized}, r.statusErr
-}
-func (r *setupTestRepository) Lock(context.Context) (*model.ApplicationSecrets, error) {
-	return &model.ApplicationSecrets{AdminInitialized: r.initialized}, r.createErr
-}
-func (r *setupTestRepository) Update(context.Context, *model.ApplicationSecrets) (int64, error) {
-	return 1, nil
+type setupTestUsersFixture struct {
+	*mock_repository.MockUserRepository
+
+	state *setupTestRepositoryFixture
 }
 
-type setupTestUsers struct {
-	repository.UserRepository
-	state *setupTestRepository
-}
-
-func (r setupTestUsers) Insert(ctx context.Context, user *model.User) (int64, error) {
-	r.state.created = user
-	r.state.createCtx = ctx
-	return 1, nil
-}
-
-type setupTestHasher struct {
+type setupTestHasherFixture struct {
+	*mock_password.MockHasher
 	err error
 }
 
-func (h setupTestHasher) Hash(string) (string, error) {
-	return "", h.err
-}
-
-func setupTestPasswordHasher(t *testing.T) *password.Hasher {
+func setupTestPasswordHasher(t *testing.T) password.Hasher {
 	t.Helper()
 	hasher, err := password.New(password.Params{
 		MemoryKiB:   8 * 1024,
@@ -65,24 +52,42 @@ func setupTestPasswordHasher(t *testing.T) *password.Hasher {
 
 func TestSetupStatusPropagatesDatabaseFailure(t *testing.T) {
 	failure := errors.New("database unavailable")
-	repo := &setupTestRepository{statusErr: failure}
-	setup := NewSetupLogic(repo, setupTestPasswordHasher(t), directTransactions{}, setupTestUsers{state: repo})
+	repo := &setupTestRepositoryFixture{statusErr: failure}
+
+	container := newTestContainer(t)
+
+	repo.configure(t, container.SetupLogic.repo.(*mock_repository.MockSetupRepository))
+	container.injectHasher(setupTestPasswordHasher(t))
+	container.injectDirectTransactions()
+
+	(&setupTestUsersFixture{state: repo}).configure(t, container.SetupLogic.users.(*mock_repository.MockUserRepository))
+	setup := container.SetupLogic
+
 	if _, err := setup.GetSetupStatus(context.Background()); !errors.Is(err, failure) {
 		t.Fatalf("status error = %v", err)
 	}
 }
 
 func TestSetupCreatesAdminWithHashedPasswordInsideTransaction(t *testing.T) {
-	repo := &setupTestRepository{}
+	repo := &setupTestRepositoryFixture{}
 	hasher := setupTestPasswordHasher(t)
 	type transactionKey struct{}
 	txctx := context.WithValue(context.Background(), transactionKey{}, true)
 	called := false
-	store := transactionFunc(func(_ context.Context, fn func(context.Context) error) error {
+	store := (func(_ context.Context, fn func(context.Context) error) error {
 		called = true
 		return fn(txctx)
 	})
-	setup := NewSetupLogic(repo, hasher, store, setupTestUsers{state: repo})
+
+	container := newTestContainer(t)
+
+	repo.configure(t, container.SetupLogic.repo.(*mock_repository.MockSetupRepository))
+	container.injectHasher(hasher)
+	container.injectTransactions(store)
+
+	(&setupTestUsersFixture{state: repo}).configure(t, container.SetupLogic.users.(*mock_repository.MockUserRepository))
+	setup := container.SetupLogic
+
 	if err := setup.CreateInitialAdmin(context.Background(), "owner", "Owner", "initial-password", "owner@example.com"); err != nil {
 		t.Fatal(err)
 	}
@@ -101,14 +106,24 @@ func TestSetupCreatesAdminWithHashedPasswordInsideTransaction(t *testing.T) {
 
 func TestSetupStopsBeforeTransactionWhenHashFails(t *testing.T) {
 	failure := errors.New("random source unavailable")
-	repo := &setupTestRepository{}
+	repo := &setupTestRepositoryFixture{}
 	called := false
-	store := transactionFunc(func(context.Context, func(context.Context) error) error {
+	store := (func(context.Context, func(context.Context) error) error {
 		called = true
 		return nil
 	})
-	setup := NewSetupLogic(repo, setupTestPasswordHasher(t), store, setupTestUsers{state: repo})
-	setup.passwords = setupTestHasher{err: failure}
+
+	container := newTestContainer(t)
+
+	repo.configure(t, container.SetupLogic.repo.(*mock_repository.MockSetupRepository))
+	container.injectHasher(setupTestPasswordHasher(t))
+	container.injectTransactions(store)
+
+	(&setupTestUsersFixture{state: repo}).configure(t, container.SetupLogic.users.(*mock_repository.MockUserRepository))
+	setup := container.SetupLogic
+
+	setup = newTestContainer(t).SetupLogic
+	(&setupTestHasherFixture{err: failure}).configure(t, setup.passwords.(*mock_password.MockHasher))
 	if err := setup.CreateInitialAdmin(context.Background(), "owner", "Owner", "initial-password", "owner@example.com"); !errors.Is(err, failure) {
 		t.Fatalf("hash error = %v", err)
 	}
@@ -119,8 +134,22 @@ func TestSetupStopsBeforeTransactionWhenHashFails(t *testing.T) {
 
 func TestSetupPropagatesTransactionAndAlreadyInitializedErrors(t *testing.T) {
 	failure := errors.New("transaction commit failed")
-	repo := &setupTestRepository{}
-	setup := NewSetupLogic(repo, setupTestPasswordHasher(t), transactionFunc(func(context.Context, func(context.Context) error) error { return failure }), setupTestUsers{state: repo})
+	repo := &setupTestRepositoryFixture{}
+
+	container := newTestContainer(t)
+
+	repo.configure(t, container.SetupLogic.repo.(*mock_repository.MockSetupRepository))
+	container.injectHasher(setupTestPasswordHasher(t))
+	container.injectTransactions((func(
+		context.Context,
+		func(context.Context) error,
+	) error {
+		return failure
+	}))
+
+	(&setupTestUsersFixture{state: repo}).configure(t, container.SetupLogic.users.(*mock_repository.MockUserRepository))
+	setup := container.SetupLogic
+
 	if err := setup.CreateInitialAdmin(context.Background(), "owner", "Owner", "initial-password", "owner@example.com"); !errors.Is(err, failure) {
 		t.Fatalf("transaction error = %v", err)
 	}
@@ -128,8 +157,44 @@ func TestSetupPropagatesTransactionAndAlreadyInitializedErrors(t *testing.T) {
 		t.Fatal("repository called after transaction start failed")
 	}
 	repo.createErr = repository.ErrAlreadyInitialized
-	setup.transactions = directTransactions{}
+	container = newTestContainer(t)
+	setup = container.SetupLogic
+	repo.configure(t, setup.repo.(*mock_repository.MockSetupRepository))
+	container.injectHasher(setupTestPasswordHasher(t))
+	container.injectDirectTransactions()
 	if err := setup.CreateInitialAdmin(context.Background(), "owner", "Owner", "initial-password", "owner@example.com"); !errors.Is(err, repository.ErrAlreadyInitialized) {
 		t.Fatalf("closed setup error = %v", err)
 	}
+}
+func (state *setupTestRepositoryFixture) configure(t *testing.T, m *mock_repository.MockSetupRepository) {
+	t.Helper()
+
+	state.MockSetupRepository = m
+	m.EXPECT().Get(gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, any) (*model.ApplicationSecrets, error) {
+		return &model.ApplicationSecrets{AdminInitialized: state.initialized}, state.statusErr
+	}).AnyTimes()
+	m.EXPECT().Lock(gomock.Any()).DoAndReturn(func(context.Context) (*model.ApplicationSecrets, error) {
+		return &model.ApplicationSecrets{AdminInitialized: state.initialized}, state.createErr
+	}).AnyTimes()
+	m.EXPECT().Update(gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, *model.ApplicationSecrets) (int64, error) {
+		return 1, nil
+	}).AnyTimes()
+}
+func (state *setupTestUsersFixture) configure(t *testing.T, m *mock_repository.MockUserRepository) {
+	t.Helper()
+
+	state.MockUserRepository = m
+	m.EXPECT().Insert(gomock.Any(), gomock.Any()).DoAndReturn(func(ctx context.Context, user *model.User) (int64, error) {
+		state.state.created = user
+		state.state.createCtx = ctx
+		return 1, nil
+	}).AnyTimes()
+}
+func (state *setupTestHasherFixture) configure(t *testing.T, m *mock_password.MockHasher) {
+	t.Helper()
+
+	state.MockHasher = m
+	m.EXPECT().Hash(gomock.Any()).DoAndReturn(func(string) (string, error) {
+		return "", state.err
+	}).AnyTimes()
 }

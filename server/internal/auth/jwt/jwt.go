@@ -129,15 +129,13 @@ func (m *Manager) Issue(userID int64, sessionID string) (string, time.Time, erro
 	expiresAt := now.Add(m.accessTTL)
 	claims := Claims{
 		SessionID: sessionID,
-		RegisteredClaims: jwtlib.RegisteredClaims{
-			Issuer:    m.issuer,
-			Subject:   strconv.FormatInt(userID, 10),
-			Audience:  jwtlib.ClaimStrings{m.audience},
-			ExpiresAt: jwtlib.NewNumericDate(expiresAt),
-			NotBefore: jwtlib.NewNumericDate(now),
-			IssuedAt:  jwtlib.NewNumericDate(now),
-			ID:        uuid.NewString(),
-		},
+		Issuer:    m.issuer,
+		Subject:   strconv.FormatInt(userID, 10),
+		Audience:  jwtlib.ClaimStrings{m.audience},
+		ExpiresAt: jwtlib.NewNumericDate(expiresAt),
+		NotBefore: jwtlib.NewNumericDate(now),
+		IssuedAt:  jwtlib.NewNumericDate(now),
+		ID:        uuid.NewString(),
 	}
 	token := jwtlib.NewWithClaims(jwtlib.SigningMethodHS256, claims)
 	token.Header["kid"] = m.activeKID

@@ -4,66 +4,59 @@
 //go:build !wireinject
 // +build !wireinject
 
-package kirby
+package main
 
 import (
 	"context"
-	"github.com/go-kratos/kratos/v2"
+	"github.com/go-kratos/kratos/v3"
 	"github.com/yvvlee/kirby/server/internal/auth"
 	"github.com/yvvlee/kirby/server/internal/conf"
 	"github.com/yvvlee/kirby/server/internal/infra"
+	"github.com/yvvlee/kirby/server/internal/infra/object"
 	"github.com/yvvlee/kirby/server/internal/logic"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
 	"github.com/yvvlee/kirby/server/internal/server"
 	"github.com/yvvlee/kirby/server/internal/service"
-	"net/http"
 )
 
 // Injectors from wire.go:
 
-func wireServer(ctx context.Context, webHandler http.Handler) (*kratos.App, func(), error) {
+func wireServer(ctx context.Context, webRoot string, version server.ApplicationVersion) (*kratos.App, func(), error) {
 	config, cleanup, err := conf.NewConfig()
 	if err != nil {
 		return nil, nil, err
 	}
-	logger, cleanup2, err := infra.NewLogger(config)
+	logger, err := infra.NewLogger(config)
 	if err != nil {
 		cleanup()
 		return nil, nil, err
 	}
-	dbLogger := infra.NewDBLogger(logger)
-	engine, cleanup3, err := infra.NewCoreEngine(ctx, config, dbLogger)
+	db, cleanup2, err := infra.NewDB(ctx, config, logger)
+	if err != nil {
+		cleanup()
+		return nil, nil, err
+	}
+	projectInvitationRepositoryImpl := repository.NewProjectInvitationRepository(db)
+	projectMemberRepositoryImpl := repository.NewProjectMemberRepository(db)
+	applicationSettingsRepositoryImpl := repository.NewApplicationSettingsRepository(db)
+	projectRepositoryImpl := repository.NewProjectRepository(db)
+	projectInvitationService := service.NewProjectInvitationService(projectInvitationRepositoryImpl, projectMemberRepositoryImpl, applicationSettingsRepositoryImpl, db, projectRepositoryImpl)
+	redis, cleanup3, err := infra.NewRedis(ctx, config, logger)
 	if err != nil {
 		cleanup2()
 		cleanup()
 		return nil, nil, err
 	}
-	store, cleanup4, err := infra.NewCache(ctx, config, logger)
+	s3Storage, err := object.NewS3Storage(ctx, config)
 	if err != nil {
 		cleanup3()
 		cleanup2()
 		cleanup()
 		return nil, nil, err
 	}
-	storage := infra.NewStorage(engine, store)
-	projectInvitationRepositoryImpl := repository.NewProjectInvitationRepository(storage)
-	projectMemberRepositoryImpl := repository.NewProjectMemberRepository(storage)
-	applicationSettingsRepositoryImpl := repository.NewApplicationSettingsRepository(storage)
-	projectRepositoryImpl := repository.NewProjectRepository(storage)
-	projectInvitationService := service.NewProjectInvitationService(projectInvitationRepositoryImpl, projectMemberRepositoryImpl, applicationSettingsRepositoryImpl, engine, projectRepositoryImpl)
-	objectStorage, cleanup5, err := infra.ProvideObjectStorage(ctx, config, logger)
+	applicationSecrets, err := infra.ProvideApplicationSecrets(ctx, db)
 	if err != nil {
-		cleanup4()
-		cleanup3()
-		cleanup2()
-		cleanup()
-		return nil, nil, err
-	}
-	applicationSecrets, err := infra.ProvideApplicationSecrets(ctx, storage)
-	if err != nil {
-		cleanup5()
-		cleanup4()
 		cleanup3()
 		cleanup2()
 		cleanup()
@@ -71,33 +64,27 @@ func wireServer(ctx context.Context, webHandler http.Handler) (*kratos.App, func
 	}
 	manager, err := auth.ProvideJWTManager(config, applicationSecrets)
 	if err != nil {
-		cleanup5()
-		cleanup4()
 		cleanup3()
 		cleanup2()
 		cleanup()
 		return nil, nil, err
 	}
-	userRepositoryImpl := repository.NewUserRepository(storage)
-	projectAPIKeyRepositoryImpl := repository.NewProjectAPIKeyRepository(storage)
+	userRepositoryImpl := repository.NewUserRepository(db)
+	projectAPIKeyRepositoryImpl := repository.NewProjectAPIKeyRepository(db)
 	apikeyManager, err := auth.ProvideCredentialManager(applicationSecrets)
 	if err != nil {
-		cleanup5()
-		cleanup4()
 		cleanup3()
 		cleanup2()
 		cleanup()
 		return nil, nil, err
 	}
-	permissionRepositoryImpl := repository.NewPermissionRepository(storage)
-	resolver := permission.NewResolver(permissionRepositoryImpl, store)
-	auditLogRepositoryImpl := repository.NewAuditLogRepository(storage)
-	apiKeyLogic := logic.NewAPIKeyLogic(projectRepositoryImpl, projectAPIKeyRepositoryImpl, apikeyManager, resolver, auditLogRepositoryImpl, engine)
+	permissionRepositoryImpl := repository.NewPermissionRepository(db)
+	resolver := permission.NewResolver(permissionRepositoryImpl, redis)
+	auditLogRepositoryImpl := repository.NewAuditLogRepository(db)
+	apiKeyLogic := logic.NewAPIKeyLogic(projectRepositoryImpl, projectAPIKeyRepositoryImpl, apikeyManager, resolver, auditLogRepositoryImpl, db)
 	apiKeyService := service.NewAPIKeyService(apiKeyLogic)
-	assetLogic, err := logic.ProvideAssetLogic(objectStorage, resolver, projectRepositoryImpl)
+	assetLogic, err := logic.NewAssetLogic(s3Storage, resolver, projectRepositoryImpl)
 	if err != nil {
-		cleanup5()
-		cleanup4()
 		cleanup3()
 		cleanup2()
 		cleanup()
@@ -105,20 +92,16 @@ func wireServer(ctx context.Context, webHandler http.Handler) (*kratos.App, func
 	}
 	assetService, err := service.NewAssetService(config, assetLogic)
 	if err != nil {
-		cleanup5()
-		cleanup4()
 		cleanup3()
 		cleanup2()
 		cleanup()
 		return nil, nil, err
 	}
-	refreshTokenRepositoryImpl := repository.NewRefreshTokenRepository(storage)
-	hasher := auth.ProvidePasswordHasher()
-	environmentRepositoryImpl := repository.NewEnvironmentRepository(storage)
-	authLogic, err := logic.NewAuthLogic(config, userRepositoryImpl, refreshTokenRepositoryImpl, store, engine, hasher, manager, applicationSettingsRepositoryImpl, environmentRepositoryImpl)
+	refreshTokenRepositoryImpl := repository.NewRefreshTokenRepository(db)
+	argon2Hasher := auth.ProvidePasswordHasher()
+	environmentRepositoryImpl := repository.NewEnvironmentRepository(db)
+	authLogic, err := logic.NewAuthLogic(config, userRepositoryImpl, refreshTokenRepositoryImpl, redis, db, argon2Hasher, manager, applicationSettingsRepositoryImpl, environmentRepositoryImpl)
 	if err != nil {
-		cleanup5()
-		cleanup4()
 		cleanup3()
 		cleanup2()
 		cleanup()
@@ -126,68 +109,62 @@ func wireServer(ctx context.Context, webHandler http.Handler) (*kratos.App, func
 	}
 	authService, err := service.NewAuthService(config, authLogic)
 	if err != nil {
-		cleanup5()
-		cleanup4()
 		cleanup3()
 		cleanup2()
 		cleanup()
 		return nil, nil, err
 	}
-	setupRepositoryImpl := repository.NewSetupRepository(storage)
-	setupLogic := logic.NewSetupLogic(setupRepositoryImpl, hasher, engine, userRepositoryImpl)
+	setupRepositoryImpl := repository.NewSetupRepository(db)
+	setupLogic := logic.NewSetupLogic(setupRepositoryImpl, argon2Hasher, db, userRepositoryImpl)
 	setupService, err := service.NewSetupService(config, setupLogic)
 	if err != nil {
-		cleanup5()
-		cleanup4()
 		cleanup3()
 		cleanup2()
 		cleanup()
 		return nil, nil, err
 	}
-	configRepositoryImpl := repository.NewConfigRepository(storage)
-	structureRepositoryImpl := repository.NewStructureRepository(storage)
-	configEnumRepositoryImpl := repository.NewConfigEnumRepository(storage)
-	snapshotRepositoryImpl := repository.NewSnapshotRepository(storage)
-	configLogic := logic.NewConfigLogic(projectRepositoryImpl, configRepositoryImpl, structureRepositoryImpl, configEnumRepositoryImpl, snapshotRepositoryImpl, resolver, auditLogRepositoryImpl, engine)
+	configRepositoryImpl := repository.NewConfigRepository(db)
+	structureRepositoryImpl := repository.NewStructureRepository(db)
+	configEnumRepositoryImpl := repository.NewConfigEnumRepository(db)
+	snapshotRepositoryImpl := repository.NewSnapshotRepository(db)
+	configLogic := logic.NewConfigLogic(projectRepositoryImpl, configRepositoryImpl, structureRepositoryImpl, configEnumRepositoryImpl, snapshotRepositoryImpl, resolver, auditLogRepositoryImpl, db)
 	configService := service.NewConfigService(configLogic)
-	enumLogic := logic.NewEnumLogic(configEnumRepositoryImpl, configRepositoryImpl, structureRepositoryImpl, resolver, auditLogRepositoryImpl, engine)
+	enumLogic := logic.NewEnumLogic(configEnumRepositoryImpl, configRepositoryImpl, structureRepositoryImpl, resolver, auditLogRepositoryImpl, db)
 	enumService := service.NewEnumService(enumLogic)
-	environmentPermissionRepositoryImpl := repository.NewEnvironmentPermissionRepository(storage)
-	environmentLogic := logic.NewEnvironmentLogic(auditLogRepositoryImpl, environmentPermissionRepositoryImpl, environmentRepositoryImpl, userRepositoryImpl, resolver, engine, projectMemberRepositoryImpl)
+	environmentPermissionRepositoryImpl := repository.NewEnvironmentPermissionRepository(db)
+	environmentLogic := logic.NewEnvironmentLogic(auditLogRepositoryImpl, environmentPermissionRepositoryImpl, environmentRepositoryImpl, userRepositoryImpl, resolver, db, projectMemberRepositoryImpl)
 	environmentService := service.NewEnvironmentService(environmentLogic)
-	environmentPermissionLogic := logic.NewEnvironmentPermissionLogic(environmentPermissionRepositoryImpl, environmentRepositoryImpl, projectMemberRepositoryImpl, engine, projectRepositoryImpl)
+	environmentPermissionLogic := logic.NewEnvironmentPermissionLogic(environmentPermissionRepositoryImpl, environmentRepositoryImpl, projectMemberRepositoryImpl, db, projectRepositoryImpl)
 	environmentPermissionService := service.NewEnvironmentPermissionService(environmentPermissionLogic)
-	importRecordRepositoryImpl := repository.NewImportRecordRepository(storage)
-	projectDeletion := logic.NewProjectDeletion(configRepositoryImpl, structureRepositoryImpl, configEnumRepositoryImpl, snapshotRepositoryImpl, environmentRepositoryImpl, environmentPermissionRepositoryImpl, projectAPIKeyRepositoryImpl, projectInvitationRepositoryImpl, importRecordRepositoryImpl, projectMemberRepositoryImpl)
-	projectLogic := logic.NewProjectLogicWithMembers(projectRepositoryImpl, resolver, auditLogRepositoryImpl, engine, projectMemberRepositoryImpl, projectDeletion)
+	importRecordRepositoryImpl := repository.NewImportRecordRepository(db)
+	projectLogic := logic.NewProjectLogicWithMembers(projectRepositoryImpl, resolver, auditLogRepositoryImpl, db, projectMemberRepositoryImpl, configRepositoryImpl, structureRepositoryImpl, configEnumRepositoryImpl, snapshotRepositoryImpl, environmentRepositoryImpl, environmentPermissionRepositoryImpl, projectAPIKeyRepositoryImpl, projectInvitationRepositoryImpl, importRecordRepositoryImpl)
 	projectService := service.NewProjectService(projectLogic)
-	contentCache := logic.NewContentCache(store)
-	publishLogic := logic.NewPublishLogic(configRepositoryImpl, structureRepositoryImpl, configEnumRepositoryImpl, snapshotRepositoryImpl, resolver, auditLogRepositoryImpl, engine, contentCache, logger)
+	runtimeLogic := logic.NewRuntimeLogic(projectAPIKeyRepositoryImpl, apikeyManager, db, redis, projectRepositoryImpl, configRepositoryImpl, snapshotRepositoryImpl)
+	publishLogic := logic.NewPublishLogic(configRepositoryImpl, structureRepositoryImpl, configEnumRepositoryImpl, snapshotRepositoryImpl, resolver, auditLogRepositoryImpl, db, runtimeLogic, logger)
 	publishService := service.NewPublishService(publishLogic)
-	runtimeLogic := logic.NewRuntimeLogic(projectAPIKeyRepositoryImpl, apikeyManager, engine, contentCache, projectRepositoryImpl, configRepositoryImpl, snapshotRepositoryImpl)
 	runtimeService := service.NewRuntimeService(runtimeLogic, logger)
-	snapshotLogic := logic.NewSnapshotLogic(configRepositoryImpl, structureRepositoryImpl, configEnumRepositoryImpl, snapshotRepositoryImpl, resolver, auditLogRepositoryImpl, engine)
+	snapshotLogic := logic.NewSnapshotLogic(configRepositoryImpl, structureRepositoryImpl, configEnumRepositoryImpl, snapshotRepositoryImpl, resolver, auditLogRepositoryImpl, db)
 	snapshotService := service.NewSnapshotService(snapshotLogic)
-	structureLogic := logic.NewStructureLogic(structureRepositoryImpl, configRepositoryImpl, configEnumRepositoryImpl, resolver, auditLogRepositoryImpl, engine)
+	structureLogic := logic.NewStructureLogic(structureRepositoryImpl, configRepositoryImpl, configEnumRepositoryImpl, resolver, auditLogRepositoryImpl, db)
 	structureService := service.NewStructureService(structureLogic)
 	exportLogic := logic.NewExportLogic(snapshotRepositoryImpl, resolver)
 	exportService := service.NewExportService(exportLogic)
-	importLogic := logic.NewImportLogic(importRecordRepositoryImpl, projectRepositoryImpl, configRepositoryImpl, structureRepositoryImpl, configEnumRepositoryImpl, snapshotRepositoryImpl, resolver, auditLogRepositoryImpl, engine, contentCache, logger)
+	importLogic := logic.NewImportLogic(importRecordRepositoryImpl, projectRepositoryImpl, configRepositoryImpl, structureRepositoryImpl, configEnumRepositoryImpl, snapshotRepositoryImpl, resolver, auditLogRepositoryImpl, db, runtimeLogic, logger)
 	importService := service.NewImportService(importLogic)
 	transferService := service.NewTransferService(exportService, importService)
-	accountChanges := logic.NewAccountChanges(userRepositoryImpl, refreshTokenRepositoryImpl)
-	userLogic := logic.NewUserLogic(auditLogRepositoryImpl, userRepositoryImpl, resolver, hasher, engine, accountChanges)
+	accountChanges := logic.NewAccountChanges(userRepositoryImpl, refreshTokenRepositoryImpl, db)
+	userLogic := logic.NewUserLogic(auditLogRepositoryImpl, userRepositoryImpl, resolver, argon2Hasher, db, accountChanges)
 	userService := service.NewUserService(userLogic)
 	systemSettingsLogic := logic.NewSystemSettingsLogic(applicationSettingsRepositoryImpl, resolver)
 	systemSettingsService := service.NewSystemSettingsService(systemSettingsLogic)
-	projectMemberLogic := logic.NewProjectMemberLogic(projectMemberRepositoryImpl, userRepositoryImpl, engine, projectRepositoryImpl)
+	projectMemberLogic := logic.NewProjectMemberLogic(projectMemberRepositoryImpl, userRepositoryImpl, db, projectRepositoryImpl)
 	projectMemberService := service.NewProjectMemberService(projectMemberLogic)
 	dependencies := &server.Dependencies{
 		ProjectInvitations:     projectInvitationService,
 		Config:                 config,
 		Logger:                 logger,
-		Store:                  storage,
-		Object:                 objectStorage,
+		Cache:                  redis,
+		Object:                 s3Storage,
 		Tokens:                 manager,
 		Users:                  userRepositoryImpl,
 		APIKeys:                apiKeyService,
@@ -208,9 +185,15 @@ func wireServer(ctx context.Context, webHandler http.Handler) (*kratos.App, func
 		SystemSettings:         systemSettingsService,
 		ProjectMembers:         projectMemberService,
 	}
-	app, err := server.NewApplication(ctx, dependencies, webHandler)
+	handler, cleanup4, err := server.NewWebHandler(webRoot)
 	if err != nil {
-		cleanup5()
+		cleanup3()
+		cleanup2()
+		cleanup()
+		return nil, nil, err
+	}
+	app, err := server.NewApplication(ctx, dependencies, handler, version)
+	if err != nil {
 		cleanup4()
 		cleanup3()
 		cleanup2()
@@ -218,9 +201,38 @@ func wireServer(ctx context.Context, webHandler http.Handler) (*kratos.App, func
 		return nil, nil, err
 	}
 	return app, func() {
-		cleanup5()
 		cleanup4()
 		cleanup3()
+		cleanup2()
+		cleanup()
+	}, nil
+}
+
+func wireAdminPasswordReset(ctx context.Context) (*adminPasswordReset, func(), error) {
+	config, cleanup, err := conf.NewConfig()
+	if err != nil {
+		return nil, nil, err
+	}
+	logger, err := infra.NewLogger(config)
+	if err != nil {
+		cleanup()
+		return nil, nil, err
+	}
+	db, cleanup2, err := infra.NewDB(ctx, config, logger)
+	if err != nil {
+		cleanup()
+		return nil, nil, err
+	}
+	userRepositoryImpl := repository.NewUserRepository(db)
+	refreshTokenRepositoryImpl := repository.NewRefreshTokenRepository(db)
+	accountChanges := logic.NewAccountChanges(userRepositoryImpl, refreshTokenRepositoryImpl, db)
+	argon2Hasher := auth.ProvidePasswordHasher()
+	mainAdminPasswordReset := &adminPasswordReset{
+		Accounts: accountChanges,
+		Hasher:   argon2Hasher,
+		Logger:   logger,
+	}
+	return mainAdminPasswordReset, func() {
 		cleanup2()
 		cleanup()
 	}, nil

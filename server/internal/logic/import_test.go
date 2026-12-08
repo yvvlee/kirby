@@ -4,9 +4,17 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/go-sql-driver/mysql"
+	"strconv"
+	"strings"
 	"sync"
 	"testing"
+
+	"github.com/go-sql-driver/mysql"
+	"github.com/yvvlee/kirby/server/internal/infra"
+	"github.com/yvvlee/kirby/server/internal/infra/mock_infra"
+	"github.com/yvvlee/kirby/server/internal/permission/mock_permission"
+	"github.com/yvvlee/kirby/server/internal/repository/mock_repository"
+	"go.uber.org/mock/gomock"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -96,7 +104,7 @@ func sourceContent(t *testing.T) string {
 	content, err := entity.EncodeConfigSnapshot(&entity.ConfigSnapshot{
 		Config: &commonv1.Config{
 			Id:          10,
-			ProjectId:   11,
+			ProjectID:   11,
 			Key:         "feature",
 			Description: "source config",
 			Type:        structureType,
@@ -104,7 +112,7 @@ func sourceContent(t *testing.T) string {
 		},
 		Structures: []*commonv1.Structure{{
 			Id:       101,
-			ConfigId: 10,
+			ConfigID: 10,
 			Key:      "Profile",
 			Name:     "Profile",
 			Fields: []*commonv1.Field{{
@@ -115,7 +123,7 @@ func sourceContent(t *testing.T) string {
 		}},
 		Enums: []*commonv1.ConfigEnum{{
 			Id:       201,
-			ConfigId: 10,
+			ConfigID: 10,
 			Key:      "Status",
 			Name:     "Status",
 			Values: []*commonv1.SelectOption{{
@@ -187,8 +195,9 @@ func (s *importState) tx(_ context.Context, operation func(context.Context) erro
 	return nil
 }
 
-type stateImports struct {
-	repository.ImportRecordRepository
+type stateImportsFixture struct {
+	*mock_repository.MockImportRecordRepository
+
 	state *importState
 }
 
@@ -196,222 +205,78 @@ func importRecordKey(record *model.ImportRecord) string {
 	return fmt.Sprintf("%d:%d:%s", record.UserID, record.TargetEnvironmentID, record.IdempotencyKey)
 }
 
-func (r stateImports) Insert(_ context.Context, record *model.ImportRecord) (int64, error) {
-	key := importRecordKey(record)
-	if _, ok := r.state.records[key]; ok {
-		return 0, &mysql.MySQLError{Number: 1062}
-	}
-	record.ID = r.state.nextRecordID
-	r.state.nextRecordID++
-	clone := *record
-	clone.RequestHash = append([]byte(nil), record.RequestHash...)
-	r.state.records[key] = clone
-	return 1, nil
-}
+type stateProjectsFixture struct {
+	*mock_repository.MockProjectRepository
 
-func (r stateImports) FindByRequest(_ context.Context, userID, environmentID int64, key string) (*model.ImportRecord, error) {
-	r.state.mu.Lock()
-	defer r.state.mu.Unlock()
-	record, found := r.state.records[fmt.Sprintf("%d:%d:%s", userID, environmentID, key)]
-	if !found {
-		return nil, nil
-	}
-	return &record, nil
-}
-
-func (r stateImports) Update(_ context.Context, item *model.ImportRecord) (int64, error) {
-	r.state.records[importRecordKey(item)] = *item
-	return 1, nil
-}
-
-type stateProjects struct {
-	repository.ProjectRepository
 	state *importState
 }
 
-func (r stateProjects) LockByID(_ context.Context, environmentID, projectID int64) (*model.Project, error) {
-	item, ok := r.state.projects[projectID]
-	if !ok || item.EnvironmentID != environmentID {
-		return nil, nil
-	}
-	return &item.Project, nil
-}
+type stateConfigsFixture struct {
+	*mock_repository.MockConfigRepository
 
-type stateConfigs struct {
-	repository.ConfigRepository
 	state *importState
 }
 
-func (r stateConfigs) Insert(_ context.Context, item *model.Config) (rowsAffected int64, err error) {
-	environmentID, projectID := item.EnvironmentID, item.ProjectID
-	if r.state.projects[projectID].EnvironmentID != environmentID {
-		err = repository.Missing("project")
-		return
-	}
-	for _, existing := range r.state.configs {
-		if existing.ProjectID == projectID && existing.Key == item.Key {
-			err = repository.ErrKeyConflict
-			return
-		}
-	}
-	item.ID = r.state.nextConfigID
-	r.state.nextConfigID++
-	item.ProjectID = projectID
-	r.state.configs[item.ID] = *item
-	return 1, nil
-}
+type stateStructuresFixture struct {
+	*mock_repository.MockStructureRepository
 
-func (r stateConfigs) LockByID(_ context.Context, environmentID, configID int64) (*model.Config, error) {
-	item, ok := r.state.configs[configID]
-	project, projectOK := r.state.projects[item.ProjectID]
-	if !ok || !projectOK || project.EnvironmentID != environmentID {
-		return nil, nil
-	}
-	return &item, nil
-}
-
-func (r stateConfigs) Update(_ context.Context, item *model.Config) (int64, error) {
-	current := r.state.configs[item.ID]
-	if current.Version != item.Version {
-		return 0, nil
-	}
-	item.Version++
-	r.state.configs[item.ID] = *item
-	return 1, nil
-}
-
-type stateStructures struct {
-	repository.StructureRepository
 	state *importState
 }
 
-func (r stateStructures) ListForConfig(_ context.Context, _ int64, configID int64) ([]model.Structure, error) {
-	return r.state.structures[configID], nil
-}
-func (r stateStructures) Insert(_ context.Context, item *model.Structure) (int64, error) {
-	item.ID = r.state.nextStructureID
-	r.state.nextStructureID++
-	r.state.structures[item.ConfigID] = append(r.state.structures[item.ConfigID], *item)
-	return 1, nil
-}
+type stateEnumsFixture struct {
+	*mock_repository.MockConfigEnumRepository
 
-type stateEnums struct {
-	repository.ConfigEnumRepository
 	state *importState
 }
 
-func (r stateEnums) ListForConfig(_ context.Context, _ int64, configID int64) ([]model.ConfigEnum, error) {
-	return r.state.enums[configID], nil
-}
-func (r stateEnums) Insert(_ context.Context, item *model.ConfigEnum) (int64, error) {
-	item.ID = r.state.nextEnumID
-	r.state.nextEnumID++
-	r.state.enums[item.ConfigID] = append(r.state.enums[item.ConfigID], *item)
-	return 1, nil
-}
+type stateSnapshotsFixture struct {
+	*mock_repository.MockSnapshotRepository
 
-type stateSnapshots struct {
-	repository.SnapshotRepository
 	state *importState
 }
 
-func (r stateSnapshots) FindByID(_ context.Context, environmentID, snapshotID int64) (*model.Snapshot, error) {
-	r.state.mu.Lock()
-	defer r.state.mu.Unlock()
-	item, ok := r.state.snapshots[snapshotID]
-	if !ok || r.state.snapshotEnv[snapshotID] != environmentID {
-		return nil, nil
-	}
-	return &item, nil
-}
-
-func (r stateSnapshots) LockByID(_ context.Context, environmentID, snapshotID int64) (*model.Snapshot, error) {
-	item, ok := r.state.snapshots[snapshotID]
-	if !ok || r.state.snapshotEnv[snapshotID] != environmentID {
-		return nil, nil
-	}
-	return &item, nil
-}
-
-func (r stateSnapshots) Insert(_ context.Context, item *model.Snapshot) (rowsAffected int64, err error) {
-	item.ID = r.state.nextSnapshotID
-	r.state.nextSnapshotID++
-
-	r.state.snapshots[item.ID] = *item
-	r.state.snapshotEnv[item.ID] = r.state.projects[item.ProjectID].EnvironmentID
-	return 1, nil
-}
-
-func (r stateSnapshots) ClearCurrent(_ context.Context, configID, exceptID, _ int64) (int64, error) {
-	for id, item := range r.state.snapshots {
-		if item.ConfigID == configID && id != exceptID && item.IsUsing {
-			item.IsUsing = false
-			r.state.snapshots[id] = item
-		}
-	}
-	return 1, nil
-}
-func (r stateSnapshots) Update(_ context.Context, item *model.Snapshot) (int64, error) {
-	r.state.snapshots[item.ID] = *item
-	return 1, nil
-}
-
-type statePermissions struct {
+type statePermissionsFixture struct {
+	*mock_permission.MockAuthorizer
 	mu     sync.Mutex
 	denied map[string]bool
 	checks []string
 }
 
-func (p *statePermissions) Require(_ context.Context, _ int64, environmentID int64, required ...string) error {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	for _, key := range required {
-		p.checks = append(p.checks, fmt.Sprintf("%d:%s", environmentID, key))
-		if p.denied[fmt.Sprintf("%d:%s", environmentID, key)] {
-			return permission.ErrForbidden
-		}
-	}
-	return nil
-}
+type stateAuditsFixture struct {
+	*mock_repository.MockAuditLogRepository
 
-type stateAudits struct {
-	repository.AuditLogRepository
 	state *importState
-}
-
-func (a stateAudits) Insert(_ context.Context, item *model.AuditLog) (rowsAffected int64, err error) {
-	if a.state.failAudit != nil {
-		err = a.state.failAudit
-		return
-	}
-	a.state.audits = append(a.state.audits, *item)
-	return
 }
 
 type importCleanupCall struct {
 	projectID, version int64
 	key                string
 }
-type stateCache struct {
+type stateCacheFixture struct {
+	*mock_infra.MockCache
+	Store infra.Cache
 	mu    sync.Mutex
 	calls []importCleanupCall
 }
 
-func (c *stateCache) DeletePublishedConfigVersion(_ context.Context, projectID int64, key string, version int64) error {
-	c.mu.Lock()
-	c.calls = append(c.calls, importCleanupCall{
-		projectID,
-		version,
-		key,
-	})
-	c.mu.Unlock()
-	return nil
-}
-
-func newImporter(t *testing.T, state *importState, permissions *statePermissions, cache *stateCache) *ImportLogic {
+func newImporter(t *testing.T, state *importState, permissions *statePermissionsFixture, cache *stateCacheFixture) *ImportLogic {
 	t.Helper()
-	store := transactionFunc(state.tx)
-	return NewImportLogic(stateImports{state: state}, stateProjects{state: state}, stateConfigs{state: state}, stateStructures{state: state}, stateEnums{state: state}, stateSnapshots{state: state}, permissions, stateAudits{state: state}, store, cache, newContentTestLogger(t))
+	store := state.tx
+
+	container := newTestContainer(t)
+
+	(&stateImportsFixture{state: state}).configure(t, container.ImportLogic.imports.(*mock_repository.MockImportRecordRepository))
+	(&stateProjectsFixture{state: state}).configure(t, container.ImportLogic.projects.(*mock_repository.MockProjectRepository))
+	(&stateConfigsFixture{state: state}).configure(t, container.ImportLogic.configs.(*mock_repository.MockConfigRepository))
+	(&stateStructuresFixture{state: state}).configure(t, container.ImportLogic.structures.(*mock_repository.MockStructureRepository))
+	(&stateEnumsFixture{state: state}).configure(t, container.ImportLogic.enums.(*mock_repository.MockConfigEnumRepository))
+	(&stateSnapshotsFixture{state: state}).configure(t, container.ImportLogic.snapshots.(*mock_repository.MockSnapshotRepository))
+	permissions.configure(t, container.ImportLogic.permissions.(*mock_permission.MockAuthorizer))
+	(&stateAuditsFixture{state: state}).configure(t, container.ImportLogic.audits.(*mock_repository.MockAuditLogRepository))
+	container.injectTransactions(store)
+
+	cache.configure(t, container.ImportLogic.runtime.cache.(*mock_infra.MockCache))
+	return container.ImportLogic
 }
 
 func importRequest() *entity.ImportSnapshotParam {
@@ -430,8 +295,8 @@ func importRequest() *entity.ImportSnapshotParam {
 
 func TestImportCreatesMappedTargetAndReplaysOriginalResult(t *testing.T) {
 	state := newImportState(t)
-	permissions := &statePermissions{denied: map[string]bool{}}
-	cache := &stateCache{}
+	permissions := &statePermissionsFixture{denied: map[string]bool{}}
+	cache := &stateCacheFixture{}
 	logicLayer := newImporter(t, state, permissions, cache)
 
 	firstRequest := importRequest()
@@ -444,12 +309,12 @@ func TestImportCreatesMappedTargetAndReplaysOriginalResult(t *testing.T) {
 	assert.False(t, first.Replayed)
 	decoded, err := entity.DecodeConfigSnapshot(first.Snapshot.Content)
 	require.NoError(t, err)
-	assert.Equal(t, int64(20), decoded.Config.ProjectId)
+	assert.Equal(t, int64(20), decoded.Config.ProjectID)
 	assert.NotEqual(t, int64(10), decoded.Config.Id)
 	require.Len(t, decoded.Structures, 1)
 	require.Len(t, decoded.Enums, 1)
-	assert.Equal(t, decoded.Config.Id, decoded.Structures[0].ConfigId)
-	assert.Equal(t, decoded.Config.Id, decoded.Enums[0].ConfigId)
+	assert.Equal(t, decoded.Config.Id, decoded.Structures[0].ConfigID)
+	assert.Equal(t, decoded.Config.Id, decoded.Enums[0].ConfigID)
 	assert.NotEqual(t, int64(101), decoded.Structures[0].Id)
 	assert.Equal(t, "feature", decoded.Tree.Value.Key)
 
@@ -473,7 +338,7 @@ func TestImportCreatesMappedTargetAndReplaysOriginalResult(t *testing.T) {
 
 func TestConcurrentImportReplayCreatesOneTarget(t *testing.T) {
 	state := newImportState(t)
-	logicLayer := newImporter(t, state, &statePermissions{denied: map[string]bool{}}, &stateCache{})
+	logicLayer := newImporter(t, state, &statePermissionsFixture{denied: map[string]bool{}}, &stateCacheFixture{})
 	const workers = 8
 	results := make(chan *ImportResult, workers)
 	errorsChannel := make(chan error, workers)
@@ -508,7 +373,7 @@ func TestConcurrentImportReplayCreatesOneTarget(t *testing.T) {
 
 func TestIdempotencyKeyRejectsDifferentRequest(t *testing.T) {
 	state := newImportState(t)
-	logicLayer := newImporter(t, state, &statePermissions{denied: map[string]bool{}}, &stateCache{})
+	logicLayer := newImporter(t, state, &statePermissionsFixture{denied: map[string]bool{}}, &stateCacheFixture{})
 	_, err := logicLayer.Import(context.Background(), importRequest())
 	require.NoError(t, err)
 	changed := importRequest()
@@ -520,8 +385,8 @@ func TestIdempotencyKeyRejectsDifferentRequest(t *testing.T) {
 func TestImportPermissionChecksBothEnvironments(t *testing.T) {
 	for _, denied := range []string{"1:" + permission.ConfigRead, "2:" + permission.ConfigWrite} {
 		state := newImportState(t)
-		permissions := &statePermissions{denied: map[string]bool{denied: true}}
-		logicLayer := newImporter(t, state, permissions, &stateCache{})
+		permissions := &statePermissionsFixture{denied: map[string]bool{denied: true}}
+		logicLayer := newImporter(t, state, permissions, &stateCacheFixture{})
 		_, err := logicLayer.Import(context.Background(), importRequest())
 		assert.ErrorIs(t, err, permission.ErrForbidden)
 		state.mu.Lock()
@@ -537,7 +402,7 @@ func TestImportSupportsSameEnvironment(t *testing.T) {
 	state.projects[20] = project
 	request := importRequest()
 	request.TargetEnvironmentID = 1
-	result, err := newImporter(t, state, &statePermissions{denied: map[string]bool{}}, &stateCache{}).Import(context.Background(), request)
+	result, err := newImporter(t, state, &statePermissionsFixture{denied: map[string]bool{}}, &stateCacheFixture{}).Import(context.Background(), request)
 	require.NoError(t, err)
 	assert.False(t, result.Replayed)
 }
@@ -557,8 +422,8 @@ func TestReplaceRequiresExplicitTargetAndPreservesTargetKey(t *testing.T) {
 	request.ConflictStrategy = StrategyReplace
 	targetID := int64(50)
 	request.TargetConfigID = &targetID
-	cache := &stateCache{}
-	result, err := newImporter(t, state, &statePermissions{denied: map[string]bool{}}, cache).Import(context.Background(), request)
+	cache := &stateCacheFixture{}
+	result, err := newImporter(t, state, &statePermissionsFixture{denied: map[string]bool{}}, cache).Import(context.Background(), request)
 	require.NoError(t, err)
 	decoded, err := entity.DecodeConfigSnapshot(result.Snapshot.Content)
 	require.NoError(t, err)
@@ -577,14 +442,14 @@ func TestReplaceRequiresExplicitTargetAndPreservesTargetKey(t *testing.T) {
 
 	request.TargetConfigID = nil
 	request.IdempotencyKey = "request-00000002"
-	_, err = newImporter(t, state, &statePermissions{denied: map[string]bool{}}, &stateCache{}).Import(context.Background(), request)
+	_, err = newImporter(t, state, &statePermissionsFixture{denied: map[string]bool{}}, &stateCacheFixture{}).Import(context.Background(), request)
 	assert.ErrorIs(t, err, entity.ErrInvalid)
 }
 
 func TestAuditFailureRollsBackBusinessAndIdempotencyRecord(t *testing.T) {
 	state := newImportState(t)
 	state.failAudit = importErrAudit
-	_, err := newImporter(t, state, &statePermissions{denied: map[string]bool{}}, &stateCache{}).Import(context.Background(), importRequest())
+	_, err := newImporter(t, state, &statePermissionsFixture{denied: map[string]bool{}}, &stateCacheFixture{}).Import(context.Background(), importRequest())
 	assert.ErrorIs(t, err, importErrAudit)
 	state.mu.Lock()
 	assert.Empty(t, state.configs)
@@ -600,7 +465,7 @@ func TestFailStrategyReturnsConflictForExistingConfigKey(t *testing.T) {
 		ProjectID: 20,
 		Key:       "feature",
 	}
-	_, err := newImporter(t, state, &statePermissions{denied: map[string]bool{}}, &stateCache{}).Import(context.Background(), importRequest())
+	_, err := newImporter(t, state, &statePermissionsFixture{denied: map[string]bool{}}, &stateCacheFixture{}).Import(context.Background(), importRequest())
 	assert.ErrorIs(t, err, repository.ErrKeyConflict)
 }
 
@@ -616,7 +481,7 @@ func TestReplaceRejectsConfigFromDifferentTargetProject(t *testing.T) {
 	request := importRequest()
 	request.ConflictStrategy = StrategyReplace
 	request.TargetConfigID = &targetID
-	_, err := newImporter(t, state, &statePermissions{denied: map[string]bool{}}, &stateCache{}).Import(context.Background(), request)
+	_, err := newImporter(t, state, &statePermissionsFixture{denied: map[string]bool{}}, &stateCacheFixture{}).Import(context.Background(), request)
 	assert.ErrorIs(t, err, repository.ErrNotFound)
 }
 
@@ -629,7 +494,7 @@ func TestImportRejectsConflictingSourceSchemaBeforeTargetWrites(t *testing.T) {
 	source.Content, err = entity.EncodeConfigSnapshot(decoded)
 	require.NoError(t, err)
 	state.snapshots[12] = source
-	_, err = newImporter(t, state, &statePermissions{denied: map[string]bool{}}, &stateCache{}).Import(context.Background(), importRequest())
+	_, err = newImporter(t, state, &statePermissionsFixture{denied: map[string]bool{}}, &stateCacheFixture{}).Import(context.Background(), importRequest())
 	assert.ErrorIs(t, err, entity.ErrConflict)
 	state.mu.Lock()
 	assert.Empty(t, state.configs)
@@ -646,4 +511,204 @@ func importProject(id, environmentID int64, key string) scopedTestProject {
 	}
 	project.EnvironmentID = environmentID
 	return project
+}
+func (state *stateProjectsFixture) configure(t *testing.T, m *mock_repository.MockProjectRepository) {
+	t.Helper()
+
+	state.MockProjectRepository = m
+	m.EXPECT().LockByID(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, environmentID, projectID int64) (*model.Project, error) {
+		item, ok := state.state.projects[projectID]
+		if !ok || item.EnvironmentID != environmentID {
+			return nil, nil
+		}
+		return &item.Project, nil
+	}).AnyTimes()
+}
+func (state *stateImportsFixture) configure(t *testing.T, m *mock_repository.MockImportRecordRepository) {
+	t.Helper()
+
+	state.MockImportRecordRepository = m
+	m.EXPECT().Insert(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, record *model.ImportRecord) (int64, error) {
+		key := importRecordKey(record)
+		if _, ok := state.state.records[key]; ok {
+			return 0, &mysql.MySQLError{Number: 1062}
+		}
+		record.ID = state.state.nextRecordID
+		state.state.nextRecordID++
+		clone := *record
+		clone.RequestHash = append([]byte(nil), record.RequestHash...)
+		state.state.records[key] = clone
+		return 1, nil
+	}).AnyTimes()
+	m.EXPECT().FindByRequest(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, userID, environmentID int64, key string) (*model.ImportRecord, error) {
+		state.state.mu.Lock()
+		defer state.state.mu.Unlock()
+		record, found := state.state.records[fmt.Sprintf("%d:%d:%s", userID, environmentID, key)]
+		if !found {
+			return nil, nil
+		}
+		return &record, nil
+	}).AnyTimes()
+	m.EXPECT().Update(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, item *model.ImportRecord) (int64, error) {
+		state.state.records[importRecordKey(item)] = *item
+		return 1, nil
+	}).AnyTimes()
+}
+func (state *stateStructuresFixture) configure(t *testing.T, m *mock_repository.MockStructureRepository) {
+	t.Helper()
+
+	state.MockStructureRepository = m
+	m.EXPECT().ListForConfig(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, _ int64, configID int64) ([]model.Structure, error) {
+		return state.state.structures[configID], nil
+	}).AnyTimes()
+	m.EXPECT().Insert(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, item *model.Structure) (int64, error) {
+		item.ID = state.state.nextStructureID
+		state.state.nextStructureID++
+		state.state.structures[item.ConfigID] = append(state.state.structures[item.ConfigID], *item)
+		return 1, nil
+	}).AnyTimes()
+}
+func (state *stateCacheFixture) configure(t *testing.T, m *mock_infra.MockCache) {
+	t.Helper()
+
+	state.MockCache = m
+	m.EXPECT().Delete(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, cacheKey string) error {
+		parts := strings.Split(cacheKey, ":")
+		projectID, _ := strconv.ParseInt(parts[2], 10, 64)
+		key := parts[3]
+		version, _ := strconv.ParseInt(parts[4], 10, 64)
+		state.mu.Lock()
+		state.calls = append(state.calls, importCleanupCall{
+			projectID,
+			version,
+			key,
+		})
+		state.mu.Unlock()
+		return nil
+	}).AnyTimes()
+}
+func (state *statePermissionsFixture) configure(t *testing.T, m *mock_permission.MockAuthorizer) {
+	t.Helper()
+
+	state.MockAuthorizer = m
+	m.EXPECT().Require(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, _ int64, environmentID int64, required ...string) error {
+		state.mu.Lock()
+		defer state.mu.Unlock()
+		for _, key := range required {
+			state.checks = append(state.checks, fmt.Sprintf("%d:%s", environmentID, key))
+			if state.denied[fmt.Sprintf("%d:%s", environmentID, key)] {
+				return permission.ErrForbidden
+			}
+		}
+		return nil
+	}).AnyTimes()
+}
+func (state *stateSnapshotsFixture) configure(t *testing.T, m *mock_repository.MockSnapshotRepository) {
+	t.Helper()
+
+	state.MockSnapshotRepository = m
+	m.EXPECT().FindByID(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, environmentID, snapshotID int64) (*model.Snapshot, error) {
+		state.state.mu.Lock()
+		defer state.state.mu.Unlock()
+		item, ok := state.state.snapshots[snapshotID]
+		if !ok || state.state.snapshotEnv[snapshotID] != environmentID {
+			return nil, nil
+		}
+		return &item, nil
+	}).AnyTimes()
+	m.EXPECT().LockByID(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, environmentID, snapshotID int64) (*model.Snapshot, error) {
+		item, ok := state.state.snapshots[snapshotID]
+		if !ok || state.state.snapshotEnv[snapshotID] != environmentID {
+			return nil, nil
+		}
+		return &item, nil
+	}).AnyTimes()
+	m.EXPECT().Insert(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, item *model.Snapshot) (rowsAffected int64, err error) {
+		item.ID = state.state.nextSnapshotID
+		state.state.nextSnapshotID++
+
+		state.state.snapshots[item.ID] = *item
+		state.state.snapshotEnv[item.ID] = state.state.projects[item.ProjectID].EnvironmentID
+		return 1, nil
+	}).AnyTimes()
+	m.EXPECT().ClearCurrent(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, configID, exceptID, _ int64) (int64, error) {
+		for id, item := range state.state.snapshots {
+			if item.ConfigID == configID && id != exceptID && item.IsUsing {
+				item.IsUsing = false
+				state.state.snapshots[id] = item
+			}
+		}
+		return 1, nil
+	}).AnyTimes()
+	m.EXPECT().Update(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, item *model.Snapshot) (int64, error) {
+		state.state.snapshots[item.ID] = *item
+		return 1, nil
+	}).AnyTimes()
+}
+func (state *stateConfigsFixture) configure(t *testing.T, m *mock_repository.MockConfigRepository) {
+	t.Helper()
+
+	state.MockConfigRepository = m
+	m.EXPECT().Insert(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, item *model.Config) (rowsAffected int64, err error) {
+		environmentID, projectID := item.EnvironmentID, item.ProjectID
+		if state.state.projects[projectID].EnvironmentID != environmentID {
+			err = repository.Missing("project")
+			return
+		}
+		for _, existing := range state.state.configs {
+			if existing.ProjectID == projectID && existing.Key == item.Key {
+				err = repository.ErrKeyConflict
+				return
+			}
+		}
+		item.ID = state.state.nextConfigID
+		state.state.nextConfigID++
+		item.ProjectID = projectID
+		state.state.configs[item.ID] = *item
+		return 1, nil
+	}).AnyTimes()
+	m.EXPECT().LockByID(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, environmentID, configID int64) (*model.Config, error) {
+		item, ok := state.state.configs[configID]
+		project, projectOK := state.state.projects[item.ProjectID]
+		if !ok || !projectOK || project.EnvironmentID != environmentID {
+			return nil, nil
+		}
+		return &item, nil
+	}).AnyTimes()
+	m.EXPECT().Update(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, item *model.Config) (int64, error) {
+		current := state.state.configs[item.ID]
+		if current.Version != item.Version {
+			return 0, nil
+		}
+		item.Version++
+		state.state.configs[item.ID] = *item
+		return 1, nil
+	}).AnyTimes()
+}
+func (state *stateEnumsFixture) configure(t *testing.T, m *mock_repository.MockConfigEnumRepository) {
+	t.Helper()
+
+	state.MockConfigEnumRepository = m
+	m.EXPECT().ListForConfig(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, _ int64, configID int64) ([]model.ConfigEnum, error) {
+		return state.state.enums[configID], nil
+	}).AnyTimes()
+	m.EXPECT().Insert(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, item *model.ConfigEnum) (int64, error) {
+		item.ID = state.state.nextEnumID
+		state.state.nextEnumID++
+		state.state.enums[item.ConfigID] = append(state.state.enums[item.ConfigID], *item)
+		return 1, nil
+	}).AnyTimes()
+}
+func (state *stateAuditsFixture) configure(t *testing.T, m *mock_repository.MockAuditLogRepository) {
+	t.Helper()
+
+	state.MockAuditLogRepository = m
+	m.EXPECT().Insert(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, item *model.AuditLog) (rowsAffected int64, err error) {
+		if state.state.failAudit != nil {
+			err = state.state.failAudit
+			return
+		}
+		state.state.audits = append(state.state.audits, *item)
+		return
+	}).AnyTimes()
 }

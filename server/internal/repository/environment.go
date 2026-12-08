@@ -35,12 +35,12 @@ type EnvironmentRepositoryImpl struct {
 
 // NewEnvironmentRepository binds the EnvironmentRepository to the application database.
 //
-// Parameters: storage supplies the shared CoreDB engine and its transaction context.
+// Parameters: db supplies the shared database engine and its transaction context.
 // Returns: the configured EnvironmentRepository.
 // Throws: none.
-func NewEnvironmentRepository(storage *infra.Storage) *EnvironmentRepositoryImpl {
+func NewEnvironmentRepository(db *infra.DB) *EnvironmentRepositoryImpl {
 	return &EnvironmentRepositoryImpl{
-		Repository: storage.CoreDB.Repository[*model.Environment](),
+		Repository: db.Repository[*model.Environment](),
 	}
 }
 

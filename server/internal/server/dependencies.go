@@ -1,6 +1,8 @@
 package server
 
 import (
+	"log/slog"
+
 	authjwt "github.com/yvvlee/kirby/server/internal/auth/jwt"
 	"github.com/yvvlee/kirby/server/internal/conf"
 	"github.com/yvvlee/kirby/server/internal/infra"
@@ -13,8 +15,8 @@ import (
 type Dependencies struct {
 	ProjectInvitations *service.ProjectInvitationService
 	Config             *conf.Config
-	Logger             *infra.Logger
-	Store              *infra.Storage
+	Logger             *slog.Logger
+	Cache              infra.Cache
 	Object             object.ObjectStorage
 	Tokens             *authjwt.Manager
 	Users              repository.UserRepository

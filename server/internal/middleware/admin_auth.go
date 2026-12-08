@@ -5,8 +5,8 @@ import (
 	"errors"
 	"strings"
 
-	kratosmiddleware "github.com/go-kratos/kratos/v2/middleware"
-	"github.com/go-kratos/kratos/v2/transport"
+	kratosmiddleware "github.com/go-kratos/kratos/v3/middleware"
+	"github.com/go-kratos/kratos/v3/transport"
 
 	errorsv1 "github.com/yvvlee/kirby/server/api/errors"
 	authjwt "github.com/yvvlee/kirby/server/internal/auth/jwt"

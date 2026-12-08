@@ -6,13 +6,16 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/mock/gomock"
 
 	commonv1 "github.com/yvvlee/kirby/server/api/common"
 	"github.com/yvvlee/kirby/server/internal/converter"
 	"github.com/yvvlee/kirby/server/internal/entity"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
+	"github.com/yvvlee/kirby/server/internal/permission/mock_permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
+	"github.com/yvvlee/kirby/server/internal/repository/mock_repository"
 )
 
 func TestUpdateAllowsSchemaFirstValueSecondEvolution(t *testing.T) {
@@ -27,7 +30,7 @@ func TestUpdateAllowsSchemaFirstValueSecondEvolution(t *testing.T) {
 	fieldsJSON, err := converter.EncodeFields(oldFields)
 	require.NoError(t, err)
 	order := make([]string, 0)
-	structures := &structureRepositoryFake{
+	structures := &structureRepositoryFixture{
 		order: &order,
 		item: &model.Structure{
 			Meta: model.Meta{
@@ -40,7 +43,7 @@ func TestUpdateAllowsSchemaFirstValueSecondEvolution(t *testing.T) {
 			FieldsJSON: fieldsJSON,
 		},
 	}
-	configs := &structureConfigRepositoryFake{
+	configs := &structureConfigRepositoryFixture{
 		order: &order,
 		item: &model.Config{
 			Meta: model.Meta{
@@ -53,7 +56,16 @@ func TestUpdateAllowsSchemaFirstValueSecondEvolution(t *testing.T) {
 			Value:     `{"name":"Ada"}`,
 		},
 	}
-	logicLayer := NewStructureLogic(structures, configs, &structureEnumRepositoryFake{order: &order}, structureAuthorizerFake{}, &structureAuditRepositoryFake{order: &order}, directTransactions{})
+
+	container := newTestContainer(t)
+
+	structures.configure(t, container.StructureLogic.structures.(*mock_repository.MockStructureRepository))
+	configs.configure(t, container.StructureLogic.configs.(*mock_repository.MockConfigRepository))
+	(&structureEnumRepositoryFixture{order: &order}).configure(t, container.StructureLogic.enums.(*mock_repository.MockConfigEnumRepository))
+	(&structureAuthorizerFixture{}).configure(t, container.StructureLogic.permissions.(*mock_permission.MockAuthorizer))
+	(&structureAuditRepositoryFixture{order: &order}).configure(t, container.StructureLogic.audits.(*mock_repository.MockAuditLogRepository))
+	container.injectDirectTransactions()
+	logicLayer := container.StructureLogic
 
 	newFields := append(oldFields, &commonv1.Field{
 		Key:  "age",
@@ -90,76 +102,105 @@ func baseType(value commonv1.Field_BaseType) *commonv1.Field_Type {
 	return &commonv1.Field_Type{Kind: &commonv1.Field_Type_BaseType{BaseType: value}}
 }
 
-type structureAuthorizerFake struct{}
+type structureAuthorizerFixture struct {
+	*mock_permission.MockAuthorizer
+}
 
-func (structureAuthorizerFake) Require(context.Context, int64, int64, ...string) error { return nil }
+type structureAuditRepositoryFixture struct {
+	*mock_repository.MockAuditLogRepository
 
-type structureAuditRepositoryFake struct {
-	repository.AuditLogRepository
 	order *[]string
 }
 
-func (f *structureAuditRepositoryFake) Insert(context.Context, *model.AuditLog) (rowsAffected int64, err error) {
-	*f.order = append(*f.order, "audit")
-	return
-}
+type structureConfigRepositoryFixture struct {
+	*mock_repository.MockConfigRepository
 
-type structureConfigRepositoryFake struct {
-	repository.ConfigRepository
 	order *[]string
 	item  *model.Config
 }
 
-func (f *structureConfigRepositoryFake) FindByID(context.Context, int64, int64) (*model.Config, error) {
-	clone := *f.item
-	return &clone, nil
-}
-func (f *structureConfigRepositoryFake) LockByID(context.Context, int64, int64) (*model.Config, error) {
-	*f.order = append(*f.order, "config.lock")
-	clone := *f.item
-	return &clone, nil
-}
+type structureRepositoryFixture struct {
+	*mock_repository.MockStructureRepository
 
-type structureRepositoryFake struct {
-	repository.StructureRepository
 	order *[]string
 	item  *model.Structure
 }
 
-func (f *structureRepositoryFake) Insert(context.Context, *model.Structure) (rowsAffected int64, err error) {
-	return
-}
-func (f *structureRepositoryFake) Get(context.Context, any) (*model.Structure, error) {
-	*f.order = append(*f.order, "structure.find")
-	clone := *f.item
-	return &clone, nil
-}
-func (f *structureRepositoryFake) List(context.Context, int64, repository.StructureFilter, repository.PageRequest) (repository.PageResult[model.Structure], error) {
-	return repository.PageResult[model.Structure]{}, nil
-}
-func (f *structureRepositoryFake) ListForConfig(context.Context, int64, int64) ([]model.Structure, error) {
-	*f.order = append(*f.order, "structure.lock")
-	return []model.Structure{*f.item}, nil
-}
-func (f *structureRepositoryFake) Update(_ context.Context, update *model.Structure) (rowsAffected int64, err error) {
-	*f.order = append(*f.order, "structure.update")
-	f.item.Key, f.item.Name, f.item.Description, f.item.FieldsJSON = update.Key, update.Name, update.Description, update.FieldsJSON
-	f.item.Version++
-	return 1, nil
-}
-func (f *structureRepositoryFake) Delete(context.Context, any) (rowsAffected int64, err error) {
-	return
-}
+type structureEnumRepositoryFixture struct {
+	*mock_repository.MockConfigEnumRepository
 
-type structureEnumRepositoryFake struct {
-	repository.ConfigEnumRepository
 	order *[]string
 }
 
-func (f *structureEnumRepositoryFake) List(context.Context, int64, repository.ConfigEnumFilter, repository.PageRequest) (repository.PageResult[model.ConfigEnum], error) {
-	return repository.PageResult[model.ConfigEnum]{}, nil
+func (state *structureEnumRepositoryFixture) configure(t *testing.T, m *mock_repository.MockConfigEnumRepository) {
+	t.Helper()
+
+	state.MockConfigEnumRepository = m
+	m.EXPECT().List(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, int64, repository.ConfigEnumFilter, repository.PageRequest) (repository.PageResult[model.ConfigEnum], error) {
+		return repository.PageResult[model.ConfigEnum]{}, nil
+	}).AnyTimes()
+	m.EXPECT().ListForConfig(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, int64, int64) ([]model.ConfigEnum, error) {
+		*state.order = append(*state.order, "enum.lock")
+		return nil, nil
+	}).AnyTimes()
 }
-func (f *structureEnumRepositoryFake) ListForConfig(context.Context, int64, int64) ([]model.ConfigEnum, error) {
-	*f.order = append(*f.order, "enum.lock")
-	return nil, nil
+func (state *structureAuditRepositoryFixture) configure(t *testing.T, m *mock_repository.MockAuditLogRepository) {
+	t.Helper()
+
+	state.MockAuditLogRepository = m
+	m.EXPECT().Insert(gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, *model.AuditLog) (rowsAffected int64, err error) {
+		*state.order = append(*state.order, "audit")
+		return
+	}).AnyTimes()
+}
+func (state *structureAuthorizerFixture) configure(t *testing.T, m *mock_permission.MockAuthorizer) {
+	t.Helper()
+
+	state.MockAuthorizer = m
+	m.EXPECT().Require(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, int64, int64, ...string) error {
+		return nil
+	}).AnyTimes()
+}
+func (state *structureRepositoryFixture) configure(t *testing.T, m *mock_repository.MockStructureRepository) {
+	t.Helper()
+
+	state.MockStructureRepository = m
+	m.EXPECT().Insert(gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, *model.Structure) (rowsAffected int64, err error) {
+		return
+	}).AnyTimes()
+	m.EXPECT().Get(gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, any) (*model.Structure, error) {
+		*state.order = append(*state.order, "structure.find")
+		clone := *state.item
+		return &clone, nil
+	}).AnyTimes()
+	m.EXPECT().List(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, int64, repository.StructureFilter, repository.PageRequest) (repository.PageResult[model.Structure], error) {
+		return repository.PageResult[model.Structure]{}, nil
+	}).AnyTimes()
+	m.EXPECT().ListForConfig(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, int64, int64) ([]model.Structure, error) {
+		*state.order = append(*state.order, "structure.lock")
+		return []model.Structure{*state.item}, nil
+	}).AnyTimes()
+	m.EXPECT().Update(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, update *model.Structure) (rowsAffected int64, err error) {
+		*state.order = append(*state.order, "structure.update")
+		state.item.Key, state.item.Name, state.item.Description, state.item.FieldsJSON = update.Key, update.Name, update.Description, update.FieldsJSON
+		state.item.Version++
+		return 1, nil
+	}).AnyTimes()
+	m.EXPECT().Delete(gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, any) (rowsAffected int64, err error) {
+		return
+	}).AnyTimes()
+}
+func (state *structureConfigRepositoryFixture) configure(t *testing.T, m *mock_repository.MockConfigRepository) {
+	t.Helper()
+
+	state.MockConfigRepository = m
+	m.EXPECT().FindByID(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, int64, int64) (*model.Config, error) {
+		clone := *state.item
+		return &clone, nil
+	}).AnyTimes()
+	m.EXPECT().LockByID(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, int64, int64) (*model.Config, error) {
+		*state.order = append(*state.order, "config.lock")
+		clone := *state.item
+		return &clone, nil
+	}).AnyTimes()
 }

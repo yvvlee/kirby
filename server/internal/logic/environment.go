@@ -7,17 +7,11 @@ import (
 	commonv1 "github.com/yvvlee/kirby/server/api/common"
 	"github.com/yvvlee/kirby/server/internal/converter"
 	"github.com/yvvlee/kirby/server/internal/entity"
+	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
 )
-
-type environmentAuthorizer interface {
-	Resolve(ctx context.Context, userID, environmentID int64) ([]string, bool, error)
-	Require(ctx context.Context, userID, environmentID int64, required ...string) error
-	RequireSystem(ctx context.Context, userID int64, required string) error
-	Invalidate(ctx context.Context, userID, environmentID int64) error
-}
 
 type EnvironmentLogic struct {
 	audits         repository.AuditLogRepository
@@ -25,8 +19,8 @@ type EnvironmentLogic struct {
 	projectMembers repository.ProjectMemberRepository
 	environments   repository.EnvironmentRepository
 	users          repository.UserRepository
-	permissions    environmentAuthorizer
-	transactions   TransactionRunner
+	permissions    permission.Authorizer
+	transactions   infra.Transactor
 }
 
 // NewEnvironmentLogic constructs the EnvironmentLogic with explicit application dependencies.
@@ -34,13 +28,15 @@ type EnvironmentLogic struct {
 // Parameters: audits records changes; grants persists the initial permission matrix; environments, users, and members provide persistence; permissions authorizes operations; transactions commits writes and audits together.
 // Returns: the configured EnvironmentLogic.
 // Throws: none.
+//
+//revive:disable-next-line:argument-limit Wire constructors list their injected dependencies explicitly.
 func NewEnvironmentLogic(
 	audits repository.AuditLogRepository,
 	grants repository.EnvironmentPermissionRepository,
 	environments repository.EnvironmentRepository,
 	users repository.UserRepository,
-	permissions environmentAuthorizer,
-	transactions TransactionRunner,
+	permissions permission.Authorizer,
+	transactions infra.Transactor,
 	projectMembers repository.ProjectMemberRepository,
 ) *EnvironmentLogic {
 	return &EnvironmentLogic{

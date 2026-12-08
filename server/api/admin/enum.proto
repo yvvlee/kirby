@@ -2,67 +2,120 @@ syntax = "proto3";
 
 package kirby.admin.v1;
 
-import "google/api/annotations.proto";
-import "google/protobuf/empty.proto";
 import "common/entity.proto";
 import "common/types.proto";
+import "google/api/annotations.proto";
+import "google/protobuf/empty.proto";
 import "validate/validate.proto";
 
 option go_package = "github.com/yvvlee/kirby/server/api/admin;adminv1";
 
+// Operations for enum.
 service EnumService {
+  // Create enum.
   rpc CreateEnum(CreateEnumRequest) returns (EnumReply) {
-    option (google.api.http) = {post: "/admin/environments/{environment_id}/enum/create", body: "*"};
+    option (google.api.http) = {
+      post: "/admin/environments/{environmentID}/enum/create"
+      body: "*"
+    };
   }
+  // Update enum.
   rpc UpdateEnum(UpdateEnumRequest) returns (EnumReply) {
-    option (google.api.http) = {post: "/admin/environments/{environment_id}/enum/update", body: "*"};
+    option (google.api.http) = {
+      post: "/admin/environments/{environmentID}/enum/update"
+      body: "*"
+    };
   }
+  // List enum.
   rpc ListEnum(ListEnumRequest) returns (ListEnumReply) {
-    option (google.api.http) = {post: "/admin/environments/{environment_id}/enum/list", body: "*"};
+    option (google.api.http) = {
+      post: "/admin/environments/{environmentID}/enum/list"
+      body: "*"
+    };
   }
+  // Delete enum.
   rpc DeleteEnum(EnumIDRequest) returns (google.protobuf.Empty) {
-    option (google.api.http) = {post: "/admin/environments/{environment_id}/enum/delete", body: "*"};
+    option (google.api.http) = {
+      post: "/admin/environments/{environmentID}/enum/delete"
+      body: "*"
+    };
   }
 }
 
+// Parameters for enum id.
 message EnumIDRequest {
-  int64 environment_id = 1 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the environment that scopes the operation.
+  int64 environmentID = 1 [(validate.rules).int64 = {gt: 0}];
+  // Unique identifier of the resource.
   int64 id = 2 [(validate.rules).int64 = {gt: 0}];
 }
 
+// Parameters for create enum.
 message CreateEnumRequest {
-  int64 environment_id = 1 [(validate.rules).int64 = {gt: 0}];
-  int64 config_id = 2 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the environment that scopes the operation.
+  int64 environmentID = 1 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the configuration.
+  int64 configID = 2 [(validate.rules).int64 = {gt: 0}];
+  // Stable key used to address the resource.
   string key = 3 [(validate.rules).string = {
-    min_len: 1, max_len: 64, pattern: "^[A-Za-z][A-Za-z0-9]*$"
+    min_len: 1
+    max_len: 64
+    pattern: "^[A-Za-z][A-Za-z0-9]*$"
   }];
-  string name = 4 [(validate.rules).string = {min_len: 1, max_len: 64}];
+  // Human-readable display name.
+  string name = 4 [(validate.rules).string = {
+    min_len: 1
+    max_len: 64
+  }];
+  // Human-readable description.
   string description = 5 [(validate.rules).string = {max_len: 255}];
+  // Selectable values defined by the enumeration.
   repeated kirby.common.v1.SelectOption values = 6 [(validate.rules).repeated = {min_items: 1}];
 }
 
+// Parameters for update enum.
 message UpdateEnumRequest {
-  int64 environment_id = 1 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the environment that scopes the operation.
+  int64 environmentID = 1 [(validate.rules).int64 = {gt: 0}];
+  // Unique identifier of the resource.
   int64 id = 2 [(validate.rules).int64 = {gt: 0}];
+  // Stable key used to address the resource.
   string key = 3 [(validate.rules).string = {
-    min_len: 1, max_len: 64, pattern: "^[A-Za-z][A-Za-z0-9]*$"
+    min_len: 1
+    max_len: 64
+    pattern: "^[A-Za-z][A-Za-z0-9]*$"
   }];
-  string name = 4 [(validate.rules).string = {min_len: 1, max_len: 64}];
+  // Human-readable display name.
+  string name = 4 [(validate.rules).string = {
+    min_len: 1
+    max_len: 64
+  }];
+  // Human-readable description.
   string description = 5 [(validate.rules).string = {max_len: 255}];
+  // Selectable values defined by the enumeration.
   repeated kirby.common.v1.SelectOption values = 6 [(validate.rules).repeated = {min_items: 1}];
-  uint32 version = 55;
+  // Revision used for optimistic concurrency control.
+  uint32 version = 7;
 }
 
+// Parameters for list enum.
 message ListEnumRequest {
-  int64 environment_id = 1 [(validate.rules).int64 = {gt: 0}];
-  int64 config_id = 2 [(validate.rules).int64 = {gt: 0}];
-  int64 project_id = 3 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the environment that scopes the operation.
+  int64 environmentID = 1 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the configuration.
+  int64 configID = 2 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the project that scopes the operation.
+  int64 projectID = 3 [(validate.rules).int64 = {gt: 0}];
 }
 
+// Result of enum.
 message EnumReply {
+  // The enum represented by this response.
   kirby.common.v1.ConfigEnum enum = 1;
 }
 
+// Result of list enum.
 message ListEnumReply {
+  // Items matching the requested scope and filters.
   repeated kirby.common.v1.ConfigEnum list = 1;
 }

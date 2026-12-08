@@ -19,7 +19,7 @@ func TestQueriesDistinguishAbsenceFromDatabaseFailure(t *testing.T) {
 	}
 }
 
-func checkAbsentQuery(t *testing.T, query func(context.Context, *infra.Storage) (any, error)) {
+func checkAbsentQuery(t *testing.T, query func(context.Context, *infra.DB) (any, error)) {
 	t.Helper()
 	storage, mock := newSmokeEngine(t)
 	mock.ExpectQuery("SELECT").WillReturnRows(sqlmock.NewRows([]string{"id"}))
@@ -35,122 +35,122 @@ func checkAbsentQuery(t *testing.T, query func(context.Context, *infra.Storage) 
 
 type absentQueryCase struct {
 	name  string
-	query func(context.Context, *infra.Storage) (any, error)
+	query func(context.Context, *infra.DB) (any, error)
 }
 
 func absentQueryCases() []absentQueryCase {
 	return []absentQueryCase{
 		{
 			name: "project",
-			query: func(ctx context.Context, storage *infra.Storage) (any, error) {
+			query: func(ctx context.Context, storage *infra.DB) (any, error) {
 				return NewProjectRepository(storage).FindByID(ctx, 1, 2)
 			},
 		},
 		{
 			name: "locked project",
-			query: func(ctx context.Context, storage *infra.Storage) (any, error) {
+			query: func(ctx context.Context, storage *infra.DB) (any, error) {
 				return NewProjectRepository(storage).LockByID(ctx, 1, 2)
 			},
 		},
 		{
 			name: "config",
-			query: func(ctx context.Context, storage *infra.Storage) (any, error) {
+			query: func(ctx context.Context, storage *infra.DB) (any, error) {
 				return NewConfigRepository(storage).FindByID(ctx, 1, 2)
 			},
 		},
 		{
 			name: "locked config",
-			query: func(ctx context.Context, storage *infra.Storage) (any, error) {
+			query: func(ctx context.Context, storage *infra.DB) (any, error) {
 				return NewConfigRepository(storage).LockByID(ctx, 1, 2)
 			},
 		},
 		{
 			name: "snapshot",
-			query: func(ctx context.Context, storage *infra.Storage) (any, error) {
+			query: func(ctx context.Context, storage *infra.DB) (any, error) {
 				return NewSnapshotRepository(storage).FindByID(ctx, 1, 2)
 			},
 		},
 		{
 			name: "locked snapshot",
-			query: func(ctx context.Context, storage *infra.Storage) (any, error) {
+			query: func(ctx context.Context, storage *infra.DB) (any, error) {
 				return NewSnapshotRepository(storage).LockByID(ctx, 1, 2)
 			},
 		},
 		{
 			name: "current snapshot",
-			query: func(ctx context.Context, storage *infra.Storage) (any, error) {
+			query: func(ctx context.Context, storage *infra.DB) (any, error) {
 				return NewSnapshotRepository(storage).FindCurrentForConfig(ctx, 1, 2)
 			},
 		},
 		{
 			name: "released snapshot",
-			query: func(ctx context.Context, storage *infra.Storage) (any, error) {
+			query: func(ctx context.Context, storage *infra.DB) (any, error) {
 				return NewSnapshotRepository(storage).FindReleasedForConfig(ctx, 1, 2)
 			},
 		},
 		{
 			name: "any snapshot",
-			query: func(ctx context.Context, storage *infra.Storage) (any, error) {
+			query: func(ctx context.Context, storage *infra.DB) (any, error) {
 				return NewSnapshotRepository(storage).FindAnyForConfig(ctx, 1, 2)
 			},
 		},
 		{
 			name: "API key",
-			query: func(ctx context.Context, storage *infra.Storage) (any, error) {
+			query: func(ctx context.Context, storage *infra.DB) (any, error) {
 				return NewProjectAPIKeyRepository(storage).FindByID(ctx, 1, 2, 3)
 			},
 		},
 		{
 			name: "locked API key",
-			query: func(ctx context.Context, storage *infra.Storage) (any, error) {
+			query: func(ctx context.Context, storage *infra.DB) (any, error) {
 				return NewProjectAPIKeyRepository(storage).LockByID(ctx, 1, 2, 3)
 			},
 		},
 		{
 			name: "runtime credential",
-			query: func(ctx context.Context, storage *infra.Storage) (any, error) {
+			query: func(ctx context.Context, storage *infra.DB) (any, error) {
 				return NewProjectAPIKeyRepository(storage).LockRuntimeCredential(ctx, []byte("hash"))
 			},
 		},
 		{
 			name: "runtime project",
-			query: func(ctx context.Context, storage *infra.Storage) (any, error) {
+			query: func(ctx context.Context, storage *infra.DB) (any, error) {
 				return NewProjectRepository(storage).FindRuntimeProject(ctx, 1, 2)
 			},
 		},
 		{
 			name: "runtime config",
-			query: func(ctx context.Context, storage *infra.Storage) (any, error) {
+			query: func(ctx context.Context, storage *infra.DB) (any, error) {
 				return NewConfigRepository(storage).FindRuntimeConfig(ctx, 1, 2, "key")
 			},
 		},
 		{
 			name: "runtime snapshot",
-			query: func(ctx context.Context, storage *infra.Storage) (any, error) {
+			query: func(ctx context.Context, storage *infra.DB) (any, error) {
 				return NewSnapshotRepository(storage).FindReleasedSnapshot(ctx, 1, 2)
 			},
 		},
 		{
 			name: "member",
-			query: func(ctx context.Context, storage *infra.Storage) (any, error) {
+			query: func(ctx context.Context, storage *infra.DB) (any, error) {
 				return NewProjectMemberRepository(storage).Get(ctx, 1, 2)
 			},
 		},
 		{
 			name: "locked member",
-			query: func(ctx context.Context, storage *infra.Storage) (any, error) {
+			query: func(ctx context.Context, storage *infra.DB) (any, error) {
 				return NewProjectMemberRepository(storage).GetForUpdate(ctx, 1, 2)
 			},
 		},
 		{
 			name: "invitation",
-			query: func(ctx context.Context, storage *infra.Storage) (any, error) {
+			query: func(ctx context.Context, storage *infra.DB) (any, error) {
 				return NewProjectInvitationRepository(storage).GetActive(ctx, []byte("hash"), time.Now())
 			},
 		},
 		{
 			name: "user",
-			query: func(ctx context.Context, storage *infra.Storage) (any, error) {
+			query: func(ctx context.Context, storage *infra.DB) (any, error) {
 				return NewUserRepository(storage).FindByIdentifier(ctx, "unknown")
 			},
 		},

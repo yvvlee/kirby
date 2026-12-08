@@ -7,6 +7,7 @@ import (
 	commonv1 "github.com/yvvlee/kirby/server/api/common"
 	"github.com/yvvlee/kirby/server/internal/converter"
 	"github.com/yvvlee/kirby/server/internal/entity"
+	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
@@ -16,9 +17,9 @@ type EnumLogic struct {
 	enums        repository.ConfigEnumRepository
 	configs      repository.ConfigRepository
 	structures   repository.StructureRepository
-	permissions  environmentPermissionChecker
+	permissions  permission.Authorizer
 	audits       repository.AuditLogRepository
-	transactions TransactionRunner
+	transactions infra.Transactor
 }
 
 // NewEnumLogic creates EnumLogic with its configuration dependencies.
@@ -26,13 +27,15 @@ type EnumLogic struct {
 // Parameters: enums locks and reconciles enum definitions; configs reads and writes configuration rows; structures locks and reconciles structure definitions; permissions checks the caller permissions; audits records successful changes in the transaction; transactions commits state changes and audit events together.
 // Returns: *EnumLogic.
 // Throws: none.
+//
+//revive:disable-next-line:argument-limit Wire constructors list their injected dependencies explicitly.
 func NewEnumLogic(
 	enums repository.ConfigEnumRepository,
 	configs repository.ConfigRepository,
 	structures repository.StructureRepository,
-	permissions environmentPermissionChecker,
+	permissions permission.Authorizer,
 	audits repository.AuditLogRepository,
-	transactions TransactionRunner,
+	transactions infra.Transactor,
 ) *EnumLogic {
 	return &EnumLogic{
 		enums:        enums,
@@ -163,7 +166,12 @@ func (l *EnumLogic) validateUpdate(ctx context.Context, environmentID int64, ope
 	return validateEnumReplacement(structures, enums, locked, operation.input)
 }
 
-func enumForUpdate(config *model.Config, structures []*commonv1.Structure, enums []*commonv1.ConfigEnum, input *entity.UpdateEnumParam) (*commonv1.ConfigEnum, error) {
+func enumForUpdate(
+	config *model.Config,
+	structures []*commonv1.Structure,
+	enums []*commonv1.ConfigEnum,
+	input *entity.UpdateEnumParam,
+) (*commonv1.ConfigEnum, error) {
 	locked, err := findEnum(enums, input.EnumID)
 	if err != nil {
 		return nil, err
@@ -178,7 +186,12 @@ func enumForUpdate(config *model.Config, structures []*commonv1.Structure, enums
 	return locked, nil
 }
 
-func validateEnumReplacement(structures []*commonv1.Structure, enums []*commonv1.ConfigEnum, locked *commonv1.ConfigEnum, input *entity.UpdateEnumParam) error {
+func validateEnumReplacement(
+	structures []*commonv1.Structure,
+	enums []*commonv1.ConfigEnum,
+	locked *commonv1.ConfigEnum,
+	input *entity.UpdateEnumParam,
+) error {
 	candidate, err := enumUpdateCandidate(locked, input)
 	if err != nil {
 		return err
@@ -196,7 +209,7 @@ func validateEnumReplacement(structures []*commonv1.Structure, enums []*commonv1
 func enumUpdateCandidate(locked *commonv1.ConfigEnum, input *entity.UpdateEnumParam) (*commonv1.ConfigEnum, error) {
 	return &commonv1.ConfigEnum{
 		Id:          locked.Id,
-		ConfigId:    locked.ConfigId,
+		ConfigID:    locked.ConfigID,
 		Key:         input.Key,
 		Name:        input.Name,
 		Description: input.Description,
@@ -310,7 +323,10 @@ func (l *EnumLogic) Delete(ctx context.Context, actor permission.Actor, environm
 	})
 }
 
-func (l *EnumLogic) lockedResources(ctx context.Context, environmentID, configID int64) (*model.Config, []*commonv1.Structure, []*commonv1.ConfigEnum, error) {
+func (l *EnumLogic) lockedResources(
+	ctx context.Context,
+	environmentID, configID int64,
+) (*model.Config, []*commonv1.Structure, []*commonv1.ConfigEnum, error) {
 	resources := configResources{
 		configs:    l.configs,
 		structures: l.structures,

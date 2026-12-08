@@ -6,5 +6,5 @@ import (
 
 // ProviderSet is permission providers.
 var ProviderSet = wire.NewSet(
-	NewResolver,
+	NewResolver, wire.Bind(new(Authorizer), new(*Resolver)),
 )

@@ -2,21 +2,22 @@ package logic
 
 import (
 	"database/sql/driver"
+	"testing"
+
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/repository"
 	"github.com/yvvlee/lorm"
-	"testing"
 )
 
-func newSmokeEngine(t *testing.T) (*infra.Storage, sqlmock.Sqlmock) {
+func newSmokeEngine(t *testing.T) (*infra.DB, sqlmock.Sqlmock) {
 	t.Helper()
 	return newDialectSmokeEngine(t, "mysql")
 }
 
-func newDialectSmokeEngine(t *testing.T, dialect string) (*infra.Storage, sqlmock.Sqlmock) {
+func newDialectSmokeEngine(t *testing.T, dialect string) (*infra.DB, sqlmock.Sqlmock) {
 	t.Helper()
 	dsn := uuid.NewString()
 	db, mock, err := sqlmock.NewWithDSN(dsn)
@@ -27,8 +28,8 @@ func newDialectSmokeEngine(t *testing.T, dialect string) (*infra.Storage, sqlmoc
 		_ = engine.Close()
 		_ = db.Close()
 	})
-	return &infra.Storage{
-		CoreDB: engine,
+	return &infra.DB{
+		Engine: engine,
 	}, mock
 }
 
@@ -50,10 +51,10 @@ func smokeModelRows(t testing.TB, item interface {
 }
 
 // TestSmokeGeneratedSQL校验关键链式查询生成的SQL形状：环境作用域JOIN与受保护更新。
-func testSetupLogic(storage *infra.Storage) *SetupLogic {
+func testSetupLogic(storage *infra.DB) *SetupLogic {
 	return &SetupLogic{
 		repo:         repository.NewSetupRepository(storage),
 		users:        repository.NewUserRepository(storage),
-		transactions: storage.CoreDB,
+		transactions: storage,
 	}
 }

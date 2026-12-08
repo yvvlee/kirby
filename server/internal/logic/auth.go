@@ -16,7 +16,7 @@ import (
 	authsession "github.com/yvvlee/kirby/server/internal/auth/session"
 	"github.com/yvvlee/kirby/server/internal/conf"
 	"github.com/yvvlee/kirby/server/internal/converter"
-	"github.com/yvvlee/kirby/server/internal/infra/cache"
+	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/repository"
 )
@@ -52,10 +52,10 @@ type AuthLogic struct {
 	environments repository.EnvironmentRepository
 	users        repository.UserRepository
 	refresh      repository.RefreshTokenRepository
-	cache        cache.Store
-	passwords    *password.Hasher
+	cache        infra.Cache
+	passwords    password.Hasher
 	tokens       *authjwt.Manager
-	transactions TransactionRunner
+	transactions infra.Transactor
 	refreshTTL   time.Duration
 	dummyHash    string
 	settings     repository.ApplicationSettingsRepository
@@ -66,13 +66,15 @@ type AuthLogic struct {
 // Parameters: cfg supplies token lifetimes; users and refresh persist accounts and sessions; cacheStore enforces login limits; transactions makes session writes atomic; hasher verifies passwords; tokens signs access credentials.
 // Returns: the authentication logic, or an invalid-lifetime or password-hasher initialization error.
 // Throws: none; initialization errors are returned.
+//
+//revive:disable-next-line:argument-limit Wire constructors list their injected dependencies explicitly.
 func NewAuthLogic(
 	cfg *conf.Config,
 	users repository.UserRepository,
 	refresh repository.RefreshTokenRepository,
-	cacheStore cache.Store,
-	transactions TransactionRunner,
-	hasher *password.Hasher,
+	cacheStore infra.Cache,
+	transactions infra.Transactor,
+	hasher password.Hasher,
 	tokens *authjwt.Manager,
 	settings repository.ApplicationSettingsRepository,
 	environments repository.EnvironmentRepository,

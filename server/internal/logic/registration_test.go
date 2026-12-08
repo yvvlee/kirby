@@ -8,34 +8,44 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/repository"
+	"github.com/yvvlee/kirby/server/internal/repository/mock_repository"
+	"go.uber.org/mock/gomock"
 )
 
-type registrationSettingsFake struct {
-	repository.ApplicationSettingsRepository
+type registrationSettingsFixture struct {
+	*mock_repository.MockApplicationSettingsRepository
+
 	enabled bool
 	missing bool
 	err     error
 }
 
-func (s registrationSettingsFake) Get(context.Context, any) (*model.ApplicationSettings, error) {
-	if s.missing {
-		return nil, nil
-	}
-	return &model.ApplicationSettings{AllowSelfRegistration: s.enabled}, s.err
-}
 func TestRegistrationDisabledDoesNotTouchUsersOrHasher(t *testing.T) {
-	l := &AuthLogic{settings: registrationSettingsFake{enabled: false}}
+	container := newTestContainer(t)
+
+	(&registrationSettingsFixture{enabled: false}).configure(t, container.AuthLogic.settings.(*mock_repository.MockApplicationSettingsRepository))
+	l := container.AuthLogic
+
 	_, err := l.Register(context.Background(), "new", "New", "new@example.com", "long-password")
 	require.ErrorIs(t, err, ErrRegistrationDisabled)
 }
 func TestRegistrationStatusPropagatesStorageFailure(t *testing.T) {
 	expected := errors.New("database offline")
-	l := NewSystemSettingsLogic(registrationSettingsFake{err: expected}, nil)
+
+	container := newTestContainer(t)
+
+	(&registrationSettingsFixture{err: expected}).configure(t, container.SystemSettingsLogic.repo.(*mock_repository.MockApplicationSettingsRepository))
+	l := container.SystemSettingsLogic
+
 	_, err := l.RegistrationStatus(context.Background())
 	require.ErrorIs(t, err, expected)
 }
 func TestRegistrationStatusReportsEnabledFlag(t *testing.T) {
-	l := NewSystemSettingsLogic(registrationSettingsFake{enabled: true}, nil)
+	container := newTestContainer(t)
+
+	(&registrationSettingsFixture{enabled: true}).configure(t, container.SystemSettingsLogic.repo.(*mock_repository.MockApplicationSettingsRepository))
+	l := container.SystemSettingsLogic
+
 	enabled, err := l.RegistrationStatus(context.Background())
 	require.NoError(t, err)
 	require.True(t, enabled)
@@ -43,22 +53,44 @@ func TestRegistrationStatusReportsEnabledFlag(t *testing.T) {
 
 func TestRegistrationReportsSettingsStorageFailure(t *testing.T) {
 	failure := errors.New("database offline")
-	l := &AuthLogic{settings: registrationSettingsFake{err: failure}}
+	container := newTestContainer(t)
+
+	(&registrationSettingsFixture{err: failure}).configure(t, container.AuthLogic.settings.(*mock_repository.MockApplicationSettingsRepository))
+	l := container.AuthLogic
+
 	_, err := l.Register(context.Background(), "new", "New", "new@example.com", "long-password")
 	require.ErrorIs(t, err, ErrAuthUnavailable)
 	require.ErrorIs(t, err, failure)
 }
 
 func TestMissingSettingsFailsInsteadOfEnablingRegistration(t *testing.T) {
-	settings := registrationSettingsFake{
+	settings := &registrationSettingsFixture{
 		missing: true,
 	}
-	status := NewSystemSettingsLogic(settings, nil)
+
+	container5 := newTestContainer(t)
+
+	settings.configure(t, container5.SystemSettingsLogic.repo.(*mock_repository.MockApplicationSettingsRepository))
+	status := container5.SystemSettingsLogic
+
 	_, err := status.RegistrationStatus(context.Background())
 	require.ErrorIs(t, err, repository.ErrNotFound)
-	auth := &AuthLogic{
-		settings: settings,
-	}
+	container6 := newTestContainer(t)
+
+	settings.configure(t, container6.AuthLogic.settings.(*mock_repository.MockApplicationSettingsRepository))
+	auth := container6.AuthLogic
+
 	_, err = auth.Register(context.Background(), "new", "New", "new@example.com", "Password123!")
 	require.ErrorIs(t, err, repository.ErrNotFound)
+}
+func (state *registrationSettingsFixture) configure(t *testing.T, m *mock_repository.MockApplicationSettingsRepository) {
+	t.Helper()
+
+	state.MockApplicationSettingsRepository = m
+	m.EXPECT().Get(gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, any) (*model.ApplicationSettings, error) {
+		if state.missing {
+			return nil, nil
+		}
+		return &model.ApplicationSettings{AllowSelfRegistration: state.enabled}, state.err
+	}).AnyTimes()
 }

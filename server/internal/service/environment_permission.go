@@ -33,7 +33,7 @@ func (s *EnvironmentPermissionService) GetEnvironmentPermissionMatrix(ctx contex
 	if err != nil {
 		return nil, permission.APIError(err)
 	}
-	roles, err := s.logic.Matrix(ctx, actor, req.EnvironmentId)
+	roles, err := s.logic.Matrix(ctx, actor, req.EnvironmentID)
 	if err != nil {
 		return nil, permission.APIError(err)
 	}
@@ -52,7 +52,7 @@ func (s *EnvironmentPermissionService) UpdateEnvironmentPermissionMatrix(ctx con
 	if err != nil {
 		return nil, permission.APIError(err)
 	}
-	roles, err := s.logic.Update(ctx, actor, req.EnvironmentId, req.Roles)
+	roles, err := s.logic.Update(ctx, actor, req.EnvironmentID, req.Roles)
 	if err != nil {
 		return nil, permission.APIError(err)
 	}

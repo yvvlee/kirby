@@ -12,13 +12,22 @@ import (
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
+	"github.com/yvvlee/kirby/server/internal/repository/mock_repository"
 )
 
 func TestPermissionReplacementFailureRollsBackDeletedGrants(t *testing.T) {
 	storage, mock := newSmokeEngine(t)
 	failure := errors.New("grant insert failed")
 	grants := repository.NewEnvironmentPermissionRepository(storage)
-	logic := NewEnvironmentPermissionLogic(grants, matrixEnvironments{}, matrixMembers{projectID: 7}, storage.CoreDB, matrixProjects{grants: &matrixGrants{}})
+
+	container := newTestContainer(t)
+	container.EnvironmentPermissionLogic.grants = grants
+	(&matrixEnvironmentsFixture{}).configure(t, container.EnvironmentPermissionLogic.environments.(*mock_repository.MockEnvironmentRepository))
+	(&matrixMembersFixture{projectID: 7}).configure(t, container.EnvironmentPermissionLogic.members.(*mock_repository.MockProjectMemberRepository))
+	container.EnvironmentPermissionLogic.transactions = storage
+	(&matrixProjectsFixture{grants: &matrixGrantsFixture{}}).configure(t, container.EnvironmentPermissionLogic.projects.(*mock_repository.MockProjectRepository))
+	logic := container.EnvironmentPermissionLogic
+
 	mock.ExpectBegin()
 	mock.ExpectExec("DELETE FROM `environment_permission_grants`").WillReturnResult(sqlmock.NewResult(0, 2))
 	mock.ExpectExec("INSERT INTO `environment_permission_grants`").WillReturnError(failure)
@@ -36,7 +45,13 @@ func TestPermissionReplacementFailureRollsBackDeletedGrants(t *testing.T) {
 func TestPasswordChangeRollsBackWhenSessionRevocationFails(t *testing.T) {
 	storage, mock := newSmokeEngine(t)
 	failure := errors.New("session revocation failed")
-	changes := NewAccountChanges(repository.NewUserRepository(storage), repository.NewRefreshTokenRepository(storage))
+
+	container := newTestContainer(t)
+	container.AccountChanges.users = repository.NewUserRepository(storage)
+	container.AccountChanges.sessions = repository.NewRefreshTokenRepository(storage)
+	container.AccountChanges.transactor = storage
+	changes := container.AccountChanges
+
 	user := &model.User{
 		Meta: model.Meta{
 			ID:      7,
@@ -50,7 +65,7 @@ func TestPasswordChangeRollsBackWhenSessionRevocationFails(t *testing.T) {
 	mock.ExpectExec("UPDATE `users`").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("UPDATE `refresh_tokens`").WillReturnError(failure)
 	mock.ExpectRollback()
-	err := storage.CoreDB.TX(context.Background(), func(ctx context.Context) error {
+	err := storage.TX(context.Background(), func(ctx context.Context) error {
 		return changes.password(ctx, 7, "new hash", 7)
 	})
 	require.ErrorIs(t, err, failure)
@@ -59,7 +74,13 @@ func TestPasswordChangeRollsBackWhenSessionRevocationFails(t *testing.T) {
 
 func TestLastAdministratorCannotBeDisabled(t *testing.T) {
 	storage, mock := newSmokeEngine(t)
-	changes := NewAccountChanges(repository.NewUserRepository(storage), repository.NewRefreshTokenRepository(storage))
+
+	container := newTestContainer(t)
+	container.AccountChanges.users = repository.NewUserRepository(storage)
+	container.AccountChanges.sessions = repository.NewRefreshTokenRepository(storage)
+	container.AccountChanges.transactor = storage
+	changes := container.AccountChanges
+
 	user := &model.User{
 		Meta: model.Meta{
 			ID:      7,
@@ -72,7 +93,7 @@ func TestLastAdministratorCannotBeDisabled(t *testing.T) {
 	mock.ExpectQuery("SELECT .* FROM `users`.*FOR UPDATE").WillReturnRows(smokeModelRows(t, user))
 	mock.ExpectQuery("SELECT .* FROM `users`.*FOR UPDATE").WillReturnRows(smokeModelRows(t, user))
 	mock.ExpectRollback()
-	err := storage.CoreDB.TX(context.Background(), func(ctx context.Context) error {
+	err := storage.TX(context.Background(), func(ctx context.Context) error {
 		_, err := changes.status(ctx, ManagedUserStatusUpdate{
 			UserID:  7,
 			Version: 1,
@@ -88,25 +109,26 @@ func TestLastAdministratorCannotBeDisabled(t *testing.T) {
 func TestProjectDeletionRollsBackWhenAChildDeleteFails(t *testing.T) {
 	storage, mock := newSmokeEngine(t)
 	failure := errors.New("snapshot delete failed")
-	deletion := NewProjectDeletion(
-		repository.NewConfigRepository(storage),
-		repository.NewStructureRepository(storage),
-		repository.NewConfigEnumRepository(storage),
-		repository.NewSnapshotRepository(storage),
-		repository.NewEnvironmentRepository(storage),
-		repository.NewEnvironmentPermissionRepository(storage),
-		repository.NewProjectAPIKeyRepository(storage),
-		repository.NewProjectInvitationRepository(storage),
-		repository.NewImportRecordRepository(storage),
-		repository.NewProjectMemberRepository(storage),
-	)
+	deletion := &ProjectLogic{
+		configs:      repository.NewConfigRepository(storage),
+		structures:   repository.NewStructureRepository(storage),
+		enums:        repository.NewConfigEnumRepository(storage),
+		snapshots:    repository.NewSnapshotRepository(storage),
+		environments: repository.NewEnvironmentRepository(storage),
+		grants:       repository.NewEnvironmentPermissionRepository(storage),
+		keys:         repository.NewProjectAPIKeyRepository(storage),
+		invitations:  repository.NewProjectInvitationRepository(storage),
+		imports:      repository.NewImportRecordRepository(storage),
+		members:      repository.NewProjectMemberRepository(storage),
+	}
+
 	mock.ExpectBegin()
 	mock.ExpectQuery("SELECT .* FROM `configs`").WillReturnRows(sqlmock.NewRows([]string{"id"}))
 	mock.ExpectQuery("SELECT .* FROM `environments`").WillReturnRows(sqlmock.NewRows([]string{"id"}))
 	mock.ExpectExec("DELETE FROM `import_records`").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("DELETE FROM `snapshots`").WillReturnError(failure)
 	mock.ExpectRollback()
-	err := storage.CoreDB.TX(context.Background(), func(ctx context.Context) error {
+	err := storage.TX(context.Background(), func(ctx context.Context) error {
 		return deletion.removeChildren(ctx, 7)
 	})
 	require.ErrorIs(t, err, failure)

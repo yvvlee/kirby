@@ -2,66 +2,107 @@ syntax = "proto3";
 
 package kirby.admin.v1;
 
+import "common/entity.proto";
 import "google/api/annotations.proto";
 import "google/protobuf/empty.proto";
-import "common/entity.proto";
 import "validate/validate.proto";
 
 option go_package = "github.com/yvvlee/kirby/server/api/admin;adminv1";
 
+// Operations for project member.
 service ProjectMemberService {
+  // Search project users.
   rpc SearchProjectUsers(SearchProjectUsersRequest) returns (SearchProjectUsersReply) {
-    option (google.api.http) = {get: "/admin/projects/{project_id}/users"};
+    option (google.api.http) = {get: "/admin/projects/{projectID}/users"};
   }
+  // List project members.
   rpc ListProjectMembers(ProjectScopeRequest) returns (ListProjectMembersReply) {
-    option (google.api.http) = {get: "/admin/projects/{project_id}/members"};
+    option (google.api.http) = {get: "/admin/projects/{projectID}/members"};
   }
+  // Add project member.
   rpc AddProjectMember(AddProjectMemberRequest) returns (ProjectMemberReply) {
-    option (google.api.http) = {post: "/admin/projects/{project_id}/members", body: "*"};
+    option (google.api.http) = {
+      post: "/admin/projects/{projectID}/members"
+      body: "*"
+    };
   }
+  // Update project member role.
   rpc UpdateProjectMemberRole(UpdateProjectMemberRoleRequest) returns (ProjectMemberReply) {
-    option (google.api.http) = {put: "/admin/projects/{project_id}/members/{user_id}", body: "*"};
+    option (google.api.http) = {
+      put: "/admin/projects/{projectID}/members/{userID}"
+      body: "*"
+    };
   }
+  // Remove project member.
   rpc RemoveProjectMember(ProjectMemberTargetRequest) returns (google.protobuf.Empty) {
-    option (google.api.http) = {delete: "/admin/projects/{project_id}/members/{user_id}"};
+    option (google.api.http) = {delete: "/admin/projects/{projectID}/members/{userID}"};
   }
 }
 
+// Parameters for project scope.
 message ProjectScopeRequest {
-  int64 project_id = 1 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the project that scopes the operation.
+  int64 projectID = 1 [(validate.rules).int64 = {gt: 0}];
 }
 
+// Parameters for project member target.
 message ProjectMemberTargetRequest {
-  int64 project_id = 1 [(validate.rules).int64 = {gt: 0}];
-  int64 user_id = 2 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the project that scopes the operation.
+  int64 projectID = 1 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the user.
+  int64 userID = 2 [(validate.rules).int64 = {gt: 0}];
 }
 
+// Parameters for add project member.
 message AddProjectMemberRequest {
-  int64 project_id = 1 [(validate.rules).int64 = {gt: 0}];
-  int64 user_id = 2 [(validate.rules).int64 = {gt: 0}];
-  string role = 3 [(validate.rules).string = {min_len: 1, max_len: 16}];
+  // Identifier of the project that scopes the operation.
+  int64 projectID = 1 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the user.
+  int64 userID = 2 [(validate.rules).int64 = {gt: 0}];
+  // Role assigned to the project member.
+  string role = 3 [(validate.rules).string = {
+    min_len: 1
+    max_len: 16
+  }];
 }
 
+// Parameters for update project member role.
 message UpdateProjectMemberRoleRequest {
-  int64 project_id = 1 [(validate.rules).int64 = {gt: 0}];
-  int64 user_id = 2 [(validate.rules).int64 = {gt: 0}];
-  string role = 3 [(validate.rules).string = {min_len: 1, max_len: 16}];
+  // Identifier of the project that scopes the operation.
+  int64 projectID = 1 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the user.
+  int64 userID = 2 [(validate.rules).int64 = {gt: 0}];
+  // Role assigned to the project member.
+  string role = 3 [(validate.rules).string = {
+    min_len: 1
+    max_len: 16
+  }];
 }
 
+// Result of project member.
 message ProjectMemberReply {
+  // The user represented by this response.
   kirby.common.v1.User user = 1;
+  // Role assigned to the project member.
   string role = 2;
 }
 
+// Result of list project members.
 message ListProjectMembersReply {
+  // Items matching the requested scope and filters.
   repeated ProjectMemberReply list = 1;
 }
 
+// Parameters for search project users.
 message SearchProjectUsersRequest {
-  int64 project_id = 1 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the project that scopes the operation.
+  int64 projectID = 1 [(validate.rules).int64 = {gt: 0}];
+  // Search text used to filter results.
   string keyword = 2 [(validate.rules).string = {max_len: 128}];
 }
 
+// Result of search project users.
 message SearchProjectUsersReply {
+  // Items matching the requested scope and filters.
   repeated kirby.common.v1.User list = 1;
 }

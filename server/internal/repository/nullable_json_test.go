@@ -23,11 +23,11 @@ func TestImportReplayReadsNullableJSONResultAsRawText(t *testing.T) {
 }
 
 func TestAuditDetailsReadNullableJSONObjectAsRawText(t *testing.T) {
-	for _, rawJSON := range []any{`{"source_snapshot_id":42}`, nil} {
+	for _, rawJSON := range []any{`{"sourceSnapshotID":42}`, nil} {
 		engine, mock := newSmokeEngine(t)
 		mock.ExpectQuery("SELECT .* FROM `audit_logs` WHERE .* LIMIT 1").
 			WillReturnRows(smokeModelRows(t, &model.AuditLog{ID: 17, DetailsJSON: rawJSONPointer(rawJSON)}))
-		audit, found, err := engine.CoreDB.Query[*model.AuditLog]().ID(17).Get(context.Background())
+		audit, found, err := engine.Query[*model.AuditLog]().ID(17).Get(context.Background())
 		require.NoError(t, err)
 		require.True(t, found)
 		assertRawJSONValue(t, audit.DetailsJSON, rawJSON)
@@ -47,9 +47,7 @@ func assertRawJSONValue(t *testing.T, actual *string, rawJSON any) {
 
 func importRecordForReplay(id int64, key string, rawJSON any) *model.ImportRecord {
 	return &model.ImportRecord{
-		WorkflowMeta: model.WorkflowMeta{
-			ID: id,
-		},
+		ID:             id,
 		IdempotencyKey: key,
 		ResultJSON:     rawJSONPointer(rawJSON),
 	}

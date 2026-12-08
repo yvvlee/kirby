@@ -2,81 +2,145 @@ syntax = "proto3";
 
 package kirby.admin.v1;
 
-import "google/api/annotations.proto";
-import "google/protobuf/empty.proto";
 import "common/entity.proto";
 import "common/types.proto";
+import "google/api/annotations.proto";
+import "google/protobuf/empty.proto";
 import "validate/validate.proto";
 
 option go_package = "github.com/yvvlee/kirby/server/api/admin;adminv1";
 
+// Operations for snapshot.
 service SnapshotService {
+  // Create snapshot.
   rpc CreateSnapshot(CreateSnapshotRequest) returns (SnapshotReply) {
-    option (google.api.http) = {post: "/admin/environments/{environment_id}/snapshot/create", body: "*"};
+    option (google.api.http) = {
+      post: "/admin/environments/{environmentID}/snapshot/create"
+      body: "*"
+    };
   }
+  // Preview creating snapshot.
   rpc PreviewCreatingSnapshot(ConfigSnapshotRequest) returns (PreviewCreatingSnapshotReply) {
-    option (google.api.http) = {post: "/admin/environments/{environment_id}/snapshot/previewCreating", body: "*"};
+    option (google.api.http) = {
+      post: "/admin/environments/{environmentID}/snapshot/previewCreating"
+      body: "*"
+    };
   }
+  // Delete snapshot.
   rpc DeleteSnapshot(SnapshotIDRequest) returns (google.protobuf.Empty) {
-    option (google.api.http) = {post: "/admin/environments/{environment_id}/snapshot/delete", body: "*"};
+    option (google.api.http) = {
+      post: "/admin/environments/{environmentID}/snapshot/delete"
+      body: "*"
+    };
   }
+  // Get snapshot.
   rpc GetSnapshot(SnapshotIDRequest) returns (SnapshotReply) {
-    option (google.api.http) = {post: "/admin/environments/{environment_id}/snapshot/detail", body: "*"};
+    option (google.api.http) = {
+      post: "/admin/environments/{environmentID}/snapshot/detail"
+      body: "*"
+    };
   }
+  // Load snapshot.
   rpc LoadSnapshot(LoadSnapshotRequest) returns (SnapshotReply) {
-    option (google.api.http) = {post: "/admin/environments/{environment_id}/snapshot/load", body: "*"};
+    option (google.api.http) = {
+      post: "/admin/environments/{environmentID}/snapshot/load"
+      body: "*"
+    };
   }
+  // Current snapshot.
   rpc CurrentSnapshot(ConfigSnapshotRequest) returns (SnapshotReply) {
-    option (google.api.http) = {post: "/admin/environments/{environment_id}/snapshot/current", body: "*"};
+    option (google.api.http) = {
+      post: "/admin/environments/{environmentID}/snapshot/current"
+      body: "*"
+    };
   }
+  // Released snapshot.
   rpc ReleasedSnapshot(ConfigSnapshotRequest) returns (SnapshotReply) {
-    option (google.api.http) = {post: "/admin/environments/{environment_id}/snapshot/released", body: "*"};
+    option (google.api.http) = {
+      post: "/admin/environments/{environmentID}/snapshot/released"
+      body: "*"
+    };
   }
+  // List snapshot.
   rpc ListSnapshot(ListSnapshotRequest) returns (ListSnapshotReply) {
-    option (google.api.http) = {post: "/admin/environments/{environment_id}/snapshot/list", body: "*"};
+    option (google.api.http) = {
+      post: "/admin/environments/{environmentID}/snapshot/list"
+      body: "*"
+    };
   }
 }
 
+// Parameters for snapshot id.
 message SnapshotIDRequest {
-  int64 environment_id = 1 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the environment that scopes the operation.
+  int64 environmentID = 1 [(validate.rules).int64 = {gt: 0}];
+  // Unique identifier of the resource.
   int64 id = 2 [(validate.rules).int64 = {gt: 0}];
 }
 
+// Parameters for config snapshot.
 message ConfigSnapshotRequest {
-  int64 environment_id = 1 [(validate.rules).int64 = {gt: 0}];
-  int64 config_id = 2 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the environment that scopes the operation.
+  int64 environmentID = 1 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the configuration.
+  int64 configID = 2 [(validate.rules).int64 = {gt: 0}];
 }
 
+// Parameters for create snapshot.
 message CreateSnapshotRequest {
-  int64 environment_id = 1 [(validate.rules).int64 = {gt: 0}];
-  int64 config_id = 2 [(validate.rules).int64 = {gt: 0}];
-  int64 project_id = 3 [(validate.rules).int64 = {gt: 0}];
-  string description = 4 [(validate.rules).string = {min_len: 2, max_len: 255}];
+  // Identifier of the environment that scopes the operation.
+  int64 environmentID = 1 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the configuration.
+  int64 configID = 2 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the project that scopes the operation.
+  int64 projectID = 3 [(validate.rules).int64 = {gt: 0}];
+  // Human-readable description.
+  string description = 4 [(validate.rules).string = {
+    min_len: 2
+    max_len: 255
+  }];
+  // Labels attached to the snapshot.
   repeated kirby.common.v1.Snapshot.Tag tags = 5;
 }
 
+// Parameters for load snapshot.
 message LoadSnapshotRequest {
-  int64 environment_id = 1 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the environment that scopes the operation.
+  int64 environmentID = 1 [(validate.rules).int64 = {gt: 0}];
+  // Unique identifier of the resource.
   int64 id = 2 [(validate.rules).int64 = {gt: 0}];
-  int64 config_id = 3 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the configuration.
+  int64 configID = 3 [(validate.rules).int64 = {gt: 0}];
 }
 
+// Parameters for list snapshot.
 message ListSnapshotRequest {
-  int64 environment_id = 1 [(validate.rules).int64 = {gt: 0}];
-  int64 config_id = 2 [(validate.rules).int64 = {gt: 0}];
-  int64 project_id = 3 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the environment that scopes the operation.
+  int64 environmentID = 1 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the configuration.
+  int64 configID = 2 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the project that scopes the operation.
+  int64 projectID = 3 [(validate.rules).int64 = {gt: 0}];
+  // One-based page number.
   kirby.common.v1.PaginationRequest page = 4;
 }
 
+// Result of snapshot.
 message SnapshotReply {
+  // The snapshot represented by this response.
   kirby.common.v1.Snapshot snapshot = 1;
 }
 
+// Result of preview creating snapshot.
 message PreviewCreatingSnapshotReply {
+  // Serialized configuration or snapshot content.
   string content = 1;
 }
 
+// Result of list snapshot.
 message ListSnapshotReply {
+  // One-based page number.
   kirby.common.v1.Pagination page = 1;
+  // Items matching the requested scope and filters.
   repeated kirby.common.v1.SimpleSnapshot list = 2;
 }

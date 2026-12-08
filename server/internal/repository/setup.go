@@ -30,9 +30,9 @@ type SetupRepositoryImpl struct {
 // Parameters: storage supplies the relational database.
 // Returns: the installation setup repository.
 // Throws: none.
-func NewSetupRepository(storage *infra.Storage) *SetupRepositoryImpl {
+func NewSetupRepository(db *infra.DB) *SetupRepositoryImpl {
 	return &SetupRepositoryImpl{
-		Repository: storage.CoreDB.Repository[*model.ApplicationSecrets](),
+		Repository: db.Repository[*model.ApplicationSecrets](),
 	}
 }
 

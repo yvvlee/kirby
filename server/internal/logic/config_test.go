@@ -7,13 +7,16 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/mock/gomock"
 
 	commonv1 "github.com/yvvlee/kirby/server/api/common"
 	"github.com/yvvlee/kirby/server/internal/converter"
 	"github.com/yvvlee/kirby/server/internal/entity"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
+	"github.com/yvvlee/kirby/server/internal/permission/mock_permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
+	"github.com/yvvlee/kirby/server/internal/repository/mock_repository"
 )
 
 func TestUpdateValueUsesCanonicalTransactionLockOrder(t *testing.T) {
@@ -21,7 +24,7 @@ func TestUpdateValueUsesCanonicalTransactionLockOrder(t *testing.T) {
 	typeJSON, err := converter.EncodeFieldType(fieldType)
 	require.NoError(t, err)
 	order := make([]string, 0)
-	configs := &configRepositoryFake{
+	configs := &configRepositoryFixture{
 		order: &order,
 		item: &model.Config{
 			Meta: model.Meta{
@@ -34,7 +37,18 @@ func TestUpdateValueUsesCanonicalTransactionLockOrder(t *testing.T) {
 			Value:     `"old"`,
 		},
 	}
-	logicLayer := NewConfigLogic(creationProjectsFake{}, configs, &configStructureRepositoryFake{order: &order}, &configEnumRepositoryFake{order: &order}, configSnapshotRepositoryFake{}, configAuthorizerFake{}, &configAuditRepositoryFake{order: &order}, directTransactions{})
+
+	container := newTestContainer(t)
+
+	container.injectProjectLock()
+	configs.configure(t, container.ConfigLogic.configs.(*mock_repository.MockConfigRepository))
+	(&configStructureRepositoryFixture{order: &order}).configure(t, container.ConfigLogic.structures.(*mock_repository.MockStructureRepository))
+	(&configEnumRepositoryFixture{order: &order}).configure(t, container.ConfigLogic.enums.(*mock_repository.MockConfigEnumRepository))
+	(&configSnapshotRepositoryFixture{}).configure(t, container.ConfigLogic.snapshots.(*mock_repository.MockSnapshotRepository))
+	(&configAuthorizerFixture{}).configure(t, container.ConfigLogic.permissions.(*mock_permission.MockAuthorizer))
+	(&configAuditRepositoryFixture{order: &order}).configure(t, container.ConfigLogic.audits.(*mock_repository.MockAuditLogRepository))
+	container.injectDirectTransactions()
+	logicLayer := container.ConfigLogic
 
 	updated, err := logicLayer.UpdateValue(context.Background(), &entity.UpdateConfigValueParam{
 		Actor:         permission.Actor{UserID: 9},
@@ -53,7 +67,7 @@ func TestMetadataUpdateNeverOverwritesConfigValue(t *testing.T) {
 	oldTypeJSON, err := converter.EncodeFieldType(oldType)
 	require.NoError(t, err)
 	order := make([]string, 0)
-	configs := &configRepositoryFake{
+	configs := &configRepositoryFixture{
 		order: &order,
 		item: &model.Config{
 			Meta: model.Meta{
@@ -66,7 +80,18 @@ func TestMetadataUpdateNeverOverwritesConfigValue(t *testing.T) {
 			Value:     `"must-survive"`,
 		},
 	}
-	logicLayer := NewConfigLogic(creationProjectsFake{}, configs, &configStructureRepositoryFake{order: &order}, &configEnumRepositoryFake{order: &order}, configSnapshotRepositoryFake{}, configAuthorizerFake{}, &configAuditRepositoryFake{order: &order}, directTransactions{})
+
+	container := newTestContainer(t)
+
+	container.injectProjectLock()
+	configs.configure(t, container.ConfigLogic.configs.(*mock_repository.MockConfigRepository))
+	(&configStructureRepositoryFixture{order: &order}).configure(t, container.ConfigLogic.structures.(*mock_repository.MockStructureRepository))
+	(&configEnumRepositoryFixture{order: &order}).configure(t, container.ConfigLogic.enums.(*mock_repository.MockConfigEnumRepository))
+	(&configSnapshotRepositoryFixture{}).configure(t, container.ConfigLogic.snapshots.(*mock_repository.MockSnapshotRepository))
+	(&configAuthorizerFixture{}).configure(t, container.ConfigLogic.permissions.(*mock_permission.MockAuthorizer))
+	(&configAuditRepositoryFixture{order: &order}).configure(t, container.ConfigLogic.audits.(*mock_repository.MockAuditLogRepository))
+	container.injectDirectTransactions()
+	logicLayer := container.ConfigLogic
 
 	_, err = logicLayer.Update(context.Background(), &entity.UpdateConfigParam{
 		Actor:         permission.Actor{UserID: 9},
@@ -92,7 +117,7 @@ func TestUpdateValueRevalidatesConcurrentEnumChangeInsideTransaction(t *testing.
 	}})
 	require.NoError(t, err)
 	order := make([]string, 0)
-	configs := &configRepositoryFake{
+	configs := &configRepositoryFixture{
 		order: &order,
 		item: &model.Config{
 			Meta: model.Meta{
@@ -105,7 +130,7 @@ func TestUpdateValueRevalidatesConcurrentEnumChangeInsideTransaction(t *testing.
 			Value:     `"ACTIVE"`,
 		},
 	}
-	enums := &configEnumRepositoryFake{
+	enums := &configEnumRepositoryFixture{
 		order: &order,
 		items: []model.ConfigEnum{{
 			Meta: model.Meta{
@@ -118,7 +143,18 @@ func TestUpdateValueRevalidatesConcurrentEnumChangeInsideTransaction(t *testing.
 			ValuesJSON: valuesJSON,
 		}},
 	}
-	logicLayer := NewConfigLogic(creationProjectsFake{}, configs, &configStructureRepositoryFake{order: &order}, enums, configSnapshotRepositoryFake{}, configAuthorizerFake{}, &configAuditRepositoryFake{order: &order}, directTransactions{})
+
+	container := newTestContainer(t)
+
+	container.injectProjectLock()
+	configs.configure(t, container.ConfigLogic.configs.(*mock_repository.MockConfigRepository))
+	(&configStructureRepositoryFixture{order: &order}).configure(t, container.ConfigLogic.structures.(*mock_repository.MockStructureRepository))
+	enums.configure(t, container.ConfigLogic.enums.(*mock_repository.MockConfigEnumRepository))
+	(&configSnapshotRepositoryFixture{}).configure(t, container.ConfigLogic.snapshots.(*mock_repository.MockSnapshotRepository))
+	(&configAuthorizerFixture{}).configure(t, container.ConfigLogic.permissions.(*mock_permission.MockAuthorizer))
+	(&configAuditRepositoryFixture{order: &order}).configure(t, container.ConfigLogic.audits.(*mock_repository.MockAuditLogRepository))
+	container.injectDirectTransactions()
+	logicLayer := container.ConfigLogic
 
 	_, err = logicLayer.UpdateValue(context.Background(), &entity.UpdateConfigValueParam{
 		Actor:         permission.Actor{UserID: 9},
@@ -133,8 +169,19 @@ func TestUpdateValueRevalidatesConcurrentEnumChangeInsideTransaction(t *testing.
 
 func TestWriteOnlyRoleCanCreateEmptyConfigButCannotReceiveUpdatedConfig(t *testing.T) {
 	order := make([]string, 0)
-	configs := &configRepositoryFake{order: &order}
-	logicLayer := NewConfigLogic(creationProjectsFake{}, configs, &configStructureRepositoryFake{order: &order}, &configEnumRepositoryFake{order: &order}, configSnapshotRepositoryFake{}, configWriteOnlyAuthorizer{}, &configAuditRepositoryFake{order: &order}, directTransactions{})
+	configs := &configRepositoryFixture{order: &order}
+
+	container := newTestContainer(t)
+
+	container.injectProjectLock()
+	configs.configure(t, container.ConfigLogic.configs.(*mock_repository.MockConfigRepository))
+	(&configStructureRepositoryFixture{order: &order}).configure(t, container.ConfigLogic.structures.(*mock_repository.MockStructureRepository))
+	(&configEnumRepositoryFixture{order: &order}).configure(t, container.ConfigLogic.enums.(*mock_repository.MockConfigEnumRepository))
+	(&configSnapshotRepositoryFixture{}).configure(t, container.ConfigLogic.snapshots.(*mock_repository.MockSnapshotRepository))
+	(&configWriteOnlyAuthorizerFixture{}).configure(t, container.ConfigLogic.permissions.(*mock_permission.MockAuthorizer))
+	(&configAuditRepositoryFixture{order: &order}).configure(t, container.ConfigLogic.audits.(*mock_repository.MockAuditLogRepository))
+	container.injectDirectTransactions()
+	logicLayer := container.ConfigLogic
 
 	created, err := logicLayer.Create(context.Background(), &entity.CreateConfigParam{
 		Actor:         permission.Actor{UserID: 9},
@@ -171,14 +218,14 @@ func TestWriteOnlyRoleCanCreateEmptyConfigButCannotReceiveUpdatedConfig(t *testi
 
 func TestDeleteRejectsConfigWithAnySnapshot(t *testing.T) {
 	order := make([]string, 0)
-	configs := &configRepositoryFake{
+	configs := &configRepositoryFixture{
 		order: &order,
 		item: &model.Config{
 			Meta:      model.Meta{ID: 7},
 			ProjectID: 2,
 		},
 	}
-	snapshots := configSnapshotRepositoryFake{
+	snapshots := &configSnapshotRepositoryFixture{
 		order: &order,
 		any: &model.Snapshot{
 			Meta:     model.Meta{ID: 11},
@@ -186,127 +233,176 @@ func TestDeleteRejectsConfigWithAnySnapshot(t *testing.T) {
 			Status:   model.SnapshotStatusUnreleased,
 		},
 	}
-	logicLayer := NewConfigLogic(creationProjectsFake{}, configs, &configStructureRepositoryFake{order: &order}, &configEnumRepositoryFake{order: &order}, snapshots, configAuthorizerFake{}, &configAuditRepositoryFake{order: &order}, directTransactions{})
+
+	container := newTestContainer(t)
+
+	container.injectProjectLock()
+	configs.configure(t, container.ConfigLogic.configs.(*mock_repository.MockConfigRepository))
+	(&configStructureRepositoryFixture{order: &order}).configure(t, container.ConfigLogic.structures.(*mock_repository.MockStructureRepository))
+	(&configEnumRepositoryFixture{order: &order}).configure(t, container.ConfigLogic.enums.(*mock_repository.MockConfigEnumRepository))
+	snapshots.configure(t, container.ConfigLogic.snapshots.(*mock_repository.MockSnapshotRepository))
+	(&configAuthorizerFixture{}).configure(t, container.ConfigLogic.permissions.(*mock_permission.MockAuthorizer))
+	(&configAuditRepositoryFixture{order: &order}).configure(t, container.ConfigLogic.audits.(*mock_repository.MockAuditLogRepository))
+	container.injectDirectTransactions()
+	logicLayer := container.ConfigLogic
 
 	err := logicLayer.Delete(context.Background(), permission.Actor{UserID: 9}, 1, 7)
 	assert.ErrorIs(t, err, entity.ErrConflict)
 	assert.Equal(t, []string{"config.lock", "snapshot.any"}, order)
 }
 
-type configAuthorizerFake struct{}
-
-func (configAuthorizerFake) Require(context.Context, int64, int64, ...string) error { return nil }
-
-type configWriteOnlyAuthorizer struct{}
-
-func (configWriteOnlyAuthorizer) Require(_ context.Context, _, _ int64, required ...string) error {
-	for _, key := range required {
-		if key != permission.ConfigWrite {
-			return permission.ErrForbidden
-		}
-	}
-	return nil
+type configAuthorizerFixture struct {
+	*mock_permission.MockAuthorizer
 }
 
-type configAuditRepositoryFake struct {
-	repository.AuditLogRepository
+type configWriteOnlyAuthorizerFixture struct {
+	*mock_permission.MockAuthorizer
+}
+
+type configAuditRepositoryFixture struct {
+	*mock_repository.MockAuditLogRepository
+
 	order *[]string
 }
 
-func (f *configAuditRepositoryFake) Insert(context.Context, *model.AuditLog) (rowsAffected int64, err error) {
-	*f.order = append(*f.order, "audit")
-	return
-}
-
-type configRepositoryFake struct {
-	repository.ConfigRepository
+type configRepositoryFixture struct {
+	*mock_repository.MockConfigRepository
 
 	order *[]string
 	item  *model.Config
 }
 
-func (f *configRepositoryFake) Insert(_ context.Context, item *model.Config) (rowsAffected int64, err error) {
-	item.ID = 7
-	f.item = item
-	return 1, nil
-}
-func (f *configRepositoryFake) FindByID(context.Context, int64, int64) (*model.Config, error) {
-	*f.order = append(*f.order, "config.find")
-	clone := *f.item
-	return &clone, nil
-}
-func (f *configRepositoryFake) List(context.Context, int64, repository.ConfigFilter, repository.PageRequest) (repository.PageResult[model.Config], error) {
-	return repository.PageResult[model.Config]{}, nil
-}
-func (f *configRepositoryFake) Update(_ context.Context, item *model.Config) (int64, error) {
-	*f.order = append(*f.order, "config.update")
-	item.Version++
-	clone := *item
-	f.item = &clone
-	return 1, nil
-}
-func (f *configRepositoryFake) Delete(context.Context, any) (rowsAffected int64, err error) {
-	*f.order = append(*f.order, "config.delete")
-	return 1, nil
-}
-func (f *configRepositoryFake) LockByID(context.Context, int64, int64) (*model.Config, error) {
-	*f.order = append(*f.order, "config.lock")
-	clone := *f.item
-	return &clone, nil
-}
+type configStructureRepositoryFixture struct {
+	*mock_repository.MockStructureRepository
 
-type configStructureRepositoryFake struct {
-	repository.StructureRepository
 	order *[]string
 }
 
-func (f *configStructureRepositoryFake) List(context.Context, int64, repository.StructureFilter, repository.PageRequest) (repository.PageResult[model.Structure], error) {
-	return repository.PageResult[model.Structure]{}, nil
-}
-func (f *configStructureRepositoryFake) ListForConfig(context.Context, int64, int64) ([]model.Structure, error) {
-	*f.order = append(*f.order, "structure.lock")
-	return nil, nil
-}
+type configEnumRepositoryFixture struct {
+	*mock_repository.MockConfigEnumRepository
 
-type configEnumRepositoryFake struct {
-	repository.ConfigEnumRepository
 	order *[]string
 	items []model.ConfigEnum
 }
 
-func (f *configEnumRepositoryFake) List(context.Context, int64, repository.ConfigEnumFilter, repository.PageRequest) (repository.PageResult[model.ConfigEnum], error) {
-	return repository.PageResult[model.ConfigEnum]{}, nil
-}
-func (f *configEnumRepositoryFake) ListForConfig(context.Context, int64, int64) ([]model.ConfigEnum, error) {
-	*f.order = append(*f.order, "enum.lock")
-	return f.items, nil
-}
+type configSnapshotRepositoryFixture struct {
+	*mock_repository.MockSnapshotRepository
 
-type configSnapshotRepositoryFake struct {
-	repository.SnapshotRepository
 	order *[]string
 	any   *model.Snapshot
 }
 
-func (configSnapshotRepositoryFake) FindReleasedForConfig(context.Context, int64, int64) (*model.Snapshot, error) {
-	return nil, nil
-}
-func (f configSnapshotRepositoryFake) FindAnyForConfig(context.Context, int64, int64) (*model.Snapshot, error) {
-	if f.order != nil {
-		*f.order = append(*f.order, "snapshot.any")
-	}
-	if f.any == nil {
-		return nil, nil
-	}
-	return f.any, nil
-}
-func (configSnapshotRepositoryFake) ListReleasedConfigIDs(context.Context, int64, int64) ([]int64, error) {
-	return nil, nil
-}
+func (state *configEnumRepositoryFixture) configure(t *testing.T, m *mock_repository.MockConfigEnumRepository) {
+	t.Helper()
 
-func (f *configStructureRepositoryFake) DeleteByField(context.Context, string, any) (int64, error) {
-	return 0, nil
+	state.MockConfigEnumRepository = m
+	m.EXPECT().List(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, int64, repository.ConfigEnumFilter, repository.PageRequest) (repository.PageResult[model.ConfigEnum], error) {
+		return repository.PageResult[model.ConfigEnum]{}, nil
+	}).AnyTimes()
+	m.EXPECT().ListForConfig(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, int64, int64) ([]model.ConfigEnum, error) {
+		*state.order = append(*state.order, "enum.lock")
+		return state.items, nil
+	}).AnyTimes()
+	m.EXPECT().DeleteByField(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, string, any) (int64, error) {
+		return 0, nil
+	}).AnyTimes()
 }
-func (f *configEnumRepositoryFake) DeleteByField(context.Context, string, any) (int64, error) {
-	return 0, nil
+func (state *configAuditRepositoryFixture) configure(t *testing.T, m *mock_repository.MockAuditLogRepository) {
+	t.Helper()
+
+	state.MockAuditLogRepository = m
+	m.EXPECT().Insert(gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, *model.AuditLog) (rowsAffected int64, err error) {
+		*state.order = append(*state.order, "audit")
+		return
+	}).AnyTimes()
+}
+func (state *configAuthorizerFixture) configure(t *testing.T, m *mock_permission.MockAuthorizer) {
+	t.Helper()
+
+	state.MockAuthorizer = m
+	m.EXPECT().Require(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, int64, int64, ...string) error {
+		return nil
+	}).AnyTimes()
+}
+func (state *configWriteOnlyAuthorizerFixture) configure(t *testing.T, m *mock_permission.MockAuthorizer) {
+	t.Helper()
+
+	state.MockAuthorizer = m
+	m.EXPECT().Require(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, _, _ int64, required ...string) error {
+		for _, key := range required {
+			if key != permission.ConfigWrite {
+				return permission.ErrForbidden
+			}
+		}
+		return nil
+	}).AnyTimes()
+}
+func (state *configRepositoryFixture) configure(t *testing.T, m *mock_repository.MockConfigRepository) {
+	t.Helper()
+
+	state.MockConfigRepository = m
+	m.EXPECT().Insert(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, item *model.Config) (rowsAffected int64, err error) {
+		item.ID = 7
+		state.item = item
+		return 1, nil
+	}).AnyTimes()
+	m.EXPECT().FindByID(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, int64, int64) (*model.Config, error) {
+		*state.order = append(*state.order, "config.find")
+		clone := *state.item
+		return &clone, nil
+	}).AnyTimes()
+	m.EXPECT().List(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, int64, repository.ConfigFilter, repository.PageRequest) (repository.PageResult[model.Config], error) {
+		return repository.PageResult[model.Config]{}, nil
+	}).AnyTimes()
+	m.EXPECT().Update(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, item *model.Config) (int64, error) {
+		*state.order = append(*state.order, "config.update")
+		item.Version++
+		clone := *item
+		state.item = &clone
+		return 1, nil
+	}).AnyTimes()
+	m.EXPECT().Delete(gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, any) (rowsAffected int64, err error) {
+		*state.order = append(*state.order, "config.delete")
+		return 1, nil
+	}).AnyTimes()
+	m.EXPECT().LockByID(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, int64, int64) (*model.Config, error) {
+		*state.order = append(*state.order, "config.lock")
+		clone := *state.item
+		return &clone, nil
+	}).AnyTimes()
+}
+func (state *configStructureRepositoryFixture) configure(t *testing.T, m *mock_repository.MockStructureRepository) {
+	t.Helper()
+
+	state.MockStructureRepository = m
+	m.EXPECT().List(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, int64, repository.StructureFilter, repository.PageRequest) (repository.PageResult[model.Structure], error) {
+		return repository.PageResult[model.Structure]{}, nil
+	}).AnyTimes()
+	m.EXPECT().ListForConfig(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, int64, int64) ([]model.Structure, error) {
+		*state.order = append(*state.order, "structure.lock")
+		return nil, nil
+	}).AnyTimes()
+	m.EXPECT().DeleteByField(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, string, any) (int64, error) {
+		return 0, nil
+	}).AnyTimes()
+}
+func (state *configSnapshotRepositoryFixture) configure(t *testing.T, m *mock_repository.MockSnapshotRepository) {
+	t.Helper()
+
+	state.MockSnapshotRepository = m
+	m.EXPECT().FindReleasedForConfig(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, int64, int64) (*model.Snapshot, error) {
+		return nil, nil
+	}).AnyTimes()
+	m.EXPECT().FindAnyForConfig(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, int64, int64) (*model.Snapshot, error) {
+		if state.order != nil {
+			*state.order = append(*state.order, "snapshot.any")
+		}
+		if state.any == nil {
+			return nil, nil
+		}
+		return state.any, nil
+	}).AnyTimes()
+	m.EXPECT().ListReleasedConfigIDs(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, int64, int64) ([]int64, error) {
+		return nil, nil
+	}).AnyTimes()
 }

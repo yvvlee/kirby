@@ -10,6 +10,7 @@ import (
 	credential "github.com/yvvlee/kirby/server/internal/auth/api_key"
 	"github.com/yvvlee/kirby/server/internal/converter"
 	"github.com/yvvlee/kirby/server/internal/entity"
+	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
@@ -24,9 +25,9 @@ type APIKeyLogic struct {
 	projects     repository.ProjectRepository
 	repository   repository.ProjectAPIKeyRepository
 	credentials  *credential.Manager
-	permissions  environmentPermissionChecker
+	permissions  permission.Authorizer
 	audits       repository.AuditLogRepository
-	transactions TransactionRunner
+	transactions infra.Transactor
 }
 
 // NewAPIKeyLogic constructs the APIKeyLogic with explicit application dependencies.
@@ -34,13 +35,15 @@ type APIKeyLogic struct {
 // Parameters: projects locks the parent project; repository persists scoped credentials; credentials generates secrets; permissions authorizes access; audits records changes; transactions commits writes and audit together.
 // Returns: the configured APIKeyLogic.
 // Throws: none.
+//
+//revive:disable-next-line:argument-limit Wire constructors list their injected dependencies explicitly.
 func NewAPIKeyLogic(
 	projects repository.ProjectRepository,
 	repository repository.ProjectAPIKeyRepository,
 	credentials *credential.Manager,
-	permissions environmentPermissionChecker,
+	permissions permission.Authorizer,
 	audits repository.AuditLogRepository,
-	transactions TransactionRunner,
+	transactions infra.Transactor,
 ) *APIKeyLogic {
 	return &APIKeyLogic{
 		projects:     projects,

@@ -22,7 +22,7 @@ type Config struct {
 	HTTP          ListenerConfig      `json:"http"`
 	GRPC          ListenerConfig      `json:"grpc"`
 	Database      DatabaseConfig      `json:"database"`
-	Cache         CacheConfig         `json:"cache"`
+	Redis         RedisConfig         `json:"redis"`
 	JWT           JWTConfig           `json:"jwt"`
 	Security      SecurityConfig      `json:"security"`
 	ObjectStorage ObjectStorageConfig `json:"object_storage"`
@@ -52,12 +52,6 @@ type DatabaseConfig struct {
 	ConnMaxLifetime int            `json:"conn_max_lifetime"`
 }
 
-// CacheConfig configures the shared Redis cache.
-type CacheConfig struct {
-	Driver string      `json:"driver"`
-	Redis  RedisConfig `json:"redis"`
-}
-
 // RedisConfig configures a shared Redis cache.
 type RedisConfig struct {
 	Address   string `json:"address"`
@@ -81,19 +75,19 @@ type SecurityConfig struct {
 
 // ObjectStorageConfig configures S3-compatible object storage.
 type ObjectStorageConfig struct {
-	Driver string   `json:"driver"`
-	S3     S3Config `json:"s3"`
+	S3 S3Config `json:"s3"`
 }
 
 // S3Config configures an S3-compatible shared object store.
 type S3Config struct {
-	Endpoint      string `json:"endpoint"`
-	Region        string `json:"region"`
-	Bucket        string `json:"bucket"`
-	AccessKey     string `json:"access_key"`
-	SecretKey     string `json:"secret_key"`
-	UseSSL        bool   `json:"use_ssl"`
-	PublicBaseURL string `json:"public_base_url"`
+	Endpoint       string `json:"endpoint"`
+	UploadEndpoint string `json:"upload_endpoint"`
+	Region         string `json:"region"`
+	Bucket         string `json:"bucket"`
+	AccessKey      string `json:"access_key"`
+	SecretKey      string `json:"secret_key"`
+	UseSSL         bool   `json:"use_ssl"`
+	PublicBaseURL  string `json:"public_base_url"`
 }
 
 // LogConfig controls structured application logging.
@@ -119,7 +113,7 @@ func (c Config) Validate() error {
 	if err := c.Database.validate(); err != nil {
 		return err
 	}
-	if err := c.Cache.validate(); err != nil {
+	if err := c.Redis.validate(); err != nil {
 		return err
 	}
 	if err := c.JWT.validate(); err != nil {
@@ -163,22 +157,17 @@ func validateListener(name string, listener ListenerConfig) error {
 	return nil
 }
 
-func (c CacheConfig) validate() error {
-	switch c.Driver {
-	case "redis":
-		if strings.TrimSpace(c.Redis.Address) == "" {
-			return fmt.Errorf("cache.redis.address is required")
-		}
-		if c.Redis.DB < 0 {
-			return fmt.Errorf("cache.redis.db cannot be negative")
-		}
-		if strings.TrimSpace(c.Redis.KeyPrefix) == "" {
-			return fmt.Errorf("cache.redis.key_prefix is required")
-		}
-		return nil
-	default:
-		return fmt.Errorf("cache.driver must be %q", "redis")
+func (c RedisConfig) validate() error {
+	if strings.TrimSpace(c.Address) == "" {
+		return fmt.Errorf("redis.address is required")
 	}
+	if c.DB < 0 {
+		return fmt.Errorf("redis.db cannot be negative")
+	}
+	if strings.TrimSpace(c.KeyPrefix) == "" {
+		return fmt.Errorf("redis.key_prefix is required")
+	}
+	return nil
 }
 
 func (c JWTConfig) validate() error {
@@ -240,21 +229,23 @@ func ParseTrustedProxyCIDRs(values []string) ([]netip.Prefix, error) {
 }
 
 func (c ObjectStorageConfig) validate() error {
-	if c.Driver != "s3" {
-		return fmt.Errorf("object_storage.driver must be %q", "s3")
-	}
 	return c.S3.Validate()
 }
 
-// Validate requires server-side S3 connectivity without requiring a public
-// storage domain. An explicit CDN URL must remain safe to use in browser links.
+// Validate checks S3 connection settings and browser-facing origins before they
+// are used in upload tickets, content security policy, and resource links.
 //
-// Parameters: none; the receiver contains the S3 connection and optional CDN URL.
+// Parameters: none; the receiver contains S3 connection, upload, and CDN settings.
 // Returns: an error for incomplete connection settings or an invalid CDN URL.
 // Throws: none.
 func (c S3Config) Validate() error {
 	if err := validateEndpoint("object_storage.s3.endpoint", c.Endpoint); err != nil {
 		return err
+	}
+	if c.UploadEndpoint != "" {
+		if err := validateUploadEndpoint(c.UploadEndpoint); err != nil {
+			return err
+		}
 	}
 	if strings.TrimSpace(c.Bucket) == "" {
 		return fmt.Errorf("object_storage.s3.bucket is required")
@@ -317,4 +308,13 @@ func validatePublicBaseURL(value string) error {
 		}
 	}
 	return nil
+}
+
+// Upload endpoints are origins, not CDN paths: the S3 SDK builds the bucket URL.
+func validateUploadEndpoint(value string) error {
+	parsed, err := url.Parse(value)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.User != nil || parsed.Path != "" || parsed.RawQuery != "" || parsed.ForceQuery || parsed.Fragment != "" {
+		return fmt.Errorf("object_storage.s3.upload_endpoint must be an HTTP or HTTPS origin without a path, credentials, query, or fragment")
+	}
+	return validateEndpoint("object_storage.s3.upload_endpoint host", parsed.Host)
 }

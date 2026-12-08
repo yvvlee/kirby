@@ -46,7 +46,7 @@ func TestConfigDeleteAndRecreateInsertsFreshRow(t *testing.T) {
 		TypeJSON:  `{"baseType":"STRING"}`,
 		Value:     `""`,
 	}
-	err := storage.CoreDB.TX(context.Background(), func(ctx context.Context) error {
+	err := storage.TX(context.Background(), func(ctx context.Context) error {
 		if _, err := repository.Insert(ctx, original); err != nil {
 			return err
 		}

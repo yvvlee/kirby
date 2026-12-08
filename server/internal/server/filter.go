@@ -2,18 +2,19 @@ package server
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"runtime/debug"
 	"strings"
 	"time"
 
-	kratoshttp "github.com/go-kratos/kratos/v2/transport/http"
+	kratoshttp "github.com/go-kratos/kratos/v3/transport/http"
 	"github.com/google/uuid"
 
 	errorsv1 "github.com/yvvlee/kirby/server/api/errors"
 	authsession "github.com/yvvlee/kirby/server/internal/auth/session"
+	"github.com/yvvlee/kirby/server/internal/conf"
 	"github.com/yvvlee/kirby/server/internal/i18n"
-	"github.com/yvvlee/kirby/server/internal/infra"
 )
 
 const requestIDHeader = "X-Request-ID"
@@ -51,7 +52,7 @@ func APIPrefix() kratoshttp.FilterFunc {
 }
 
 func reservedManagementPath(requestPath string) bool {
-	for _, prefix := range []string{"/admin", "/auth", "/setup/status", "/setup/admin"} {
+	for _, prefix := range []string{"/admin", "/auth", "/setup/status", "/setup/admin", "/invitations"} {
 		if requestPath == prefix || strings.HasPrefix(requestPath, prefix+"/") {
 			return true
 		}
@@ -66,10 +67,11 @@ func isAPIRequest(request *http.Request) bool {
 
 // HTTPBoundary records request outcomes and guards the HTTP transport boundary.
 //
-// Parameters: logger is the process logger.
+// Parameters: logger records requests; storage supplies the allowed direct-upload origin.
 // Returns: the HTTP boundary filter.
 // Throws: writes an internal-server-error response when a handler panics.
-func HTTPBoundary(logger *infra.Logger) kratoshttp.FilterFunc {
+func HTTPBoundary(logger *slog.Logger, storage conf.S3Config) kratoshttp.FilterFunc {
+	policy := contentSecurityPolicy(storage)
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 			requestID := request.Header.Get(requestIDHeader)
@@ -79,7 +81,7 @@ func HTTPBoundary(logger *infra.Logger) kratoshttp.FilterFunc {
 			request.Header.Set(requestIDHeader, requestID)
 			writer.Header().Set(requestIDHeader, requestID)
 			writer.Header().Set("X-Content-Type-Options", "nosniff")
-			writer.Header().Set("Content-Security-Policy", "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; form-action 'self'")
+			writer.Header().Set("Content-Security-Policy", policy)
 			writer.Header().Set("Referrer-Policy", "no-referrer")
 			writer.Header().Set("X-Frame-Options", "DENY")
 			statusWriter := &responseStatusWriter{
@@ -89,12 +91,12 @@ func HTTPBoundary(logger *infra.Logger) kratoshttp.FilterFunc {
 			started := time.Now()
 			defer func() {
 				if recovered := recover(); recovered != nil {
-					logger.Errorw("msg", "HTTP handler panic", "request_id", requestID, "method", request.Method, "path", logRequestPath(request.URL.Path), "stack", string(debug.Stack()))
+					logger.Error("HTTP handler panic", "request_id", requestID, "method", request.Method, "path", logRequestPath(request.URL.Path), "stack", string(debug.Stack()))
 					if !statusWriter.wroteHeader {
 						localizedErrorEncoder(statusWriter, request, errorsv1.ErrorInternal("operation failed"))
 					}
 				}
-				logger.Infow("msg", "HTTP request", "request_id", requestID, "method", request.Method, "path", logRequestPath(request.URL.Path), "status", statusWriter.status, "duration", time.Since(started))
+				logger.Info("HTTP request", "request_id", requestID, "method", request.Method, "path", logRequestPath(request.URL.Path), "status", statusWriter.status, "duration", time.Since(started))
 			}()
 			next.ServeHTTP(statusWriter, request)
 		})
@@ -170,24 +172,6 @@ func (w *responseStatusWriter) Write(body []byte) (int, error) {
 	return w.ResponseWriter.Write(body)
 }
 
-// Browser invitation URLs share their path with the generated API routes. Route
-// only unprefixed browser reads to the SPA before the API router sees them.
-func browserInvitations(web http.Handler) kratoshttp.FilterFunc {
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-			if !strings.HasPrefix(request.URL.Path, "/invitations/") {
-				next.ServeHTTP(writer, request)
-				return
-			}
-			if web == nil || (request.Method != http.MethodGet && request.Method != http.MethodHead) {
-				writeLocalizedHTTPError(writer, request, http.StatusNotFound, "resource not found")
-				return
-			}
-			web.ServeHTTP(writer, request)
-		})
-	}
-}
-
 func writeLocalizedHTTPError(writer http.ResponseWriter, request *http.Request, status int, message string) {
 	locale := i18n.Negotiate(request.Header.Get("Accept-Language"))
 	writer.Header().Del("Content-Length")
@@ -232,4 +216,16 @@ func logRequestPath(path string) string {
 		}
 	}
 	return path
+}
+
+func contentSecurityPolicy(storage conf.S3Config) string {
+	origin := storage.UploadEndpoint
+	if origin == "" {
+		scheme := "http://"
+		if storage.UseSSL {
+			scheme = "https://"
+		}
+		origin = scheme + storage.Endpoint
+	}
+	return "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' " + origin + "; worker-src 'self' blob:; form-action 'self'"
 }

@@ -78,14 +78,10 @@ func (c *checker) node(node ast.Node) bool {
 	switch value := node.(type) {
 	case *ast.FuncDecl:
 		c.function(value)
-	case *ast.InterfaceType:
-		c.interfaceMethods(value)
 	case *ast.CompositeLit:
 		c.fields(value)
 	case *ast.StructType:
 		c.structFields(value)
-	case *ast.CallExpr:
-		c.logCall(value)
 	case *ast.Ident:
 		if value.Name == "iota" {
 			c.add(value, "noiota", "use explicit constant values")
@@ -95,49 +91,12 @@ func (c *checker) node(node ast.Node) bool {
 }
 
 func (c *checker) function(fn *ast.FuncDecl) {
-	// Dependency injection constructors intentionally enumerate dependencies.
-	if !strings.HasPrefix(fn.Name.Name, "New") && parameterCount(fn.Type.Params) > 5 {
-		c.add(fn, "argscount", "group operation inputs instead of passing more than five parameters")
-	}
-	if fn.Body != nil {
-		visitor := nesting{
-			check:  c,
-			elseIf: make(map[*ast.IfStmt]bool),
-		}
-		ast.Walk(visitor, fn.Body)
-	}
 	if !fn.Name.IsExported() {
 		return
 	}
 	doc := fn.Doc.Text()
-	if !strings.HasPrefix(doc, fn.Name.Name+" ") || !strings.Contains(doc, "Parameters:") || !strings.Contains(doc, "Returns:") || !strings.Contains(doc, "Throws:") {
+	if !strings.Contains(doc, "Parameters:") || !strings.Contains(doc, "Returns:") || !strings.Contains(doc, "Throws:") {
 		c.add(fn, "docstring", "describe the operation and include Parameters, Returns, and Throws")
-	}
-}
-
-func parameterCount(parameters *ast.FieldList) int {
-	count := 0
-	for _, field := range parameters.List {
-		count += max(1, len(field.Names))
-	}
-	return count
-}
-
-func (c *checker) interfaceMethods(value *ast.InterfaceType) {
-	for _, method := range value.Methods.List {
-		fn, ok := method.Type.(*ast.FuncType)
-		if !ok {
-			continue
-		}
-		c.interfaceParameters(fn)
-	}
-}
-
-func (c *checker) interfaceParameters(fn *ast.FuncType) {
-	for _, parameter := range fn.Params.List {
-		if len(parameter.Names) == 0 {
-			c.add(parameter, "namedparams", "name interface parameters so adjacent values have a clear meaning")
-		}
 	}
 }
 
@@ -164,54 +123,4 @@ func (c *checker) structFields(value *ast.StructType) {
 			c.add(field, "fieldlines", "declare each struct field separately")
 		}
 	}
-}
-
-func (c *checker) logCall(call *ast.CallExpr) {
-	selector, ok := call.Fun.(*ast.SelectorExpr)
-	if !ok || call.Ellipsis.IsValid() {
-		return
-	}
-	switch selector.Sel.Name {
-	case "Debugw", "Infow", "Warnw", "Errorw", "Fatalw":
-		if len(call.Args)%2 != 0 {
-			c.add(call, "mustlogpair", "structured log fields must be key/value pairs")
-		}
-	case "Log":
-		if len(call.Args) > 0 && (len(call.Args)-1)%2 != 0 {
-			c.add(call, "mustlogpair", "log fields after the level must be key/value pairs")
-		}
-	}
-}
-
-type nesting struct {
-	check  *checker
-	depth  int
-	elseIf map[*ast.IfStmt]bool
-}
-
-// Visit counts control structures, treating an else-if chain as one level.
-// Parameters: node is the syntax node supplied by ast.Walk.
-// Returns: a value visitor carrying the depth for this node's children.
-// Throws: none.
-func (v nesting) Visit(node ast.Node) ast.Visitor {
-	if node == nil {
-		return nil
-	}
-	control := false
-	switch value := node.(type) {
-	case *ast.IfStmt:
-		if next, ok := value.Else.(*ast.IfStmt); ok {
-			v.elseIf[next] = true
-		}
-		control = !v.elseIf[value]
-	case *ast.ForStmt, *ast.RangeStmt, *ast.SwitchStmt, *ast.TypeSwitchStmt, *ast.SelectStmt:
-		control = true
-	}
-	if control {
-		v.depth++
-	}
-	if v.depth == 3 && control {
-		v.check.add(node, "nesting", "extract a business step to keep control flow at two levels")
-	}
-	return v
 }

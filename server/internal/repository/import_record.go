@@ -23,12 +23,12 @@ type ImportRecordRepositoryImpl struct {
 
 // NewImportRecordRepository creates ImportRecordRepositoryImpl with its shared database engine.
 //
-// Parameters: storage supplies the shared database engine.
+// Parameters: db supplies the shared database engine.
 // Returns: *ImportRecordRepositoryImpl.
 // Throws: none.
-func NewImportRecordRepository(storage *infra.Storage) *ImportRecordRepositoryImpl {
+func NewImportRecordRepository(db *infra.DB) *ImportRecordRepositoryImpl {
 	return &ImportRecordRepositoryImpl{
-		Repository: storage.CoreDB.Repository[*model.ImportRecord](),
+		Repository: db.Repository[*model.ImportRecord](),
 	}
 }
 

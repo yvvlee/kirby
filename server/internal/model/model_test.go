@@ -65,18 +65,18 @@ func TestAllModelsContainsFixedTableInventory(t *testing.T) {
 func TestCredentialModelsOnlyExposeHashes(t *testing.T) {
 	t.Parallel()
 
-	assertBinaryHashField(t, reflect.TypeOf(RefreshToken{}), "TokenHash")
-	assertBinaryHashField(t, reflect.TypeOf(ProjectAPIKey{}), "SecretHash")
-	assertBinaryHashField(t, reflect.TypeOf(ImportRecord{}), "RequestHash")
-	secretSuffix, ok := reflect.TypeOf(ProjectAPIKey{}).FieldByName("SecretSuffix")
+	assertBinaryHashField(t, reflect.TypeFor[RefreshToken](), "TokenHash")
+	assertBinaryHashField(t, reflect.TypeFor[ProjectAPIKey](), "SecretHash")
+	assertBinaryHashField(t, reflect.TypeFor[ImportRecord](), "RequestHash")
+	secretSuffix, ok := reflect.TypeFor[ProjectAPIKey]().FieldByName("SecretSuffix")
 	if !ok || secretSuffix.Type.Kind() != reflect.String || secretSuffix.Tag.Get("lorm") != "secret_suffix" {
 		t.Fatal("ProjectAPIKey.SecretSuffix must store only the four-character display suffix")
 	}
 
 	for _, record := range []any{RefreshToken{}, ProjectAPIKey{}} {
 		recordType := reflect.TypeOf(record)
-		for index := 0; index < recordType.NumField(); index++ {
-			name := recordType.Field(index).Name
+		for field := range recordType.Fields() {
+			name := field.Name
 			if name == "Token" || name == "Secret" || name == "APIKey" {
 				t.Fatalf("%s must not contain plaintext credential field %s", recordType.Name(), name)
 			}

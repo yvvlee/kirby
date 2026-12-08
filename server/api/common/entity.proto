@@ -2,209 +2,343 @@ syntax = "proto3";
 
 package kirby.common.v1;
 
-import "common/annotation.proto";
-import "google/protobuf/timestamp.proto";
 import "common/types.proto";
+import "google/protobuf/timestamp.proto";
 
 option go_package = "github.com/yvvlee/kirby/server/api/common;commonv1";
 
+// Project-scoped environment for configuration management.
 message Environment {
+  // Unique identifier of the resource.
   int64 id = 1;
+  // Stable key used to address the resource.
   string key = 2;
+  // Human-readable display name.
   string name = 3;
+  // Human-readable description.
   string description = 4;
+  // Whether the resource is enabled.
   bool enabled = 5;
-  int64 project_id = 6;
-  google.protobuf.Timestamp created_at = 51;
-  google.protobuf.Timestamp updated_at = 52;
-  uint32 version = 55;
+  // Identifier of the project that scopes the operation.
+  int64 projectID = 6;
+  // Time when the resource was created.
+  google.protobuf.Timestamp createdAt = 7;
+  // Time when the resource was last updated.
+  google.protobuf.Timestamp updatedAt = 8;
+  // Revision used for optimistic concurrency control.
+  uint32 version = 9;
 }
 
+// User account exposed by the management API.
 message User {
+  // Unique identifier of the resource.
   int64 id = 1;
+  // Unique account login name.
   string username = 2;
+  // Display name of the user.
   string nickname = 3;
-  string email = 7;
-  bool enabled = 4;
-  bool is_system_admin = 5;
-  google.protobuf.Timestamp created_at = 51;
-  google.protobuf.Timestamp updated_at = 52;
-  uint32 version = 55;
+  // Email address associated with the account.
+  string email = 4;
+  // Whether the resource is enabled.
+  bool enabled = 5;
+  // Whether the user has system administrator privileges.
+  bool isSystemAdmin = 6;
+  // Time when the resource was created.
+  google.protobuf.Timestamp createdAt = 7;
+  // Time when the resource was last updated.
+  google.protobuf.Timestamp updatedAt = 8;
+  // Revision used for optimistic concurrency control.
+  uint32 version = 9;
 }
 
-
-
-
-
-
-
+// Project containing configurations and environments.
 message Project {
+  // Unique identifier of the resource.
   int64 id = 1;
-  string key = 3;
-  string name = 4;
-  string description = 5;
-  string created_by = 51;
-  string updated_by = 52;
-  google.protobuf.Timestamp created_at = 53;
-  google.protobuf.Timestamp updated_at = 54;
-  uint32 version = 55;
-}
-
-message Config {
-  int64 id = 1;
-  int64 project_id = 2;
-  string key = 3;
+  // Stable key used to address the resource.
+  string key = 2;
+  // Human-readable display name.
+  string name = 3;
+  // Human-readable description.
   string description = 4;
-  bool is_array = 5;
+  // User who created the resource.
+  string createdBy = 5;
+  // User who last updated the resource.
+  string updatedBy = 6;
+  // Time when the resource was created.
+  google.protobuf.Timestamp createdAt = 7;
+  // Time when the resource was last updated.
+  google.protobuf.Timestamp updatedAt = 8;
+  // Revision used for optimistic concurrency control.
+  uint32 version = 9;
+}
+
+// Configuration schema, value and publication metadata.
+message Config {
+  // Unique identifier of the resource.
+  int64 id = 1;
+  // Identifier of the project that scopes the operation.
+  int64 projectID = 2;
+  // Stable key used to address the resource.
+  string key = 3;
+  // Human-readable description.
+  string description = 4;
+  // Whether the field contains an array of values.
+  bool isArray = 5;
+  // Type of values accepted by the field.
   Field.Type type = 6;
+  // Value represented by this item.
   string value = 7;
-  uint64 runtime_version = 8;
-  string created_by = 51;
-  string updated_by = 52;
-  google.protobuf.Timestamp created_at = 53;
-  google.protobuf.Timestamp updated_at = 54;
-  uint32 version = 55;
+  // Published revision returned to runtime clients.
+  uint64 runtimeVersion = 8;
+  // User who created the resource.
+  string createdBy = 9;
+  // User who last updated the resource.
+  string updatedBy = 10;
+  // Time when the resource was created.
+  google.protobuf.Timestamp createdAt = 11;
+  // Time when the resource was last updated.
+  google.protobuf.Timestamp updatedAt = 12;
+  // Revision used for optimistic concurrency control.
+  uint32 version = 13;
 }
 
+// Named set of selectable configuration values.
 message ConfigEnum {
+  // Unique identifier of the resource.
   int64 id = 1;
-  int64 config_id = 2;
+  // Identifier of the configuration.
+  int64 configID = 2;
+  // Stable key used to address the resource.
   string key = 3;
+  // Human-readable display name.
   string name = 4;
+  // Human-readable description.
   string description = 5;
+  // Selectable values defined by the enumeration.
   repeated SelectOption values = 6;
-  string created_by = 51;
-  string updated_by = 52;
-  google.protobuf.Timestamp created_at = 53;
-  google.protobuf.Timestamp updated_at = 54;
-  uint32 version = 55;
+  // User who created the resource.
+  string createdBy = 7;
+  // User who last updated the resource.
+  string updatedBy = 8;
+  // Time when the resource was created.
+  google.protobuf.Timestamp createdAt = 9;
+  // Time when the resource was last updated.
+  google.protobuf.Timestamp updatedAt = 10;
+  // Revision used for optimistic concurrency control.
+  uint32 version = 11;
 }
 
+// Reusable structure composed of configuration fields.
 message Structure {
+  // Unique identifier of the resource.
   int64 id = 1;
-  int64 config_id = 2;
+  // Identifier of the configuration.
+  int64 configID = 2;
+  // Stable key used to address the resource.
   string key = 3;
+  // Human-readable display name.
   string name = 4;
+  // Human-readable description.
   string description = 5;
+  // Fields declared by the structure.
   repeated Field fields = 6;
-  string created_by = 51;
-  string updated_by = 52;
-  google.protobuf.Timestamp created_at = 53;
-  google.protobuf.Timestamp updated_at = 54;
-  uint32 version = 55;
+  // User who created the resource.
+  string createdBy = 7;
+  // User who last updated the resource.
+  string updatedBy = 8;
+  // Time when the resource was created.
+  google.protobuf.Timestamp createdAt = 9;
+  // Time when the resource was last updated.
+  google.protobuf.Timestamp updatedAt = 10;
+  // Revision used for optimistic concurrency control.
+  uint32 version = 11;
 }
 
+// Named field in a configuration schema.
 message Field {
+  // Supported built-in field types.
   enum BaseType {
-    option (enum_meta) = {name: "字段基础类型"};
-
-    BASE_TYPE_UNSPECIFIED = 0 [(enum_value_meta).ignore = true];
-    STRING = 1 [(enum_value_meta).name = "字符串"];
-    INT = 2 [(enum_value_meta).name = "整数"];
-    DECIMAL = 3 [(enum_value_meta).name = "小数"];
-    BOOLEAN = 4 [(enum_value_meta).name = "布尔值"];
-    TIME = 5 [(enum_value_meta).name = "时间"];
-    DATE = 6 [(enum_value_meta).name = "日期"];
-    DATETIME = 7 [(enum_value_meta).name = "日期时间"];
-    TIME_RANGE = 8 [(enum_value_meta).name = "时间范围"];
-    DATE_RANGE = 9 [(enum_value_meta).name = "日期范围"];
-    DATETIME_RANGE = 10 [(enum_value_meta).name = "日期时间范围"];
-    IMAGE = 11 [(enum_value_meta).name = "图片"];
-    VIDEO = 12 [(enum_value_meta).name = "视频"];
-    FILE = 13 [(enum_value_meta).name = "文件"];
+    // Base type unspecified.
+    BASE_TYPE_UNSPECIFIED = 0;
+    // String.
+    STRING = 1;
+    // Int.
+    INT = 2;
+    // Decimal.
+    DECIMAL = 3;
+    // Boolean.
+    BOOLEAN = 4;
+    // Time.
+    TIME = 5;
+    // Date.
+    DATE = 6;
+    // Datetime.
+    DATETIME = 7;
+    // Time range.
+    TIME_RANGE = 8;
+    // Date range.
+    DATE_RANGE = 9;
+    // Datetime range.
+    DATETIME_RANGE = 10;
+    // Image.
+    IMAGE = 11;
+    // Video.
+    VIDEO = 12;
+    // File.
+    FILE = 13;
   }
 
+  // Scalar type or reference to a reusable schema definition.
   message Type {
+    // Selects exactly one field type representation.
     oneof kind {
-      BaseType base_type = 1;
-      string structure_key = 2;
-      string enum_key = 3;
+      // Built-in scalar or asset type.
+      BaseType baseType = 1;
+      // Key of the referenced structure.
+      string structureKey = 2;
+      // Key of the referenced enumeration.
+      string enumKey = 3;
     }
   }
 
+  // Stable key used to address the resource.
   string key = 1;
+  // Human-readable display name.
   string name = 2;
+  // Human-readable description.
   string description = 3;
-  bool is_array = 4;
+  // Whether the field contains an array of values.
+  bool isArray = 4;
+  // Type of values accepted by the field.
   Type type = 5;
 }
 
+// Field and its nested schema nodes.
 message TreeNode {
+  // Value represented by this item.
   Field value = 1;
+  // Child nodes in the configuration tree.
   repeated TreeNode children = 2;
 }
 
+// Versioned configuration snapshot and publication metadata.
 message Snapshot {
+  // Publication state of a snapshot.
   enum Status {
-    option (enum_meta) = {name: "快照状态"};
-
-    STATUS_UNSPECIFIED = 0 [(enum_value_meta).ignore = true];
-    UNRELEASED = 1 [(enum_value_meta).name = "未发布"];
-    reserved 2;
-    RELEASED = 3 [(enum_value_meta).name = "已发布"];
+    // Status unspecified.
+    STATUS_UNSPECIFIED = 0;
+    // Unreleased.
+    UNRELEASED = 1;
+    // Released.
+    RELEASED = 3;
   }
 
+  // Snapshot classification labels.
   enum Tag {
-    option (enum_meta) = {name: "快照标签"};
-
-    TAG_UNSPECIFIED = 0 [(enum_value_meta).ignore = true];
-    RELEASE = 1 [(enum_value_meta).name = "Release"];
-    HOTFIX = 2 [(enum_value_meta).name = "Hotfix"];
-    REVIEW = 3 [(enum_value_meta).name = "Review"];
-    DEBUG = 4 [(enum_value_meta).name = "Debug"];
-    DEMO = 5 [(enum_value_meta).name = "Demo"];
-    REUSE = 6 [(enum_value_meta).name = "Reuse"];
+    // Tag unspecified.
+    TAG_UNSPECIFIED = 0;
+    // Release.
+    RELEASE = 1;
+    // Hotfix.
+    HOTFIX = 2;
+    // Review.
+    REVIEW = 3;
+    // Debug.
+    DEBUG = 4;
+    // Demo.
+    DEMO = 5;
+    // Reuse.
+    REUSE = 6;
   }
 
+  // Unique identifier of the resource.
   int64 id = 1;
-  int64 project_id = 2;
-  int64 config_id = 3;
-  string config_key = 4;
+  // Identifier of the project that scopes the operation.
+  int64 projectID = 2;
+  // Identifier of the configuration.
+  int64 configID = 3;
+  // Stable key of the configuration.
+  string configKey = 4;
+  // Human-readable description.
   string description = 5;
+  // Serialized configuration or snapshot content.
   string content = 6;
+  // Current lifecycle state of the snapshot.
   Status status = 7;
+  // Labels attached to the snapshot.
   repeated Tag tags = 8;
-  bool is_using = 9;
-  string created_by = 51;
-  string updated_by = 52;
-  google.protobuf.Timestamp created_at = 53;
-  google.protobuf.Timestamp updated_at = 54;
-  uint32 version = 55;
+  // Whether the snapshot is currently selected.
+  bool isUsing = 9;
+  // User who created the resource.
+  string createdBy = 10;
+  // User who last updated the resource.
+  string updatedBy = 11;
+  // Time when the resource was created.
+  google.protobuf.Timestamp createdAt = 12;
+  // Time when the resource was last updated.
+  google.protobuf.Timestamp updatedAt = 13;
+  // Revision used for optimistic concurrency control.
+  uint32 version = 14;
 }
 
+// Snapshot metadata without the full content.
 message SimpleSnapshot {
+  // Unique identifier of the resource.
   int64 id = 1;
-  int64 project_id = 2;
-  int64 config_id = 3;
-  string config_key = 4;
+  // Identifier of the project that scopes the operation.
+  int64 projectID = 2;
+  // Identifier of the configuration.
+  int64 configID = 3;
+  // Stable key of the configuration.
+  string configKey = 4;
+  // Human-readable description.
   string description = 5;
+  // Current lifecycle state of the snapshot.
   Snapshot.Status status = 6;
+  // Labels attached to the snapshot.
   repeated Snapshot.Tag tags = 7;
-  bool is_using = 8;
-  string created_by = 51;
-  string updated_by = 52;
-  google.protobuf.Timestamp created_at = 53;
-  google.protobuf.Timestamp updated_at = 54;
-  uint32 version = 55;
+  // Whether the snapshot is currently selected.
+  bool isUsing = 8;
+  // User who created the resource.
+  string createdBy = 9;
+  // User who last updated the resource.
+  string updatedBy = 10;
+  // Time when the resource was created.
+  google.protobuf.Timestamp createdAt = 11;
+  // Time when the resource was last updated.
+  google.protobuf.Timestamp updatedAt = 12;
+  // Revision used for optimistic concurrency control.
+  uint32 version = 13;
 }
 
+// Project API key metadata without its secret.
 message ProjectApiKey {
+  // Unique identifier of the resource.
   int64 id = 1;
-  reserved 2;
-  reserved "public_id";
-  string name = 3;
-  string created_by = 4;
-  google.protobuf.Timestamp created_at = 5;
-  optional google.protobuf.Timestamp last_used_at = 6;
-  optional google.protobuf.Timestamp revoked_at = 7;
+  // Human-readable display name.
+  string name = 2;
+  // User who created the resource.
+  string createdBy = 3;
+  // Time when the resource was created.
+  google.protobuf.Timestamp createdAt = 4;
+  // Time when the API key was last used.
+  optional google.protobuf.Timestamp lastUsedAt = 5;
+  // Time when the API key was revoked.
+  optional google.protobuf.Timestamp revokedAt = 6;
   // Only the trailing characters are stored and returned for identification.
   // This value is not the secret and cannot be used to authenticate.
-  string secret_suffix = 8;
+  string secretSuffix = 7;
 }
 
+// Uploaded object metadata and retrieval URL.
 message Asset {
-  string object_key = 1;
+  // Storage key identifying the uploaded object.
+  string objectKey = 1;
+  // URL used to retrieve the stored object.
   string url = 2;
-  string content_type = 3;
+  // MIME type of the uploaded content.
+  string contentType = 3;
+  // Content size in bytes.
   uint64 size = 4;
 }

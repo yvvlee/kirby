@@ -3,7 +3,7 @@ package permission
 import (
 	"context"
 
-	"github.com/go-kratos/kratos/v2/transport"
+	"github.com/go-kratos/kratos/v3/transport"
 	"github.com/google/uuid"
 
 	adminmiddleware "github.com/yvvlee/kirby/server/internal/middleware"

@@ -8,12 +8,12 @@ import (
 	"net"
 	"time"
 
-	kratosmiddleware "github.com/go-kratos/kratos/v2/middleware"
-	"github.com/go-kratos/kratos/v2/transport"
-	kratoshttp "github.com/go-kratos/kratos/v2/transport/http"
+	kratosmiddleware "github.com/go-kratos/kratos/v3/middleware"
+	"github.com/go-kratos/kratos/v3/transport"
+	kratoshttp "github.com/go-kratos/kratos/v3/transport/http"
 
 	errorsv1 "github.com/yvvlee/kirby/server/api/errors"
-	"github.com/yvvlee/kirby/server/internal/infra/cache"
+	"github.com/yvvlee/kirby/server/internal/infra"
 )
 
 type RateIdentity func(context.Context) string
@@ -23,7 +23,7 @@ type RateIdentity func(context.Context) string
 // Parameters: store holds shared counters; namespace separates policies; limit and window define the quota; identity selects its subject.
 // Returns: rate-limiting middleware.
 // Throws: returns unavailable on backend failure or too-many-requests when the quota is exhausted.
-func FixedWindowRateLimit(store cache.Store, namespace string, limit int64, window time.Duration, identity RateIdentity) kratosmiddleware.Middleware {
+func FixedWindowRateLimit(store infra.Cache, namespace string, limit int64, window time.Duration, identity RateIdentity) kratosmiddleware.Middleware {
 	return func(next kratosmiddleware.Handler) kratosmiddleware.Handler {
 		return func(ctx context.Context, request any) (any, error) {
 			if namespace == "" || limit <= 0 || window <= 0 {

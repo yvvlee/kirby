@@ -8,14 +8,21 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/mock/gomock"
 
 	"github.com/yvvlee/kirby/server/internal/entity"
 	"github.com/yvvlee/kirby/server/internal/infra/object"
+	"github.com/yvvlee/kirby/server/internal/infra/object/mock_object"
+	"github.com/yvvlee/kirby/server/internal/model"
+	"github.com/yvvlee/kirby/server/internal/permission"
+	"github.com/yvvlee/kirby/server/internal/permission/mock_permission"
+	"github.com/yvvlee/kirby/server/internal/repository/mock_repository"
 )
 
 const deterministicID = "123e4567-e89b-12d3-a456-426614174000"
 
-type fakeStorage struct {
+type storageFixture struct {
+	*mock_object.MockObjectStorage
 	presignInput  object.PresignUploadInput
 	presignTicket *object.UploadTicket
 	presignErr    error
@@ -26,76 +33,44 @@ type fakeStorage struct {
 	deleteErr     error
 }
 
-func (fake *fakeStorage) PresignUpload(_ context.Context, input object.PresignUploadInput) (*object.UploadTicket, error) {
-	fake.presignInput = input
-	if fake.presignTicket == nil {
-		fake.presignTicket = &object.UploadTicket{
-			Key: input.Key,
-			URL: "https://upload.example.test",
-			Headers: map[string]string{
-				"Content-Type": input.ContentType,
-			},
-		}
-	}
-	return fake.presignTicket, fake.presignErr
-}
-
-func (fake *fakeStorage) CompleteUpload(context.Context, string) (*object.Metadata, error) {
-	fake.completeCalls++
-	return fake.metadata, fake.completeErr
-}
-
-func (fake *fakeStorage) ReadMetadata(context.Context, string) (*object.Metadata, error) {
-	return fake.metadata, nil
-}
-
-func (fake *fakeStorage) DeleteIncomplete(_ context.Context, key string) error {
-	fake.deletedKey = key
-	return fake.deleteErr
-}
-
-func (*fakeStorage) Close() error { return nil }
-
-type fakeAuthorizer struct {
+type authorizerFixture struct {
+	*mock_permission.MockAuthorizer
 	allowed     bool
 	err         error
 	permission  string
 	environment int64
 }
 
-func (fake *fakeAuthorizer) HasEnvironmentPermission(_ context.Context, environmentID int64, permission string) (bool, error) {
-	fake.environment = environmentID
-	fake.permission = permission
-	return fake.allowed, fake.err
-}
-
-type fakeProjects struct {
+type projectsFixture struct {
+	*mock_repository.MockProjectRepository
 	exists      bool
 	err         error
 	environment int64
 	project     int64
 }
 
-func (fake *fakeProjects) ProjectExists(_ context.Context, environmentID, projectID int64) (bool, error) {
-	fake.environment = environmentID
-	fake.project = projectID
-	return fake.exists, fake.err
-}
-
-func assetNewTestLogic(t *testing.T, storage *fakeStorage, authorizer *fakeAuthorizer, projects *fakeProjects) *AssetLogic {
+func assetNewTestLogic(t *testing.T, storage *storageFixture, authorizer *authorizerFixture, projects *projectsFixture) *AssetLogic {
 	t.Helper()
-	logic, err := newLogic(storage, authorizer, projects, DefaultPolicy(), func() (string, error) { return deterministicID, nil })
-	require.NoError(t, err)
+
+	container := newTestContainer(t)
+
+	storage.configure(t, container.AssetLogic.storage.(*mock_object.MockObjectStorage))
+	authorizer.configure(t, container.AssetLogic.authorizer.(*mock_permission.MockAuthorizer))
+	projects.configure(t, container.AssetLogic.projects.(*mock_repository.MockProjectRepository))
+	container.AssetLogic.policy = DefaultPolicy()
+	container.AssetLogic.newID = func() (string, error) { return deterministicID, nil }
+	logic := container.AssetLogic
+
 	return logic
 }
 
 func TestPresignScopesKeyAndChecksPermission(t *testing.T) {
-	storage := &fakeStorage{}
-	authorizer := &fakeAuthorizer{allowed: true}
-	projects := &fakeProjects{exists: true}
+	storage := &storageFixture{}
+	authorizer := &authorizerFixture{allowed: true}
+	projects := &projectsFixture{exists: true}
 	logic := assetNewTestLogic(t, storage, authorizer, projects)
 
-	ticket, err := logic.Presign(context.Background(), &entity.PresignAssetParam{
+	ticket, err := logic.Presign(membershipContext(t), &entity.PresignAssetParam{
 		EnvironmentID: 10,
 		ProjectID:     20,
 		Filename:      "logo.PNG",
@@ -112,9 +87,9 @@ func TestPresignScopesKeyAndChecksPermission(t *testing.T) {
 }
 
 func TestPresignRejectsTraversalOversizeAndMIMEMismatchBeforeDependencies(t *testing.T) {
-	authorizer := &fakeAuthorizer{allowed: true}
-	projects := &fakeProjects{exists: true}
-	logic := assetNewTestLogic(t, &fakeStorage{}, authorizer, projects)
+	authorizer := &authorizerFixture{allowed: true}
+	projects := &projectsFixture{exists: true}
+	logic := assetNewTestLogic(t, &storageFixture{}, authorizer, projects)
 	tests := []*entity.PresignAssetParam{
 		{
 			EnvironmentID: 1,
@@ -146,7 +121,7 @@ func TestPresignRejectsTraversalOversizeAndMIMEMismatchBeforeDependencies(t *tes
 		},
 	}
 	for _, input := range tests {
-		_, err := logic.Presign(context.Background(), input)
+		_, err := logic.Presign(membershipContext(t), input)
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, ErrInvalidInput))
 	}
@@ -163,28 +138,28 @@ func TestPresignRejectsMissingPermissionAndWrongProjectScope(t *testing.T) {
 		Size:          4,
 	}
 
-	logic := assetNewTestLogic(t, &fakeStorage{}, &fakeAuthorizer{allowed: false}, &fakeProjects{exists: true})
-	_, err := logic.Presign(context.Background(), base)
+	logic := assetNewTestLogic(t, &storageFixture{}, &authorizerFixture{allowed: false}, &projectsFixture{exists: true})
+	_, err := logic.Presign(membershipContext(t), base)
 	require.Error(t, err)
 	assert.True(t, errors.Is(err, ErrForbidden))
 
-	logic = assetNewTestLogic(t, &fakeStorage{}, &fakeAuthorizer{allowed: true}, &fakeProjects{exists: false})
-	_, err = logic.Presign(context.Background(), base)
+	logic = assetNewTestLogic(t, &storageFixture{}, &authorizerFixture{allowed: true}, &projectsFixture{exists: false})
+	_, err = logic.Presign(membershipContext(t), base)
 	require.Error(t, err)
 	assert.True(t, errors.Is(err, ErrProjectNotFound))
 }
 
 func TestCompleteRejectsForgedAndCrossEnvironmentKeysBeforeStorage(t *testing.T) {
-	storage := &fakeStorage{}
-	logic := assetNewTestLogic(t, storage, &fakeAuthorizer{allowed: true}, &fakeProjects{exists: true})
+	storage := &storageFixture{}
+	logic := assetNewTestLogic(t, storage, &authorizerFixture{allowed: true}, &projectsFixture{exists: true})
 
-	_, err := logic.Complete(context.Background(), 1, 2, "../../forged")
+	_, err := logic.Complete(membershipContext(t), 1, 2, "../../forged")
 	require.Error(t, err)
 	assert.True(t, errors.Is(err, ErrInvalidInput))
 
 	key, err := object.BuildObjectKey(9, 2, deterministicID, ".png")
 	require.NoError(t, err)
-	_, err = logic.Complete(context.Background(), 1, 2, key)
+	_, err = logic.Complete(membershipContext(t), 1, 2, key)
 	require.Error(t, err)
 	assert.True(t, errors.Is(err, ErrForbidden))
 	assert.Zero(t, storage.completeCalls)
@@ -193,7 +168,7 @@ func TestCompleteRejectsForgedAndCrossEnvironmentKeysBeforeStorage(t *testing.T)
 func TestCompleteRevalidatesSizeAndMIMEAndDeletesInvalidObject(t *testing.T) {
 	key, err := object.BuildObjectKey(1, 2, deterministicID, ".png")
 	require.NoError(t, err)
-	storage := &fakeStorage{metadata: &object.Metadata{
+	storage := &storageFixture{metadata: &object.Metadata{
 		Key:                 key,
 		URL:                 "https://objects.example.test/" + key,
 		ContentType:         "image/jpeg",
@@ -202,9 +177,9 @@ func TestCompleteRevalidatesSizeAndMIMEAndDeletesInvalidObject(t *testing.T) {
 		DeclaredSize:        4,
 		LastModified:        time.Now(),
 	}}
-	logic := assetNewTestLogic(t, storage, &fakeAuthorizer{allowed: true}, &fakeProjects{exists: true})
+	logic := assetNewTestLogic(t, storage, &authorizerFixture{allowed: true}, &projectsFixture{exists: true})
 
-	_, err = logic.Complete(context.Background(), 1, 2, key)
+	_, err = logic.Complete(membershipContext(t), 1, 2, key)
 	require.Error(t, err)
 	assert.True(t, errors.Is(err, ErrAssetIntegrity))
 	assert.Equal(t, key, storage.deletedKey)
@@ -212,7 +187,7 @@ func TestCompleteRevalidatesSizeAndMIMEAndDeletesInvalidObject(t *testing.T) {
 	storage.metadata = nil
 	storage.completeErr = object.ErrObjectIntegrity
 	storage.deletedKey = ""
-	_, err = logic.Complete(context.Background(), 1, 2, key)
+	_, err = logic.Complete(membershipContext(t), 1, 2, key)
 	require.Error(t, err)
 	assert.True(t, errors.Is(err, ErrAssetIntegrity))
 	assert.Equal(t, key, storage.deletedKey)
@@ -231,9 +206,9 @@ func TestCompleteReturnsValidatedMetadata(t *testing.T) {
 		DeclaredContentType: "image/png",
 		DeclaredSize:        4,
 	}
-	logic := assetNewTestLogic(t, &fakeStorage{metadata: want}, &fakeAuthorizer{allowed: true}, &fakeProjects{exists: true})
+	logic := assetNewTestLogic(t, &storageFixture{metadata: want}, &authorizerFixture{allowed: true}, &projectsFixture{exists: true})
 
-	got, err := logic.Complete(context.Background(), 1, 2, uploadKey)
+	got, err := logic.Complete(membershipContext(t), 1, 2, uploadKey)
 	require.NoError(t, err)
 	assert.Equal(t, want, got)
 }
@@ -243,15 +218,106 @@ func TestCompleteRejectsStorageResultOutsideRequestedScope(t *testing.T) {
 	require.NoError(t, err)
 	foreignKey, err := object.BuildObjectKey(9, 2, deterministicID, ".png")
 	require.NoError(t, err)
-	logic := assetNewTestLogic(t, &fakeStorage{metadata: &object.Metadata{
+	logic := assetNewTestLogic(t, &storageFixture{metadata: &object.Metadata{
 		Key:                 foreignKey,
 		URL:                 "https://objects.example.test/" + foreignKey,
 		ContentType:         "image/png",
 		Size:                4,
 		DeclaredContentType: "image/png",
 		DeclaredSize:        4,
-	}}, &fakeAuthorizer{allowed: true}, &fakeProjects{exists: true})
+	}}, &authorizerFixture{allowed: true}, &projectsFixture{exists: true})
 
-	_, err = logic.Complete(context.Background(), 1, 2, uploadKey)
+	_, err = logic.Complete(membershipContext(t), 1, 2, uploadKey)
 	require.ErrorIs(t, err, ErrAssetIntegrity)
+}
+func (state *storageFixture) configure(t *testing.T, m *mock_object.MockObjectStorage) {
+	t.Helper()
+
+	state.MockObjectStorage = m
+	m.EXPECT().PresignUpload(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, input object.PresignUploadInput) (*object.UploadTicket, error) {
+		state.presignInput = input
+		if state.presignTicket == nil {
+			state.presignTicket = &object.UploadTicket{
+				Key: input.Key,
+				URL: "https://upload.example.test",
+				Headers: map[string]string{
+					"Content-Type": input.ContentType,
+				},
+			}
+		}
+		return state.presignTicket, state.presignErr
+	}).AnyTimes()
+	m.EXPECT().CompleteUpload(gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, string) (*object.Metadata, error) {
+		state.completeCalls++
+		return state.metadata, state.completeErr
+	}).AnyTimes()
+	m.EXPECT().ReadMetadata(gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, string) (*object.Metadata, error) {
+		return state.metadata, nil
+	}).AnyTimes()
+	m.EXPECT().DeleteIncomplete(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, key string) error {
+		state.deletedKey = key
+		return state.deleteErr
+	}).AnyTimes()
+}
+func (state *authorizerFixture) configure(t *testing.T, m *mock_permission.MockAuthorizer) {
+	t.Helper()
+
+	state.MockAuthorizer = m
+	m.EXPECT().Require(gomock.Any(), int64(7), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, userID, environmentID int64, key string) error {
+		state.environment = environmentID
+		state.permission = key
+		if state.err != nil {
+			return state.err
+		}
+		if !state.allowed {
+			return permission.ErrForbidden
+		}
+		return nil
+	}).AnyTimes()
+}
+func (state *projectsFixture) configure(t *testing.T, m *mock_repository.MockProjectRepository) {
+	t.Helper()
+
+	state.MockProjectRepository = m
+	m.EXPECT().FindByID(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, environmentID, projectID int64) (*model.Project, error) {
+		state.environment = environmentID
+		state.project = projectID
+		if !state.exists || state.err != nil {
+			return nil, state.err
+		}
+		return &model.Project{}, nil
+	}).AnyTimes()
+}
+
+func TestAssetAccessRejectsMissingActorBeforeDependencies(t *testing.T) {
+	logic := newTestContainer(t).AssetLogic
+	require.ErrorIs(t, logic.requireAccess(context.Background(), 1, 2), ErrDependency)
+}
+
+func TestAssetAccessPreservesDependencyErrors(t *testing.T) {
+	failure := errors.New("dependency unavailable")
+	ctx := membershipContext(t)
+	authorization := newTestContainer(t)
+	authorization.AssetLogic.authorizer.(*mock_permission.MockAuthorizer).EXPECT().Require(ctx, int64(7), int64(1), PermissionAssetWrite).Return(failure)
+	err := authorization.AssetLogic.requireAccess(ctx, 1, 2)
+	require.ErrorIs(t, err, ErrDependency)
+	require.ErrorIs(t, err, failure)
+
+	project := newTestContainer(t)
+	project.AssetLogic.authorizer.(*mock_permission.MockAuthorizer).EXPECT().Require(ctx, int64(7), int64(1), PermissionAssetWrite).Return(nil)
+	project.AssetLogic.projects.(*mock_repository.MockProjectRepository).EXPECT().FindByID(ctx, int64(1), int64(2)).Return(nil, failure)
+	err = project.AssetLogic.requireAccess(ctx, 1, 2)
+	require.ErrorIs(t, err, ErrDependency)
+	require.ErrorIs(t, err, failure)
+}
+
+func TestAssetAccessChecksSelectedEnvironmentAndProject(t *testing.T) {
+	ctx := membershipContext(t)
+	container := newTestContainer(t)
+	container.AssetLogic.authorizer.(*mock_permission.MockAuthorizer).EXPECT().Require(ctx, int64(7), int64(1), PermissionAssetWrite).Return(nil)
+	container.AssetLogic.projects.(*mock_repository.MockProjectRepository).EXPECT().FindByID(ctx, int64(1), int64(20)).Return(nil, nil)
+	require.ErrorIs(t, container.AssetLogic.requireAccess(ctx, 1, 20), ErrProjectNotFound)
+
+	container.AssetLogic.authorizer.(*mock_permission.MockAuthorizer).EXPECT().Require(ctx, int64(7), int64(9), PermissionAssetWrite).Return(permission.ErrForbidden)
+	require.ErrorIs(t, container.AssetLogic.requireAccess(ctx, 9, 20), ErrForbidden)
 }

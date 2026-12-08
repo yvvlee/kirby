@@ -7,29 +7,45 @@ import "validate/validate.proto";
 
 option go_package = "github.com/yvvlee/kirby/server/api/admin;adminv1";
 
+// Operations for environment permission.
 service EnvironmentPermissionService {
+  // Get environment permission matrix.
   rpc GetEnvironmentPermissionMatrix(EnvironmentPermissionScopeRequest) returns (EnvironmentPermissionMatrixReply) {
-    option (google.api.http) = {get: "/admin/environments/{environment_id}/permissions"};
+    option (google.api.http) = {get: "/admin/environments/{environmentID}/permissions"};
   }
+  // Update environment permission matrix.
   rpc UpdateEnvironmentPermissionMatrix(UpdateEnvironmentPermissionMatrixRequest) returns (EnvironmentPermissionMatrixReply) {
-    option (google.api.http) = {put: "/admin/environments/{environment_id}/permissions", body: "*"};
+    option (google.api.http) = {
+      put: "/admin/environments/{environmentID}/permissions"
+      body: "*"
+    };
   }
 }
 
+// Parameters for environment permission scope.
 message EnvironmentPermissionScopeRequest {
-  int64 environment_id = 1 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the environment that scopes the operation.
+  int64 environmentID = 1 [(validate.rules).int64 = {gt: 0}];
 }
 
+// Environment permissions assigned to a role.
 message EnvironmentPermissionRole {
+  // Role assigned to the project member.
   string role = 1;
+  // Permission keys granted within the requested scope.
   repeated string permissions = 2;
 }
 
+// Result of environment permission matrix.
 message EnvironmentPermissionMatrixReply {
+  // Roles and their environment permissions.
   repeated EnvironmentPermissionRole roles = 1;
 }
 
+// Parameters for update environment permission matrix.
 message UpdateEnvironmentPermissionMatrixRequest {
-  int64 environment_id = 1 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the environment that scopes the operation.
+  int64 environmentID = 1 [(validate.rules).int64 = {gt: 0}];
+  // Roles and their environment permissions.
   repeated EnvironmentPermissionRole roles = 2;
 }

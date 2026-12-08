@@ -6,42 +6,31 @@ import (
 	"testing"
 	"time"
 
-	kratoserrors "github.com/go-kratos/kratos/v2/errors"
-	kratosmiddleware "github.com/go-kratos/kratos/v2/middleware"
-	"github.com/go-kratos/kratos/v2/transport"
+	"github.com/yvvlee/kirby/server/internal/testutil/headertest"
+
+	kratoserrors "github.com/go-kratos/kratos/v3/errors"
+	kratosmiddleware "github.com/go-kratos/kratos/v3/middleware"
+	"github.com/go-kratos/kratos/v3/transport"
+	"go.uber.org/mock/gomock"
 
 	authjwt "github.com/yvvlee/kirby/server/internal/auth/jwt"
 	"github.com/yvvlee/kirby/server/internal/model"
+	"github.com/yvvlee/kirby/server/internal/repository/mock_repository"
+	"github.com/yvvlee/kirby/server/internal/testutil/mock_transport"
 )
 
-type middlewareUsers struct {
+type middlewareUsersFixture struct {
+	*mock_repository.MockUserRepository
 	user *model.User
 	err  error
 }
 
-func (u middlewareUsers) Get(context.Context, any) (*model.User, error) { return u.user, u.err }
-
-type middlewareTransport struct{ header header }
-
-func (middlewareTransport) Kind() transport.Kind              { return transport.KindHTTP }
-func (middlewareTransport) Endpoint() string                  { return "http://localhost" }
-func (middlewareTransport) Operation() string                 { return "test" }
-func (t middlewareTransport) RequestHeader() transport.Header { return t.header }
-func (t middlewareTransport) ReplyHeader() transport.Header   { return header{} }
-
-type header http.Header
-
-func (h header) Get(key string) string { return http.Header(h).Get(key) }
-func (h header) Set(key, value string) { http.Header(h).Set(key, value) }
-func (h header) Add(key, value string) { http.Header(h).Add(key, value) }
-func (h header) Keys() []string {
-	keys := make([]string, 0, len(h))
-	for key := range h {
-		keys = append(keys, key)
-	}
-	return keys
+type middlewareTransportFixture struct {
+	*mock_transport.MockTransporter
+	header header
 }
-func (h header) Values(key string) []string { return http.Header(h).Values(key) }
+
+type header = http.Header
 
 func TestAdminAuthAddsStablePrincipal(t *testing.T) {
 	now := time.Now().UTC()
@@ -63,7 +52,7 @@ func TestAdminAuthAddsStablePrincipal(t *testing.T) {
 	}
 	h := header{}
 	h.Set("Authorization", "Bearer "+encoded)
-	ctx := transport.NewServerContext(context.Background(), middlewareTransport{header: h})
+	ctx := transport.NewServerContext(context.Background(), newMiddlewareTransportFixture(t, &middlewareTransportFixture{header: h}))
 	var got Principal
 	next := func(ctx context.Context, _ any) (any, error) {
 		var ok bool
@@ -73,12 +62,12 @@ func TestAdminAuthAddsStablePrincipal(t *testing.T) {
 		}
 		return "ok", nil
 	}
-	result, err := AdminAuth(manager, middlewareUsers{
+	result, err := AdminAuth(manager, newMiddlewareUsersFixture(t, &middlewareUsersFixture{
 		user: &model.User{
 			Meta:    model.Meta{ID: 11},
 			Enabled: true,
 		},
-	})(kratosmiddleware.Handler(next))(ctx, nil)
+	}))(kratosmiddleware.Handler(next))(ctx, nil)
 	if err != nil || result != "ok" || got.UserID != 11 || got.SessionID != "session-id" {
 		t.Fatalf("result=%v principal=%+v err=%v", result, got, err)
 	}
@@ -101,10 +90,10 @@ func TestAdminAuthUsesUniformUnauthorizedResponse(t *testing.T) {
 		{"Authorization": []string{"Bearer invalid"}},
 	}
 	for _, h := range cases {
-		ctx := transport.NewServerContext(context.Background(), middlewareTransport{header: h})
-		_, err := AdminAuth(manager, middlewareUsers{
+		ctx := transport.NewServerContext(context.Background(), newMiddlewareTransportFixture(t, &middlewareTransportFixture{header: h}))
+		_, err := AdminAuth(manager, newMiddlewareUsersFixture(t, &middlewareUsersFixture{
 			user: &model.User{Enabled: true},
-		})(func(context.Context, any) (any, error) { return nil, nil })(ctx, nil)
+		}))(func(context.Context, any) (any, error) { return nil, nil })(ctx, nil)
 		kratosErr := kratoserrors.FromError(err)
 		if kratosErr.Code != http.StatusUnauthorized || kratosErr.Message != "authentication failed" {
 			t.Fatalf("unexpected auth error: %+v", kratosErr)
@@ -130,14 +119,44 @@ func TestAdminAuthRejectsMissingUserWithValidToken(t *testing.T) {
 	}
 	h := header{}
 	h.Set("Authorization", "Bearer "+encoded)
-	ctx := transport.NewServerContext(context.Background(), middlewareTransport{
+	ctx := transport.NewServerContext(context.Background(), newMiddlewareTransportFixture(t, &middlewareTransportFixture{
 		header: h,
-	})
-	_, err = AdminAuth(manager, middlewareUsers{})(func(context.Context, any) (any, error) {
+	}))
+	_, err = AdminAuth(manager, newMiddlewareUsersFixture(t, &middlewareUsersFixture{}))(func(context.Context, any) (any, error) {
 		t.Fatal("missing user reached protected handler")
 		return nil, nil
 	})(ctx, nil)
 	if kratoserrors.FromError(err).Code != http.StatusUnauthorized {
 		t.Fatalf("expected unauthorized for missing user, got %v", err)
 	}
+}
+func newMiddlewareTransportFixture(t *testing.T, state *middlewareTransportFixture) *middlewareTransportFixture {
+	t.Helper()
+	m := mock_transport.NewMockTransporter(gomock.NewController(t))
+	state.MockTransporter = m
+	m.EXPECT().Kind().DoAndReturn(func() transport.Kind {
+		return transport.KindHTTP
+	}).AnyTimes()
+	m.EXPECT().Endpoint().DoAndReturn(func() string {
+		return "http://localhost"
+	}).AnyTimes()
+	m.EXPECT().Operation().DoAndReturn(func() string {
+		return "test"
+	}).AnyTimes()
+	m.EXPECT().RequestHeader().DoAndReturn(func() transport.Header {
+		return headertest.New(t, state.header)
+	}).AnyTimes()
+	m.EXPECT().ReplyHeader().DoAndReturn(func() transport.Header {
+		return headertest.New(t, header{})
+	}).AnyTimes()
+	return state
+}
+func newMiddlewareUsersFixture(t *testing.T, state *middlewareUsersFixture) *middlewareUsersFixture {
+	t.Helper()
+	m := mock_repository.NewMockUserRepository(gomock.NewController(t))
+	state.MockUserRepository = m
+	m.EXPECT().Get(gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, any) (*model.User, error) {
+		return state.user, state.err
+	}).AnyTimes()
+	return state
 }

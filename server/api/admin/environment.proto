@@ -2,62 +2,102 @@ syntax = "proto3";
 
 package kirby.admin.v1;
 
-import "google/api/annotations.proto";
-
 import "common/entity.proto";
+import "google/api/annotations.proto";
 import "validate/validate.proto";
 
 option go_package = "github.com/yvvlee/kirby/server/api/admin;adminv1";
 
+// Operations for environment.
 service EnvironmentService {
+  // List environments.
   rpc ListEnvironments(ListEnvironmentsRequest) returns (ListEnvironmentsReply) {
     option (google.api.http) = {get: "/admin/environments"};
   }
+  // Create environment.
   rpc CreateEnvironment(CreateEnvironmentRequest) returns (EnvironmentReply) {
-    option (google.api.http) = {post: "/admin/projects/{project_id}/environments", body: "*"};
+    option (google.api.http) = {
+      post: "/admin/projects/{projectID}/environments"
+      body: "*"
+    };
   }
+  // Update environment.
   rpc UpdateEnvironment(UpdateEnvironmentRequest) returns (EnvironmentReply) {
-    option (google.api.http) = {put: "/admin/projects/{project_id}/environments/{environment_id}", body: "*"};
+    option (google.api.http) = {
+      put: "/admin/projects/{projectID}/environments/{environmentID}"
+      body: "*"
+    };
   }
+  // My permissions.
   rpc MyPermissions(EnvironmentIDRequest) returns (MyPermissionsReply) {
-    option (google.api.http) = {get: "/admin/environments/{environment_id}/my-permissions"};
+    option (google.api.http) = {get: "/admin/environments/{environmentID}/my-permissions"};
   }
 }
 
+// Parameters for environment id.
 message EnvironmentIDRequest {
-  int64 environment_id = 1 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the environment that scopes the operation.
+  int64 environmentID = 1 [(validate.rules).int64 = {gt: 0}];
 }
 
+// Parameters for list environments.
 message ListEnvironmentsRequest {
-  optional int64 project_id = 1 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the project that scopes the operation.
+  optional int64 projectID = 1 [(validate.rules).int64 = {gt: 0}];
 }
 
+// Parameters for create environment.
 message CreateEnvironmentRequest {
-  int64 project_id = 1 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the project that scopes the operation.
+  int64 projectID = 1 [(validate.rules).int64 = {gt: 0}];
+  // Stable key used to address the resource.
   string key = 2 [(validate.rules).string = {
-    min_len: 1, max_len: 64, pattern: "^[a-z][a-z0-9-]*$"
+    min_len: 1
+    max_len: 64
+    pattern: "^[a-z][a-z0-9-]*$"
   }];
-  string name = 3 [(validate.rules).string = {min_len: 1, max_len: 64}];
+  // Human-readable display name.
+  string name = 3 [(validate.rules).string = {
+    min_len: 1
+    max_len: 64
+  }];
+  // Human-readable description.
   string description = 4 [(validate.rules).string = {max_len: 255}];
 }
 
+// Parameters for update environment.
 message UpdateEnvironmentRequest {
-  int64 project_id = 1 [(validate.rules).int64 = {gt: 0}];
-  int64 environment_id = 2 [(validate.rules).int64 = {gt: 0}];
-  string name = 3 [(validate.rules).string = {min_len: 1, max_len: 64}];
+  // Identifier of the project that scopes the operation.
+  int64 projectID = 1 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the environment that scopes the operation.
+  int64 environmentID = 2 [(validate.rules).int64 = {gt: 0}];
+  // Human-readable display name.
+  string name = 3 [(validate.rules).string = {
+    min_len: 1
+    max_len: 64
+  }];
+  // Human-readable description.
   string description = 4 [(validate.rules).string = {max_len: 255}];
+  // Whether the resource is enabled.
   bool enabled = 5;
-  uint32 version = 55;
+  // Revision used for optimistic concurrency control.
+  uint32 version = 6;
 }
 
+// Result of environment.
 message EnvironmentReply {
+  // The environment represented by this response.
   kirby.common.v1.Environment environment = 1;
 }
 
+// Result of list environments.
 message ListEnvironmentsReply {
+  // Items matching the requested scope and filters.
   repeated kirby.common.v1.Environment list = 1;
 }
 
+// Result of my permissions.
 message MyPermissionsReply {
+  // Permission keys granted within the requested scope.
   repeated string permissions = 1;
 }

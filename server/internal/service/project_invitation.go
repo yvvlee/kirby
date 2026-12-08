@@ -10,7 +10,7 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	adminv1 "github.com/yvvlee/kirby/server/api/admin"
-	"github.com/yvvlee/kirby/server/internal/logic"
+	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
@@ -21,14 +21,20 @@ type ProjectInvitationService struct {
 	invitations  repository.ProjectInvitationRepository
 	members      repository.ProjectMemberRepository
 	settings     repository.ApplicationSettingsRepository
-	transactions logic.TransactionRunner
+	transactions infra.Transactor
 }
 
 // NewProjectInvitationService constructs invitation operations.
 // Parameters: invitations persists tokens; members persists roles; settings gates links; transactions commits acceptance atomically.
 // Returns: the configured service.
 // Throws: none.
-func NewProjectInvitationService(invitations repository.ProjectInvitationRepository, members repository.ProjectMemberRepository, settings repository.ApplicationSettingsRepository, transactions logic.TransactionRunner, projects repository.ProjectRepository) *ProjectInvitationService {
+func NewProjectInvitationService(
+	invitations repository.ProjectInvitationRepository,
+	members repository.ProjectMemberRepository,
+	settings repository.ApplicationSettingsRepository,
+	transactions infra.Transactor,
+	projects repository.ProjectRepository,
+) *ProjectInvitationService {
 	return &ProjectInvitationService{
 		invitations:  invitations,
 		projects:     projects,
@@ -63,8 +69,11 @@ func (s *ProjectInvitationService) authorize(ctx context.Context, projectID int6
 // Parameters: ctx authenticates the actor; req selects project and role.
 // Returns: public invitation details and the one-time token.
 // Throws: authorization or persistence errors.
-func (s *ProjectInvitationService) CreateProjectInvitation(ctx context.Context, req *adminv1.CreateProjectInvitationRequest) (*adminv1.ProjectInvitationReply, error) {
-	actorID, err := s.authorize(ctx, req.ProjectId, req.Role)
+func (s *ProjectInvitationService) CreateProjectInvitation(
+	ctx context.Context,
+	req *adminv1.CreateProjectInvitationRequest,
+) (*adminv1.ProjectInvitationReply, error) {
+	actorID, err := s.authorize(ctx, req.ProjectID, req.Role)
 	if err != nil {
 		return nil, apiError(err)
 	}
@@ -85,7 +94,7 @@ func (s *ProjectInvitationService) CreateProjectInvitation(ctx context.Context, 
 	token := base64.RawURLEncoding.EncodeToString(raw)
 	hash := sha256.Sum256([]byte(token))
 	item := &model.ProjectInvitation{
-		ProjectID: req.ProjectId,
+		ProjectID: req.ProjectID,
 		Role:      req.Role,
 		TokenHash: hash[:],
 		CreatedBy: actorID,
@@ -128,7 +137,10 @@ func (s *ProjectInvitationService) active(ctx context.Context, token string) (*m
 // Parameters: ctx controls reads; req contains the bearer invitation token.
 // Returns: invitation details.
 // Throws: expired, used, revoked or storage errors.
-func (s *ProjectInvitationService) GetProjectInvitation(ctx context.Context, req *adminv1.ProjectInvitationTokenRequest) (*adminv1.ProjectInvitationReply, error) {
+func (s *ProjectInvitationService) GetProjectInvitation(
+	ctx context.Context,
+	req *adminv1.ProjectInvitationTokenRequest,
+) (*adminv1.ProjectInvitationReply, error) {
 	item, err := s.active(ctx, req.Token)
 	if err != nil {
 		return nil, apiError(err)
@@ -140,7 +152,10 @@ func (s *ProjectInvitationService) GetProjectInvitation(ctx context.Context, req
 // Parameters: ctx identifies the accepting user; req contains the invitation token.
 // Returns: accepted invitation details.
 // Throws: invalid invitation, authorization or persistence errors.
-func (s *ProjectInvitationService) AcceptProjectInvitation(ctx context.Context, req *adminv1.ProjectInvitationTokenRequest) (*adminv1.ProjectInvitationReply, error) {
+func (s *ProjectInvitationService) AcceptProjectInvitation(
+	ctx context.Context,
+	req *adminv1.ProjectInvitationTokenRequest,
+) (*adminv1.ProjectInvitationReply, error) {
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
 		return nil, apiError(err)
@@ -218,7 +233,7 @@ func (s *ProjectInvitationService) RevokeProjectInvitation(ctx context.Context, 
 
 func invitationReply(item *model.ProjectInvitation) *adminv1.ProjectInvitationReply {
 	return &adminv1.ProjectInvitationReply{
-		ProjectId: item.ProjectID,
+		ProjectID: item.ProjectID,
 		Role:      item.Role,
 		ExpiresAt: item.ExpiresAt.Format(time.RFC3339),
 	}

@@ -7,102 +7,64 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/mock/gomock"
 
 	credential "github.com/yvvlee/kirby/server/internal/auth/api_key"
 	"github.com/yvvlee/kirby/server/internal/entity"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
-	"github.com/yvvlee/kirby/server/internal/repository"
+	"github.com/yvvlee/kirby/server/internal/permission/mock_permission"
+	"github.com/yvvlee/kirby/server/internal/repository/mock_repository"
 )
 
-type repositoryFake struct {
-	repository.ProjectAPIKeyRepository
+type repositoryFixture struct {
+	*mock_repository.MockProjectAPIKeyRepository
+
 	item          *model.ProjectAPIKey
 	createdDigest []byte
 	findHash      []byte
 }
 
-func (r *repositoryFake) Insert(_ context.Context, item *model.ProjectAPIKey) (rowsAffected int64, err error) {
-	item.ID = 41
-
-	r.createdDigest = append([]byte(nil), item.SecretHash...)
-	clone := *item
-	clone.SecretHash = append([]byte(nil), item.SecretHash...)
-	r.item = &clone
-	return 1, nil
-}
-
-func (r *repositoryFake) List(context.Context, int64, int64) ([]model.ProjectAPIKey, error) {
-	if r.item == nil {
-		return nil, nil
-	}
-	return []model.ProjectAPIKey{*r.item}, nil
-}
-
-func (r *repositoryFake) FindByID(context.Context, int64, int64, int64) (*model.ProjectAPIKey, error) {
-	if r.item == nil {
-		return nil, errors.New("missing test key")
-	}
-	clone := *r.item
-	r.findHash = append([]byte(nil), clone.SecretHash...)
-	return &clone, nil
-}
-
-func (r *repositoryFake) LockByID(context.Context, int64, int64, int64) (*model.ProjectAPIKey, error) {
-	clone := *r.item
-	return &clone, nil
-}
-
-func (r *repositoryFake) Update(_ context.Context, item *model.ProjectAPIKey) (int64, error) {
-	clone := *item
-	r.item = &clone
-	return 1, nil
-}
-
-type apiKeyAuthorizerFake struct {
+type apiKeyAuthorizerFixture struct {
+	*mock_permission.MockAuthorizer
 	allowed map[string]bool
 	seen    []string
 }
 
-func (a *apiKeyAuthorizerFake) Require(_ context.Context, _, _ int64, required ...string) error {
-	a.seen = append(a.seen, required...)
-	for _, key := range required {
-		if !a.allowed[key] {
-			return permission.ErrForbidden
-		}
-	}
-	return nil
-}
+type auditFixture struct {
+	*mock_repository.MockAuditLogRepository
 
-type auditFake struct {
-	repository.AuditLogRepository
 	actions []string
 	items   []*model.AuditLog
 }
 
-func (a *auditFake) Insert(_ context.Context, item *model.AuditLog) (rowsAffected int64, err error) {
-	a.actions = append(a.actions, item.Action)
-	a.items = append(a.items, item)
-	return
-}
-
-func newLogicForTest(t *testing.T, repository *repositoryFake, authorizer *apiKeyAuthorizerFake, audits *auditFake) *APIKeyLogic {
+func newLogicForTest(t *testing.T, repository *repositoryFixture, authorizer *apiKeyAuthorizerFixture, audits *auditFixture) *APIKeyLogic {
 	t.Helper()
 	manager, err := credential.New("01234567890123456789012345678901")
 	require.NoError(t, err)
-	logicLayer := NewAPIKeyLogic(creationProjectsFake{}, repository, manager, authorizer, audits, directTransactions{})
+
+	container := newTestContainer(t)
+
+	container.injectProjectLock()
+	repository.configure(t, container.APIKeyLogic.repository.(*mock_repository.MockProjectAPIKeyRepository))
+	container.APIKeyLogic.credentials = manager
+	authorizer.configure(t, container.APIKeyLogic.permissions.(*mock_permission.MockAuthorizer))
+	audits.configure(t, container.APIKeyLogic.audits.(*mock_repository.MockAuditLogRepository))
+	container.injectDirectTransactions()
+	logicLayer := container.APIKeyLogic
+
 	return logicLayer
 }
 
 func TestCreateReturnsSecretOnceAndNeverReturnsDigest(t *testing.T) {
-	repository := &repositoryFake{}
-	authorizer := &apiKeyAuthorizerFake{
+	repository := &repositoryFixture{}
+	authorizer := &apiKeyAuthorizerFixture{
 		allowed: map[string]bool{
 			permission.ProjectAPIKeyManage: true,
 			permission.ProjectAPIKeyRead:   true,
 		},
 	}
-	audits := &auditFake{}
+	audits := &auditFixture{}
 	logicLayer := newLogicForTest(t, repository, authorizer, audits)
 
 	created, err := logicLayer.Create(context.Background(), &entity.CreateAPIKeyParam{
@@ -131,9 +93,9 @@ func TestCreateReturnsSecretOnceAndNeverReturnsDigest(t *testing.T) {
 }
 
 func TestRotateInvalidatesOldSecretAndRevokeIsTerminal(t *testing.T) {
-	repository := &repositoryFake{}
-	authorizer := &apiKeyAuthorizerFake{allowed: map[string]bool{permission.ProjectAPIKeyManage: true}}
-	audits := &auditFake{}
+	repository := &repositoryFixture{}
+	authorizer := &apiKeyAuthorizerFixture{allowed: map[string]bool{permission.ProjectAPIKeyManage: true}}
+	audits := &auditFixture{}
 	logicLayer := newLogicForTest(t, repository, authorizer, audits)
 	created, err := logicLayer.Create(context.Background(), &entity.CreateAPIKeyParam{
 		Actor:         permission.Actor{UserID: 9},
@@ -171,9 +133,9 @@ func TestRotateInvalidatesOldSecretAndRevokeIsTerminal(t *testing.T) {
 }
 
 func TestManagementPermissionsAreDistinct(t *testing.T) {
-	repository := &repositoryFake{}
-	authorizer := &apiKeyAuthorizerFake{allowed: map[string]bool{permission.ProjectAPIKeyRead: true}}
-	logicLayer := newLogicForTest(t, repository, authorizer, &auditFake{})
+	repository := &repositoryFixture{}
+	authorizer := &apiKeyAuthorizerFixture{allowed: map[string]bool{permission.ProjectAPIKeyRead: true}}
+	logicLayer := newLogicForTest(t, repository, authorizer, &auditFixture{})
 
 	_, err := logicLayer.List(context.Background(), permission.Actor{UserID: 9}, 5, 20)
 	require.NoError(t, err)
@@ -184,4 +146,65 @@ func TestManagementPermissionsAreDistinct(t *testing.T) {
 		Name:          "denied",
 	})
 	assert.ErrorIs(t, err, permission.ErrForbidden)
+}
+func (state *auditFixture) configure(t *testing.T, m *mock_repository.MockAuditLogRepository) {
+	t.Helper()
+
+	state.MockAuditLogRepository = m
+	m.EXPECT().Insert(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, item *model.AuditLog) (rowsAffected int64, err error) {
+		state.actions = append(state.actions, item.Action)
+		state.items = append(state.items, item)
+		return
+	}).AnyTimes()
+}
+func (state *apiKeyAuthorizerFixture) configure(t *testing.T, m *mock_permission.MockAuthorizer) {
+	t.Helper()
+
+	state.MockAuthorizer = m
+	m.EXPECT().Require(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, _, _ int64, required ...string) error {
+		state.seen = append(state.seen, required...)
+		for _, key := range required {
+			if !state.allowed[key] {
+				return permission.ErrForbidden
+			}
+		}
+		return nil
+	}).AnyTimes()
+}
+func (state *repositoryFixture) configure(t *testing.T, m *mock_repository.MockProjectAPIKeyRepository) {
+	t.Helper()
+
+	state.MockProjectAPIKeyRepository = m
+	m.EXPECT().Insert(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, item *model.ProjectAPIKey) (rowsAffected int64, err error) {
+		item.ID = 41
+
+		state.createdDigest = append([]byte(nil), item.SecretHash...)
+		clone := *item
+		clone.SecretHash = append([]byte(nil), item.SecretHash...)
+		state.item = &clone
+		return 1, nil
+	}).AnyTimes()
+	m.EXPECT().List(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, int64, int64) ([]model.ProjectAPIKey, error) {
+		if state.item == nil {
+			return nil, nil
+		}
+		return []model.ProjectAPIKey{*state.item}, nil
+	}).AnyTimes()
+	m.EXPECT().FindByID(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, int64, int64, int64) (*model.ProjectAPIKey, error) {
+		if state.item == nil {
+			return nil, errors.New("missing test key")
+		}
+		clone := *state.item
+		state.findHash = append([]byte(nil), clone.SecretHash...)
+		return &clone, nil
+	}).AnyTimes()
+	m.EXPECT().LockByID(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, int64, int64, int64) (*model.ProjectAPIKey, error) {
+		clone := *state.item
+		return &clone, nil
+	}).AnyTimes()
+	m.EXPECT().Update(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, item *model.ProjectAPIKey) (int64, error) {
+		clone := *item
+		state.item = &clone
+		return 1, nil
+	}).AnyTimes()
 }

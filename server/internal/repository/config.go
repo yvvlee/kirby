@@ -39,12 +39,12 @@ type ConfigRepositoryImpl struct {
 
 // NewConfigRepository creates ConfigRepositoryImpl with its shared database engine.
 //
-// Parameters: storage supplies the shared database engine.
+// Parameters: db supplies the shared database engine.
 // Returns: *ConfigRepositoryImpl.
 // Throws: none.
-func NewConfigRepository(storage *infra.Storage) *ConfigRepositoryImpl {
+func NewConfigRepository(db *infra.DB) *ConfigRepositoryImpl {
 	return &ConfigRepositoryImpl{
-		Repository: storage.CoreDB.Repository[*model.Config](),
+		Repository: db.Repository[*model.Config](),
 	}
 }
 

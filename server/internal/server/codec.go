@@ -1,7 +1,7 @@
 package server
 
 import (
-	kratosjson "github.com/go-kratos/kratos/v2/encoding/json"
+	kratosjson "github.com/go-kratos/kratos/contrib/encoding/json/v3"
 	"google.golang.org/protobuf/encoding/protojson"
 )
 

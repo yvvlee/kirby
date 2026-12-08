@@ -8,9 +8,10 @@ import (
 	"strings"
 	"time"
 
-	kratoslog "github.com/go-kratos/kratos/v2/log"
-	"github.com/go-kratos/kratos/v2/transport"
-	kratoshttp "github.com/go-kratos/kratos/v2/transport/http"
+	"log/slog"
+
+	"github.com/go-kratos/kratos/v3/transport"
+	kratoshttp "github.com/go-kratos/kratos/v3/transport/http"
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	adminv1 "github.com/yvvlee/kirby/server/api/admin"
@@ -210,7 +211,7 @@ func authAPIError(ctx context.Context, err error) error {
 	case errors.Is(err, logic.ErrAuthRateLimited):
 		return errorsv1.ErrorTooManyRequests("too many authentication attempts")
 	default:
-		kratoslog.Context(ctx).Errorw("operation", "authenticate request", "error", err)
+		slog.ErrorContext(ctx, "authenticate request", "operation", "authenticate request", "error", err)
 		return errorsv1.ErrorInternal("authentication is unavailable")
 	}
 }

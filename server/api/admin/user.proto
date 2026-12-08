@@ -2,61 +2,123 @@ syntax = "proto3";
 
 package kirby.admin.v1;
 
+import "common/entity.proto";
 import "google/api/annotations.proto";
 import "google/protobuf/empty.proto";
-import "common/entity.proto";
 import "validate/validate.proto";
 
 option go_package = "github.com/yvvlee/kirby/server/api/admin;adminv1";
 
+// Operations for user.
 service UserService {
+  // List users.
   rpc ListUsers(google.protobuf.Empty) returns (ListUsersReply) {
     option (google.api.http) = {get: "/admin/users"};
   }
+  // Create user.
   rpc CreateUser(CreateUserRequest) returns (UserReply) {
-    option (google.api.http) = {post: "/admin/users", body: "*"};
+    option (google.api.http) = {
+      post: "/admin/users"
+      body: "*"
+    };
   }
+  // Update user.
   rpc UpdateUser(UpdateUserRequest) returns (UserReply) {
-    option (google.api.http) = {put: "/admin/users/{user_id}", body: "*"};
+    option (google.api.http) = {
+      put: "/admin/users/{userID}"
+      body: "*"
+    };
   }
+  // Update user password.
   rpc UpdateUserPassword(UpdateUserPasswordRequest) returns (google.protobuf.Empty) {
-    option (google.api.http) = {put: "/admin/users/{user_id}/password", body: "*"};
+    option (google.api.http) = {
+      put: "/admin/users/{userID}/password"
+      body: "*"
+    };
   }
+  // Update user status.
   rpc UpdateUserStatus(UpdateUserStatusRequest) returns (UserReply) {
-    option (google.api.http) = {put: "/admin/users/{user_id}/status", body: "*"};
+    option (google.api.http) = {
+      put: "/admin/users/{userID}/status"
+      body: "*"
+    };
   }
 }
 
+// Parameters for create user.
 message CreateUserRequest {
-  string username = 1 [(validate.rules).string = {min_len: 1, max_len: 128, pattern: "^[A-Za-z0-9][A-Za-z0-9_.-]*$"}];
-  string nickname = 2 [(validate.rules).string = {min_len: 1, max_len: 128}];
-  string password = 3 [(validate.rules).string = {min_bytes: 8, max_bytes: 32, pattern: "^[!-~]+$"}];
-  bool is_system_admin = 4;
-  string email = 5 [(validate.rules).string = {email: true, min_len: 3, max_len: 320}];
+  // Unique account login name.
+  string username = 1 [(validate.rules).string = {
+    min_len: 1
+    max_len: 128
+    pattern: "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+  }];
+  // Display name of the user.
+  string nickname = 2 [(validate.rules).string = {
+    min_len: 1
+    max_len: 128
+  }];
+  // Plaintext password supplied over an encrypted transport.
+  string password = 3 [(validate.rules).string = {
+    min_bytes: 8
+    max_bytes: 32
+    pattern: "^[!-~]+$"
+  }];
+  // Whether the user has system administrator privileges.
+  bool isSystemAdmin = 4;
+  // Email address associated with the account.
+  string email = 5 [(validate.rules).string = {
+    email: true
+    min_len: 3
+    max_len: 320
+  }];
 }
 
+// Parameters for update user.
 message UpdateUserRequest {
-  int64 user_id = 1 [(validate.rules).int64 = {gt: 0}];
-  string nickname = 2 [(validate.rules).string = {min_len: 1, max_len: 128}];
-  bool is_system_admin = 3;
-  uint32 version = 55;
+  // Identifier of the user.
+  int64 userID = 1 [(validate.rules).int64 = {gt: 0}];
+  // Display name of the user.
+  string nickname = 2 [(validate.rules).string = {
+    min_len: 1
+    max_len: 128
+  }];
+  // Whether the user has system administrator privileges.
+  bool isSystemAdmin = 3;
+  // Revision used for optimistic concurrency control.
+  uint32 version = 4;
 }
 
+// Parameters for update user password.
 message UpdateUserPasswordRequest {
-  int64 user_id = 1 [(validate.rules).int64 = {gt: 0}];
-  string password = 2 [(validate.rules).string = {min_bytes: 8, max_bytes: 32, pattern: "^[!-~]+$"}];
+  // Identifier of the user.
+  int64 userID = 1 [(validate.rules).int64 = {gt: 0}];
+  // Plaintext password supplied over an encrypted transport.
+  string password = 2 [(validate.rules).string = {
+    min_bytes: 8
+    max_bytes: 32
+    pattern: "^[!-~]+$"
+  }];
 }
 
+// Parameters for update user status.
 message UpdateUserStatusRequest {
-  int64 user_id = 1 [(validate.rules).int64 = {gt: 0}];
+  // Identifier of the user.
+  int64 userID = 1 [(validate.rules).int64 = {gt: 0}];
+  // Whether the resource is enabled.
   bool enabled = 2;
-  uint32 version = 55;
+  // Revision used for optimistic concurrency control.
+  uint32 version = 3;
 }
 
+// Result of user.
 message UserReply {
+  // The user represented by this response.
   kirby.common.v1.User user = 1;
 }
 
+// Result of list users.
 message ListUsersReply {
+  // Items matching the requested scope and filters.
   repeated kirby.common.v1.User list = 1;
 }

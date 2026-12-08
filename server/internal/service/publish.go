@@ -42,8 +42,8 @@ func (s *PublishService) PublishSnapshot(ctx context.Context, request *adminv1.P
 	}
 	item, err := s.publishLogic.Publish(ctx, &entity.PublishSnapshotParam{
 		Actor:           actor,
-		EnvironmentID:   request.EnvironmentId,
-		SnapshotID:      request.SnapshotId,
+		EnvironmentID:   request.EnvironmentID,
+		SnapshotID:      request.SnapshotID,
 		ExpectedVersion: request.Version,
 	})
 	if err != nil {
@@ -64,8 +64,8 @@ func (s *PublishService) UnpublishSnapshot(ctx context.Context, request *adminv1
 	}
 	item, err := s.publishLogic.Unpublish(ctx, &entity.UnpublishSnapshotParam{
 		Actor:           actor,
-		EnvironmentID:   request.EnvironmentId,
-		SnapshotID:      request.SnapshotId,
+		EnvironmentID:   request.EnvironmentID,
+		SnapshotID:      request.SnapshotID,
 		ExpectedVersion: request.Version,
 	})
 	if err != nil {

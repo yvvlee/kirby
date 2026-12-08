@@ -25,8 +25,8 @@ type EnvironmentPermissionRepositoryImpl struct {
 // Parameters: context and the explicitly scoped input or dependencies.
 // Returns: the requested result or a persistence or authorization error.
 // Throws: none; failures are returned.
-func NewEnvironmentPermissionRepository(storage *infra.Storage) *EnvironmentPermissionRepositoryImpl {
-	return &EnvironmentPermissionRepositoryImpl{Repository: storage.CoreDB.Repository[*model.EnvironmentPermissionGrant]()}
+func NewEnvironmentPermissionRepository(db *infra.DB) *EnvironmentPermissionRepositoryImpl {
+	return &EnvironmentPermissionRepositoryImpl{Repository: db.Repository[*model.EnvironmentPermissionGrant]()}
 }
 
 // List enforces environment permission boundaries.

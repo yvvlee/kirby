@@ -6,23 +6,40 @@ import "validate/validate.proto";
 
 option go_package = "github.com/yvvlee/kirby/server/api/common;commonv1";
 
+// Requested page and page size.
 message PaginationRequest {
+  // One-based page number.
   optional uint32 page = 1 [(validate.rules).uint32 = {gt: 0}];
-  optional uint32 limit = 2 [(validate.rules).uint32 = {gt: 0, lte: 100}];
+  // Maximum number of items returned per page.
+  optional uint32 limit = 2 [(validate.rules).uint32 = {
+    gt: 0
+    lte: 100
+  }];
 }
 
+// Pagination metadata for a collection.
 message Pagination {
+  // One-based page number.
   uint32 page = 1;
+  // Maximum number of items returned per page.
   uint32 limit = 2;
+  // Total number of matching items.
   uint64 total = 3;
 }
 
+// Selectable label and value pair.
 message SelectOption {
-  string label = 1 [(validate.rules).string = {min_len: 1, max_len: 64}];
+  // Human-readable label for the selectable value.
+  string label = 1 [(validate.rules).string = {
+    min_len: 1
+    max_len: 64
+  }];
+  // Value represented by this item.
   string value = 2 [(validate.rules).string = {
-    min_len: 1,
-    max_len: 64,
+    min_len: 1
+    max_len: 64
     pattern: "^[A-Z][A-Z0-9_]*$"
   }];
+  // Human-readable description.
   string description = 3 [(validate.rules).string = {max_len: 255}];
 }

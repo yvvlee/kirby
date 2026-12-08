@@ -2,58 +2,57 @@ package logic
 
 import (
 	"context"
-	"errors"
 	"testing"
+
+	"github.com/yvvlee/kirby/server/internal/infra/mock_infra"
+	"github.com/yvvlee/kirby/server/internal/repository/mock_repository"
+
+	"github.com/stretchr/testify/require"
+	"go.uber.org/mock/gomock"
 
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
-	"github.com/yvvlee/kirby/server/internal/repository"
 )
 
-type deleteProjects struct {
-	repository.ProjectRepository
-	deleted bool
-}
-
-func (r *deleteProjects) LockByID(context.Context, int64, int64) (*model.Project, error) {
-	return &model.Project{}, nil
-}
-func (r *deleteProjects) Delete(context.Context, any) (int64, error) { r.deleted = true; return 1, nil }
-
-type deleteMembers struct {
-	repository.ProjectMemberRepository
-	role string
-}
-
-func (r deleteMembers) Get(context.Context, int64, int64) (*model.ProjectMember, error) {
-	if r.role == "" {
-		return nil, nil
-	}
-	return &model.ProjectMember{Role: r.role}, nil
-}
-
-type deleteAudits struct{ repository.AuditLogRepository }
-
-func (deleteAudits) Insert(context.Context, *model.AuditLog) (int64, error) { return 1, nil }
 func TestDeleteProjectOwnerOnly(t *testing.T) {
 	for _, role := range []string{"OWNER", "MAINTAINER", "MEMBER", "GUEST", ""} {
-		t.Run(role, func(t *testing.T) {
-			projects := &deleteProjects{}
-			logic := NewProjectLogicWithMembers(projects, nil, deleteAudits{}, matrixTX{}, deleteMembers{role: role}, emptyProjectChildren{})
-			err := logic.Delete(context.Background(), permission.Actor{UserID: 2}, 9)
-			if role == "OWNER" {
-				if err != nil || !projects.deleted {
-					t.Fatalf("owner deletion: %v", err)
-				}
-				return
-			}
-			if !errors.Is(err, permission.ErrForbidden) || projects.deleted {
-				t.Fatalf("unauthorized deletion: %v", err)
-			}
-		})
+		t.Run(role, func(t *testing.T) { testDeleteProjectRole(t, role) })
 	}
 }
 
-type emptyProjectChildren struct{}
+func testDeleteProjectRole(t *testing.T, role string) {
+	t.Helper()
+	container := newTestContainer(t)
+	deps := container.ProjectLogic
+	deps.projects.(*mock_repository.MockProjectRepository).EXPECT().LockByID(gomock.Any(), gomock.Any(), int64(9)).Return(&model.Project{}, nil)
+	deps.transactions.(*mock_infra.MockTransactor).EXPECT().TX(gomock.Any(), gomock.Any()).DoAndReturn(func(ctx context.Context, operation func(context.Context) error) error { return operation(ctx) })
+	var member *model.ProjectMember
+	if role != "" {
+		member = &model.ProjectMember{Role: role}
+	}
+	deps.members.(*mock_repository.MockProjectMemberRepository).EXPECT().Get(gomock.Any(), int64(9), int64(2)).Return(member, nil)
+	if role == "OWNER" {
+		expectProjectDeletion(deps)
+	}
+	logic := container.ProjectLogic
+	err := logic.Delete(context.Background(), permission.Actor{UserID: 2}, 9)
+	if role != "OWNER" {
+		require.ErrorIs(t, err, permission.ErrForbidden)
+		return
+	}
+	require.NoError(t, err)
+}
 
-func (emptyProjectChildren) removeChildren(context.Context, int64) error { return nil }
+func expectProjectDeletion(deps *ProjectLogic) {
+	deps.configs.(*mock_repository.MockConfigRepository).EXPECT().ListForProject(gomock.Any(), int64(9)).Return(nil, nil)
+	deps.environments.(*mock_repository.MockEnvironmentRepository).EXPECT().ListForProject(gomock.Any(), int64(9)).Return(nil, nil)
+	deps.imports.(*mock_repository.MockImportRecordRepository).EXPECT().DeleteByField(gomock.Any(), "target_project_id", int64(9)).Return(int64(0), nil)
+	deps.snapshots.(*mock_repository.MockSnapshotRepository).EXPECT().DeleteByField(gomock.Any(), "project_id", int64(9)).Return(int64(0), nil)
+	deps.configs.(*mock_repository.MockConfigRepository).EXPECT().DeleteByField(gomock.Any(), "project_id", int64(9)).Return(int64(0), nil)
+	deps.keys.(*mock_repository.MockProjectAPIKeyRepository).EXPECT().DeleteByField(gomock.Any(), "project_id", int64(9)).Return(int64(0), nil)
+	deps.invitations.(*mock_repository.MockProjectInvitationRepository).EXPECT().DeleteByField(gomock.Any(), "project_id", int64(9)).Return(int64(0), nil)
+	deps.environments.(*mock_repository.MockEnvironmentRepository).EXPECT().DeleteByField(gomock.Any(), "project_id", int64(9)).Return(int64(0), nil)
+	deps.members.(*mock_repository.MockProjectMemberRepository).EXPECT().DeleteByField(gomock.Any(), "project_id", int64(9)).Return(int64(0), nil)
+	deps.projects.(*mock_repository.MockProjectRepository).EXPECT().Delete(gomock.Any(), int64(9)).Return(int64(1), nil)
+	deps.audits.(*mock_repository.MockAuditLogRepository).EXPECT().Insert(gomock.Any(), gomock.Any()).Return(int64(1), nil)
+}

@@ -4,17 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"time"
 
 	credential "github.com/yvvlee/kirby/server/internal/auth/api_key"
 	"github.com/yvvlee/kirby/server/internal/entity"
-	"github.com/yvvlee/kirby/server/internal/infra/cache"
+	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/repository"
 )
-
-const contentTTL = 24 * time.Hour
 
 var ErrUnauthenticated = errors.New("runtime API key authentication failed")
 
@@ -23,36 +20,14 @@ type RuntimeResult struct {
 	Version uint64
 }
 
-type ContentCache struct {
-	store cache.Store
-}
-
-// NewContentCache creates ContentCache with its configuration dependencies.
-//
-// Parameters: store provides the shared cache client.
-// Returns: *ContentCache.
-// Throws: none.
-func NewContentCache(store cache.Store) *ContentCache {
-	return &ContentCache{store: store}
-}
-
-// DeletePublishedConfigVersion removes the stale cache generation after a committed write.
-//
-// Parameters: ctx carries cancellation and transaction state; configID selects the environment-owned configuration; configKey selects its key; runtimeVersion selects the immutable runtime cache generation.
-// Returns: the cache deletion error, or nil when the generation was removed.
-// Throws: none.
-func (c *ContentCache) DeletePublishedConfigVersion(ctx context.Context, configID int64, configKey string, runtimeVersion int64) error {
-	return c.store.Delete(ctx, contentCacheKey(configID, configKey, runtimeVersion))
-}
-
 type RuntimeLogic struct {
 	projects     repository.ProjectRepository
 	configs      repository.ConfigRepository
 	snapshots    repository.SnapshotRepository
 	repository   repository.ProjectAPIKeyRepository
 	credentials  *credential.Manager
-	transactions TransactionRunner
-	cache        *ContentCache
+	transactions infra.Transactor
+	cache        infra.Cache
 }
 
 // NewRuntimeLogic creates RuntimeLogic with its configuration dependencies.
@@ -60,11 +35,13 @@ type RuntimeLogic struct {
 // Parameters: repository loads runtime API keys and published content; credentials verifies runtime API credentials; transactions commits state changes and audit events together; contentCache stores immutable published-content generations.
 // Returns: *RuntimeLogic.
 // Throws: none.
+//
+//revive:disable-next-line:argument-limit Wire constructors list their injected dependencies explicitly.
 func NewRuntimeLogic(
 	repository repository.ProjectAPIKeyRepository,
 	credentials *credential.Manager,
-	transactions TransactionRunner,
-	contentCache *ContentCache,
+	transactions infra.Transactor,
+	contentCache infra.Cache,
 	projects repository.ProjectRepository,
 	configs repository.ConfigRepository,
 	snapshots repository.SnapshotRepository,
@@ -149,22 +126,21 @@ func (l *RuntimeLogic) readConfig(ctx context.Context, environmentID, projectID 
 		return nil, fmt.Errorf("invalid runtime version")
 	}
 	version := uint64(config.RuntimeVersion)
-	key := contentCacheKey(config.ID, config.Key, config.RuntimeVersion)
-	content, err := l.cache.store.Get(ctx, key)
+	content, err := l.getPublishedConfigVersion(ctx, config.ID, config.Key, config.RuntimeVersion)
 	if err == nil {
 		return &RuntimeResult{
 			Content: string(content),
 			Version: version,
 		}, nil
 	}
-	if !errors.Is(err, cache.ErrNotFound) {
+	if !errors.Is(err, infra.ErrNotFound) {
 		return nil, fmt.Errorf("read runtime content cache: %w", err)
 	}
 	value, err := l.releasedContent(ctx, config)
 	if err != nil {
 		return nil, err
 	}
-	if err := l.cache.store.Set(ctx, key, []byte(value), contentTTL); err != nil {
+	if err := l.setPublishedConfigVersion(ctx, config.ID, config.Key, config.RuntimeVersion, []byte(value)); err != nil {
 		return nil, fmt.Errorf("write runtime content cache: %w", err)
 	}
 	return &RuntimeResult{
@@ -185,12 +161,8 @@ func (l *RuntimeLogic) releasedContent(ctx context.Context, config *model.Config
 	if err != nil {
 		return "", fmt.Errorf("decode released runtime snapshot: %w", err)
 	}
-	if decoded.Config.GetId() != config.ID || decoded.Config.GetProjectId() != config.ProjectID || decoded.Config.GetKey() != config.Key {
+	if decoded.Config.GetId() != config.ID || decoded.Config.GetProjectID() != config.ProjectID || decoded.Config.GetKey() != config.Key {
 		return "", fmt.Errorf("released runtime snapshot scope does not match config")
 	}
 	return decoded.Config.GetValue(), nil
-}
-
-func contentCacheKey(configID int64, configKey string, runtimeVersion int64) string {
-	return "runtime:scoped-config:" + strconv.FormatInt(configID, 10) + ":" + configKey + ":" + strconv.FormatInt(runtimeVersion, 10)
 }

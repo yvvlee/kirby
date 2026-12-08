@@ -8,6 +8,8 @@ linters:
     - gocognit
     - gocyclo
     - gosec
+    - inamedparam
+    - loggercheck
     - nestif
     - revive
   disable:
@@ -35,6 +37,15 @@ linters:
       min-complexity: 5
     revive:
       rules:
+        - name: argument-limit
+          arguments: [5]
+        - name: exported
+          arguments:
+            - check-private-receivers
+            - disable-stuttering-check
+            - disable-checks-on-constants
+            - disable-checks-on-variables
+            - disable-checks-on-types
         - name: unused-parameter
           disabled: true
         - name: dot-imports
@@ -45,16 +56,11 @@ linters:
     staticcheck:
       checks:
         - all
+        # Preserve the prior package-comment exemption; function docs use revive/exported.
+        - -ST1000
   exclusions:
-    rules:
-      # These declarations implement the published protobuf RPC interface.
-      - path: internal/service/api_key\.go
-        linters:
-          - staticcheck
-        text: '^ST1003: method (ListProjectApiKeys|CreateProjectApiKey|RotateProjectApiKey|RevokeProjectApiKey) should be '
     generated: lax
     presets:
-      - comments
       - common-false-positives
       - legacy
       - std-error-handling

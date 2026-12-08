@@ -7,6 +7,7 @@ import (
 	commonv1 "github.com/yvvlee/kirby/server/api/common"
 	"github.com/yvvlee/kirby/server/internal/converter"
 	"github.com/yvvlee/kirby/server/internal/entity"
+	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
@@ -16,9 +17,9 @@ type StructureLogic struct {
 	structures   repository.StructureRepository
 	configs      repository.ConfigRepository
 	enums        repository.ConfigEnumRepository
-	permissions  environmentPermissionChecker
+	permissions  permission.Authorizer
 	audits       repository.AuditLogRepository
-	transactions TransactionRunner
+	transactions infra.Transactor
 }
 
 // NewStructureLogic creates StructureLogic with its configuration dependencies.
@@ -26,13 +27,15 @@ type StructureLogic struct {
 // Parameters: structures locks and reconciles structure definitions; configs reads and writes configuration rows; enums locks and reconciles enum definitions; permissions checks the caller permissions; audits records successful changes in the transaction; transactions commits state changes and audit events together.
 // Returns: *StructureLogic.
 // Throws: none.
+//
+//revive:disable-next-line:argument-limit Wire constructors list their injected dependencies explicitly.
 func NewStructureLogic(
 	structures repository.StructureRepository,
 	configs repository.ConfigRepository,
 	enums repository.ConfigEnumRepository,
-	permissions environmentPermissionChecker,
+	permissions permission.Authorizer,
 	audits repository.AuditLogRepository,
-	transactions TransactionRunner,
+	transactions infra.Transactor,
 ) *StructureLogic {
 	return &StructureLogic{
 		structures:   structures,
@@ -127,7 +130,11 @@ type structureUpdateOperation struct {
 	contentJSON string
 }
 
-func (l *StructureLogic) prepareUpdate(ctx context.Context, actor permission.Actor, input *entity.UpdateStructureParam) (structureUpdateOperation, error) {
+func (l *StructureLogic) prepareUpdate(
+	ctx context.Context,
+	actor permission.Actor,
+	input *entity.UpdateStructureParam,
+) (structureUpdateOperation, error) {
 	if err := l.permissions.Require(ctx, actor.UserID, input.EnvironmentID, permission.StructureWrite); err != nil {
 		return structureUpdateOperation{}, err
 	}
@@ -173,7 +180,12 @@ func structureForUpdate(config *model.Config, structures []*commonv1.Structure, 
 	return locked, nil
 }
 
-func validateStructureReplacement(structures []*commonv1.Structure, enums []*commonv1.ConfigEnum, locked *commonv1.Structure, input *entity.UpdateStructureParam) error {
+func validateStructureReplacement(
+	structures []*commonv1.Structure,
+	enums []*commonv1.ConfigEnum,
+	locked *commonv1.Structure,
+	input *entity.UpdateStructureParam,
+) error {
 	candidate, err := structureUpdateCandidate(locked, input)
 	if err != nil {
 		return err
@@ -191,7 +203,7 @@ func validateStructureReplacement(structures []*commonv1.Structure, enums []*com
 func structureUpdateCandidate(locked *commonv1.Structure, input *entity.UpdateStructureParam) (*commonv1.Structure, error) {
 	return &commonv1.Structure{
 		Id:          locked.Id,
-		ConfigId:    locked.ConfigId,
+		ConfigID:    locked.ConfigID,
 		Key:         input.Key,
 		Name:        input.Name,
 		Description: input.Description,
@@ -297,7 +309,10 @@ func (l *StructureLogic) Delete(ctx context.Context, actor permission.Actor, env
 }
 
 // lockedResources uses the same order as config and enum writes.
-func (l *StructureLogic) lockedResources(ctx context.Context, environmentID, configID int64) (*model.Config, []*commonv1.Structure, []*commonv1.ConfigEnum, error) {
+func (l *StructureLogic) lockedResources(
+	ctx context.Context,
+	environmentID, configID int64,
+) (*model.Config, []*commonv1.Structure, []*commonv1.ConfigEnum, error) {
 	resources := configResources{
 		configs:    l.configs,
 		structures: l.structures,

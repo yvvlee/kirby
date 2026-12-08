@@ -41,12 +41,12 @@ type UserRepositoryImpl struct {
 
 // NewUserRepository binds the UserRepository to the application database.
 //
-// Parameters: storage supplies the shared CoreDB engine and its transaction context.
+// Parameters: db supplies the shared database engine and its transaction context.
 // Returns: the configured UserRepository.
 // Throws: none.
-func NewUserRepository(storage *infra.Storage) *UserRepositoryImpl {
+func NewUserRepository(db *infra.DB) *UserRepositoryImpl {
 	return &UserRepositoryImpl{
-		Repository: storage.CoreDB.Repository[*model.User](),
+		Repository: db.Repository[*model.User](),
 	}
 }
 

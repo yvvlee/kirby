@@ -8,6 +8,7 @@ import (
 
 	adminv1 "github.com/yvvlee/kirby/server/api/admin"
 	"github.com/yvvlee/kirby/server/internal/converter"
+	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
@@ -16,7 +17,7 @@ import (
 type ProjectMemberLogic struct {
 	members      repository.ProjectMemberRepository
 	users        repository.UserRepository
-	transactions TransactionRunner
+	transactions infra.Transactor
 	projects     repository.ProjectRepository
 }
 
@@ -25,7 +26,12 @@ type ProjectMemberLogic struct {
 // Parameters: dependencies or request context and project-scoped input.
 // Returns: the requested result or an authorization or persistence error.
 // Throws: none; errors are returned.
-func NewProjectMemberLogic(members repository.ProjectMemberRepository, users repository.UserRepository, transactions TransactionRunner, projects repository.ProjectRepository) *ProjectMemberLogic {
+func NewProjectMemberLogic(
+	members repository.ProjectMemberRepository,
+	users repository.UserRepository,
+	transactions infra.Transactor,
+	projects repository.ProjectRepository,
+) *ProjectMemberLogic {
 	return &ProjectMemberLogic{
 		members:      members,
 		users:        users,
@@ -55,10 +61,10 @@ func (s *ProjectMemberLogic) actorRole(ctx context.Context, projectID int64) (pe
 // Returns: the requested result or an authorization or persistence error.
 // Throws: none; errors are returned.
 func (s *ProjectMemberLogic) ListProjectMembers(ctx context.Context, req *adminv1.ProjectScopeRequest) (*adminv1.ListProjectMembersReply, error) {
-	if _, err := s.actorRole(ctx, req.ProjectId); err != nil {
+	if _, err := s.actorRole(ctx, req.ProjectID); err != nil {
 		return nil, err
 	}
-	items, err := s.members.List(ctx, req.ProjectId)
+	items, err := s.members.List(ctx, req.ProjectID)
 	if err != nil {
 		return nil, err
 	}
@@ -88,14 +94,14 @@ func (s *ProjectMemberLogic) mutateAddProjectMember(ctx context.Context, req *ad
 	if err != nil {
 		return nil, err
 	}
-	role, err := s.actorRole(ctx, req.ProjectId)
+	role, err := s.actorRole(ctx, req.ProjectID)
 	if err != nil {
 		return nil, err
 	}
 	if !permission.CanGrant(role, permission.ProjectRole(req.Role)) {
 		return nil, permission.ErrForbidden
 	}
-	user, err := s.users.Get(ctx, req.UserId)
+	user, err := s.users.Get(ctx, req.UserID)
 	if err != nil {
 		return nil, err
 	}
@@ -106,8 +112,8 @@ func (s *ProjectMemberLogic) mutateAddProjectMember(ctx context.Context, req *ad
 		return nil, permission.ErrForbidden
 	}
 	err = writeModel("project member", s.members.Insert, ctx, &model.ProjectMember{
-		ProjectID: req.ProjectId,
-		UserID:    req.UserId,
+		ProjectID: req.ProjectID,
+		UserID:    req.UserID,
 		Role:      req.Role,
 		CreatedBy: actor.UserID,
 	})
@@ -124,8 +130,11 @@ func (s *ProjectMemberLogic) mutateAddProjectMember(ctx context.Context, req *ad
 	}, nil
 }
 
-func (s *ProjectMemberLogic) mutateUpdateProjectMemberRole(ctx context.Context, req *adminv1.UpdateProjectMemberRoleRequest) (*adminv1.ProjectMemberReply, error) {
-	role, err := s.actorRole(ctx, req.ProjectId)
+func (s *ProjectMemberLogic) mutateUpdateProjectMemberRole(
+	ctx context.Context,
+	req *adminv1.UpdateProjectMemberRoleRequest,
+) (*adminv1.ProjectMemberReply, error) {
+	role, err := s.actorRole(ctx, req.ProjectID)
 	if err != nil {
 		return nil, err
 	}
@@ -135,7 +144,7 @@ func (s *ProjectMemberLogic) mutateUpdateProjectMemberRole(ctx context.Context, 
 	if req.Role == string(permission.ProjectRoleOwner) && role != permission.ProjectRoleOwner {
 		return nil, permission.ErrForbidden
 	}
-	target, err := s.members.Get(ctx, req.ProjectId, req.UserId)
+	target, err := s.members.Get(ctx, req.ProjectID, req.UserID)
 	if err != nil {
 		return nil, err
 	}
@@ -146,7 +155,7 @@ func (s *ProjectMemberLogic) mutateUpdateProjectMemberRole(ctx context.Context, 
 		return nil, permission.ErrForbidden
 	}
 	if target.Role == "OWNER" && req.Role != "OWNER" {
-		owners, err := s.members.CountOwners(ctx, req.ProjectId)
+		owners, err := s.members.CountOwners(ctx, req.ProjectID)
 		if err != nil {
 			return nil, err
 		}
@@ -158,7 +167,7 @@ func (s *ProjectMemberLogic) mutateUpdateProjectMemberRole(ctx context.Context, 
 	if err := writeModel("project member", s.members.Update, ctx, target); err != nil {
 		return nil, err
 	}
-	user, err := s.users.Get(ctx, req.UserId)
+	user, err := s.users.Get(ctx, req.UserID)
 	if err != nil {
 		return nil, err
 	}
@@ -176,11 +185,11 @@ func (s *ProjectMemberLogic) mutateUpdateProjectMemberRole(ctx context.Context, 
 }
 
 func (s *ProjectMemberLogic) mutateRemoveProjectMember(ctx context.Context, req *adminv1.ProjectMemberTargetRequest) (*emptypb.Empty, error) {
-	role, err := s.actorRole(ctx, req.ProjectId)
+	role, err := s.actorRole(ctx, req.ProjectID)
 	if err != nil {
 		return nil, err
 	}
-	target, err := s.members.Get(ctx, req.ProjectId, req.UserId)
+	target, err := s.members.Get(ctx, req.ProjectID, req.UserID)
 	if err != nil {
 		return nil, err
 	}
@@ -191,7 +200,7 @@ func (s *ProjectMemberLogic) mutateRemoveProjectMember(ctx context.Context, req 
 		return nil, permission.ErrForbidden
 	}
 	if target.Role == string(permission.ProjectRoleOwner) {
-		owners, err := s.members.CountOwners(ctx, req.ProjectId)
+		owners, err := s.members.CountOwners(ctx, req.ProjectID)
 		if err != nil {
 			return nil, err
 		}
@@ -213,7 +222,7 @@ func (s *ProjectMemberLogic) mutateRemoveProjectMember(ctx context.Context, req 
 func (s *ProjectMemberLogic) AddProjectMember(ctx context.Context, req *adminv1.AddProjectMemberRequest) (*adminv1.ProjectMemberReply, error) {
 	var result *adminv1.ProjectMemberReply
 	err := s.transactions.TX(ctx, func(txctx context.Context) error {
-		scope, err := s.projects.LockByID(txctx, 0, req.ProjectId)
+		scope, err := s.projects.LockByID(txctx, 0, req.ProjectID)
 		if err != nil {
 			return err
 		}
@@ -231,10 +240,13 @@ func (s *ProjectMemberLogic) AddProjectMember(ctx context.Context, req *adminv1.
 // Parameters: dependencies or request context and project-scoped input.
 // Returns: the requested result or an authorization or persistence error.
 // Throws: none; errors are returned.
-func (s *ProjectMemberLogic) UpdateProjectMemberRole(ctx context.Context, req *adminv1.UpdateProjectMemberRoleRequest) (*adminv1.ProjectMemberReply, error) {
+func (s *ProjectMemberLogic) UpdateProjectMemberRole(
+	ctx context.Context,
+	req *adminv1.UpdateProjectMemberRoleRequest,
+) (*adminv1.ProjectMemberReply, error) {
 	var result *adminv1.ProjectMemberReply
 	err := s.transactions.TX(ctx, func(txctx context.Context) error {
-		scope, err := s.projects.LockByID(txctx, 0, req.ProjectId)
+		scope, err := s.projects.LockByID(txctx, 0, req.ProjectID)
 		if err != nil {
 			return err
 		}
@@ -255,7 +267,7 @@ func (s *ProjectMemberLogic) UpdateProjectMemberRole(ctx context.Context, req *a
 func (s *ProjectMemberLogic) RemoveProjectMember(ctx context.Context, req *adminv1.ProjectMemberTargetRequest) (*emptypb.Empty, error) {
 	var result *emptypb.Empty
 	err := s.transactions.TX(ctx, func(txctx context.Context) error {
-		scope, err := s.projects.LockByID(txctx, 0, req.ProjectId)
+		scope, err := s.projects.LockByID(txctx, 0, req.ProjectID)
 		if err != nil {
 			return err
 		}
@@ -273,8 +285,11 @@ func (s *ProjectMemberLogic) RemoveProjectMember(ctx context.Context, req *admin
 // Parameters: dependencies or request context and project-scoped input.
 // Returns: the requested result or an authorization or persistence error.
 // Throws: none; errors are returned.
-func (s *ProjectMemberLogic) SearchProjectUsers(ctx context.Context, req *adminv1.SearchProjectUsersRequest) (*adminv1.SearchProjectUsersReply, error) {
-	role, err := s.actorRole(ctx, req.ProjectId)
+func (s *ProjectMemberLogic) SearchProjectUsers(
+	ctx context.Context,
+	req *adminv1.SearchProjectUsersRequest,
+) (*adminv1.SearchProjectUsersReply, error) {
+	role, err := s.actorRole(ctx, req.ProjectID)
 	if err != nil {
 		return nil, err
 	}

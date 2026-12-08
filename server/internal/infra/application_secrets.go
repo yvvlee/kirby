@@ -12,11 +12,11 @@ import (
 // the authentication managers are constructed. Missing keys are never replaced
 // at startup because doing so would invalidate existing credentials.
 //
-// Parameters: ctx controls the database read; store has initialized its schema.
+// Parameters: ctx controls the database read; db has initialized its schema.
 // Returns: the persisted installation secrets, or a missing/corrupt data error.
 // Throws: none.
-func ProvideApplicationSecrets(ctx context.Context, store *Storage) (*model.ApplicationSecrets, error) {
-	secrets, err := store.CoreDB.Repository[*model.ApplicationSecrets]().Get(ctx, int64(1))
+func ProvideApplicationSecrets(ctx context.Context, db *DB) (*model.ApplicationSecrets, error) {
+	secrets, err := db.Repository[*model.ApplicationSecrets]().Get(ctx, int64(1))
 	if err != nil {
 		return nil, fmt.Errorf("load application secrets: %w", err)
 	}

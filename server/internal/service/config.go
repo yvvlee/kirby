@@ -47,8 +47,8 @@ func (s *ConfigService) CreateConfig(ctx context.Context, request *adminv1.Creat
 	}
 	item, err := s.configLogic.Create(ctx, &entity.CreateConfigParam{
 		Actor:         actor,
-		EnvironmentID: request.EnvironmentId,
-		ProjectID:     request.ProjectId,
+		EnvironmentID: request.EnvironmentID,
+		ProjectID:     request.ProjectID,
 		Key:           request.Key,
 		Description:   request.Description,
 	})
@@ -70,7 +70,7 @@ func (s *ConfigService) UpdateConfig(ctx context.Context, request *adminv1.Updat
 	}
 	item, err := s.configLogic.Update(ctx, &entity.UpdateConfigParam{
 		Actor:         actor,
-		EnvironmentID: request.EnvironmentId,
+		EnvironmentID: request.EnvironmentID,
 		ConfigID:      request.Id,
 		Description:   request.Description,
 		FieldType:     request.Type,
@@ -95,7 +95,7 @@ func (s *ConfigService) UpdateConfigValue(ctx context.Context, request *adminv1.
 	}
 	item, err := s.configLogic.UpdateValue(ctx, &entity.UpdateConfigValueParam{
 		Actor:         actor,
-		EnvironmentID: request.EnvironmentId,
+		EnvironmentID: request.EnvironmentID,
 		ConfigID:      request.Id,
 		Value:         request.Value,
 		Version:       int64(request.Version),
@@ -118,9 +118,9 @@ func (s *ConfigService) ListConfig(ctx context.Context, request *adminv1.ListCon
 	}
 	items, err := s.configLogic.List(ctx, &entity.ListConfigParam{
 		Actor:         actor,
-		EnvironmentID: request.EnvironmentId,
+		EnvironmentID: request.EnvironmentID,
 		Filter: repository.ConfigFilter{
-			ProjectID:  request.ProjectId,
+			ProjectID:  request.ProjectID,
 			ProjectKey: request.ProjectKey,
 			Key:        request.Key,
 		},
@@ -141,7 +141,7 @@ func (s *ConfigService) DeleteConfig(ctx context.Context, request *adminv1.Confi
 	if err != nil {
 		return nil, apiError(err)
 	}
-	if err := s.configLogic.Delete(ctx, actor, request.EnvironmentId, request.Id); err != nil {
+	if err := s.configLogic.Delete(ctx, actor, request.EnvironmentID, request.Id); err != nil {
 		return nil, apiError(err)
 	}
 	return &emptypb.Empty{}, nil
@@ -157,7 +157,7 @@ func (s *ConfigService) ConfigDetail(ctx context.Context, request *adminv1.Confi
 	if err != nil {
 		return nil, apiError(err)
 	}
-	item, tree, err := s.configLogic.Detail(ctx, actor, request.EnvironmentId, request.Id)
+	item, tree, err := s.configLogic.Detail(ctx, actor, request.EnvironmentID, request.Id)
 	if err != nil {
 		return nil, apiError(err)
 	}

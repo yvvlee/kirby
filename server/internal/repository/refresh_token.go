@@ -32,12 +32,12 @@ type RefreshTokenRepositoryImpl struct {
 
 // NewRefreshTokenRepository binds the RefreshTokenRepository to the application database.
 //
-// Parameters: storage supplies the shared CoreDB engine and its transaction context.
+// Parameters: db supplies the shared database engine and its transaction context.
 // Returns: the configured RefreshTokenRepository.
 // Throws: none.
-func NewRefreshTokenRepository(storage *infra.Storage) *RefreshTokenRepositoryImpl {
+func NewRefreshTokenRepository(db *infra.DB) *RefreshTokenRepositoryImpl {
 	return &RefreshTokenRepositoryImpl{
-		Repository: storage.CoreDB.Repository[*model.RefreshToken](),
+		Repository: db.Repository[*model.RefreshToken](),
 	}
 }
 

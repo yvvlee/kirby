@@ -1,4 +1,4 @@
-package kirby
+package main
 
 import (
 	"context"

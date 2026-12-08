@@ -5,24 +5,21 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"go.uber.org/mock/gomock"
 
 	"github.com/yvvlee/kirby/server/internal/entity"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
+	"github.com/yvvlee/kirby/server/internal/permission/mock_permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
+	"github.com/yvvlee/kirby/server/internal/repository/mock_repository"
 )
 
-type scopedConfigReader struct {
-	repository.ConfigRepository
+type scopedConfigReaderFixture struct {
+	*mock_repository.MockConfigRepository
+
 	environmentID int64
 	item          *model.Config
-}
-
-func (r scopedConfigReader) FindByID(_ context.Context, environmentID, id int64) (*model.Config, error) {
-	if environmentID != r.environmentID || id != r.item.ID {
-		return nil, nil
-	}
-	return r.item, nil
 }
 
 func TestChildCRUDRejectsForeignEnvironmentBeforeWrites(t *testing.T) {
@@ -43,7 +40,7 @@ func assertForeignChildCRUDRejected(t *testing.T, foreignProject bool) {
 		projectID = 2
 	}
 	order := []string{}
-	configs := scopedConfigReader{
+	configs := &scopedConfigReaderFixture{
 		environmentID: 2,
 		item: &model.Config{
 			Meta: model.Meta{
@@ -53,7 +50,7 @@ func assertForeignChildCRUDRejected(t *testing.T, foreignProject bool) {
 			EnvironmentID: 2,
 		},
 	}
-	structures := &structureRepositoryFake{
+	structures := &structureRepositoryFixture{
 		order: &order,
 		item: &model.Structure{
 			Meta: model.Meta{
@@ -62,7 +59,7 @@ func assertForeignChildCRUDRejected(t *testing.T, foreignProject bool) {
 			ConfigID: 7,
 		},
 	}
-	enums := &enumRepositoryFake{
+	enums := &enumRepositoryFixture{
 		order: &order,
 		item: &model.ConfigEnum{
 			Meta: model.Meta{
@@ -71,8 +68,25 @@ func assertForeignChildCRUDRejected(t *testing.T, foreignProject bool) {
 			ConfigID: 7,
 		},
 	}
-	structureLogic := NewStructureLogic(structures, configs, enums, structureAuthorizerFake{}, nil, directTransactions{})
-	enumLogic := NewEnumLogic(enums, configs, structures, enumAuthorizerFake{}, nil, directTransactions{})
+
+	container1 := newTestContainer(t)
+
+	structures.configure(t, container1.StructureLogic.structures.(*mock_repository.MockStructureRepository))
+	configs.configure(t, container1.StructureLogic.configs.(*mock_repository.MockConfigRepository))
+	enums.configure(t, container1.StructureLogic.enums.(*mock_repository.MockConfigEnumRepository))
+	(&structureAuthorizerFixture{}).configure(t, container1.StructureLogic.permissions.(*mock_permission.MockAuthorizer))
+	container1.injectDirectTransactions()
+	structureLogic := container1.StructureLogic
+
+	container2 := newTestContainer(t)
+
+	enums.configure(t, container2.EnumLogic.enums.(*mock_repository.MockConfigEnumRepository))
+	configs.configure(t, container2.EnumLogic.configs.(*mock_repository.MockConfigRepository))
+	structures.configure(t, container2.EnumLogic.structures.(*mock_repository.MockStructureRepository))
+	(&enumAuthorizerFixture{}).configure(t, container2.EnumLogic.permissions.(*mock_permission.MockAuthorizer))
+	container2.injectDirectTransactions()
+	enumLogic := container2.EnumLogic
+
 	actor := permission.Actor{
 		UserID: 1,
 	}
@@ -103,11 +117,11 @@ func TestStructureUpdateRejectsStaleVersionBeforeMutation(t *testing.T) {
 		ConfigID: 7,
 		Name:     "original",
 	}
-	structures := &structureRepositoryFake{
+	structures := &structureRepositoryFixture{
 		order: &order,
 		item:  item,
 	}
-	configs := scopedConfigReader{
+	configs := &scopedConfigReaderFixture{
 		environmentID: 1,
 		item: &model.Config{
 			Meta: model.Meta{
@@ -115,10 +129,12 @@ func TestStructureUpdateRejectsStaleVersionBeforeMutation(t *testing.T) {
 			},
 		},
 	}
-	l := &StructureLogic{
-		structures: structures,
-		configs:    configs,
-	}
+	container := newTestContainer(t)
+
+	structures.configure(t, container.StructureLogic.structures.(*mock_repository.MockStructureRepository))
+	configs.configure(t, container.StructureLogic.configs.(*mock_repository.MockConfigRepository))
+	l := container.StructureLogic
+
 	err := l.saveUpdate(context.Background(), permission.Actor{}, 1, structureUpdateOperation{
 		input: &entity.UpdateStructureParam{
 			StructureID: 8,
@@ -155,4 +171,15 @@ func TestDefaultEnvironmentGrants(t *testing.T) {
 		}
 		require.Equal(t, names, actual)
 	}
+}
+func (state *scopedConfigReaderFixture) configure(t *testing.T, m *mock_repository.MockConfigRepository) {
+	t.Helper()
+
+	state.MockConfigRepository = m
+	m.EXPECT().FindByID(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, environmentID, id int64) (*model.Config, error) {
+		if environmentID != state.environmentID || id != state.item.ID {
+			return nil, nil
+		}
+		return state.item, nil
+	}).AnyTimes()
 }

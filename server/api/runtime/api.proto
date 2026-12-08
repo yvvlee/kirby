@@ -7,19 +7,27 @@ import "validate/validate.proto";
 
 option go_package = "github.com/yvvlee/kirby/server/api/runtime;runtimev1";
 
+// Runtime access to published configurations.
 service Api {
+  // Reads the published configuration for a runtime API key.
   rpc Config(ConfigRequest) returns (ConfigReply) {
     option (google.api.http) = {get: "/v1/config"};
   }
 }
 
+// Parameters for config.
 message ConfigRequest {
-  reserved 1;
-  reserved "project";
-  string key = 2 [(validate.rules).string = {min_len: 1, max_len: 64}];
+  // Stable key used to address the resource.
+  string key = 1 [(validate.rules).string = {
+    min_len: 1
+    max_len: 64
+  }];
 }
 
+// Result of config.
 message ConfigReply {
+  // Serialized configuration or snapshot content.
   string content = 1;
+  // Published configuration revision used by runtime clients.
   uint64 version = 2;
 }

@@ -50,9 +50,9 @@ func (s *SnapshotService) CreateSnapshot(ctx context.Context, request *adminv1.C
 	}
 	item, err := s.snapshotLogic.Create(ctx, &entity.CreateSnapshotParam{
 		Actor:         actor,
-		EnvironmentID: request.EnvironmentId,
-		ProjectID:     request.ProjectId,
-		ConfigID:      request.ConfigId,
+		EnvironmentID: request.EnvironmentID,
+		ProjectID:     request.ProjectID,
+		ConfigID:      request.ConfigID,
 		Description:   request.Description,
 		Tags:          request.Tags,
 	})
@@ -72,7 +72,7 @@ func (s *SnapshotService) PreviewCreatingSnapshot(ctx context.Context, request *
 	if err != nil {
 		return nil, apiError(err)
 	}
-	content, err := s.snapshotLogic.Preview(ctx, actor, request.EnvironmentId, request.ConfigId)
+	content, err := s.snapshotLogic.Preview(ctx, actor, request.EnvironmentID, request.ConfigID)
 	if err != nil {
 		return nil, apiError(err)
 	}
@@ -89,7 +89,7 @@ func (s *SnapshotService) DeleteSnapshot(ctx context.Context, request *adminv1.S
 	if err != nil {
 		return nil, apiError(err)
 	}
-	if err := s.snapshotLogic.Delete(ctx, actor, request.EnvironmentId, request.Id); err != nil {
+	if err := s.snapshotLogic.Delete(ctx, actor, request.EnvironmentID, request.Id); err != nil {
 		return nil, apiError(err)
 	}
 	return &emptypb.Empty{}, nil
@@ -105,7 +105,7 @@ func (s *SnapshotService) GetSnapshot(ctx context.Context, request *adminv1.Snap
 	if err != nil {
 		return nil, apiError(err)
 	}
-	item, err := s.snapshotLogic.Get(ctx, actor, request.EnvironmentId, request.Id)
+	item, err := s.snapshotLogic.Get(ctx, actor, request.EnvironmentID, request.Id)
 	if err != nil {
 		return nil, apiError(err)
 	}
@@ -124,8 +124,8 @@ func (s *SnapshotService) LoadSnapshot(ctx context.Context, request *adminv1.Loa
 	}
 	item, err := s.snapshotLogic.Load(ctx, &entity.LoadSnapshotParam{
 		Actor:         actor,
-		EnvironmentID: request.EnvironmentId,
-		ConfigID:      request.ConfigId,
+		EnvironmentID: request.EnvironmentID,
+		ConfigID:      request.ConfigID,
 		SnapshotID:    request.Id,
 	})
 	if err != nil {
@@ -144,7 +144,7 @@ func (s *SnapshotService) CurrentSnapshot(ctx context.Context, request *adminv1.
 	if err != nil {
 		return nil, apiError(err)
 	}
-	item, err := s.snapshotLogic.Current(ctx, actor, request.EnvironmentId, request.ConfigId)
+	item, err := s.snapshotLogic.Current(ctx, actor, request.EnvironmentID, request.ConfigID)
 	if err != nil {
 		return nil, apiError(err)
 	}
@@ -161,7 +161,7 @@ func (s *SnapshotService) ReleasedSnapshot(ctx context.Context, request *adminv1
 	if err != nil {
 		return nil, apiError(err)
 	}
-	item, err := s.snapshotLogic.Released(ctx, actor, request.EnvironmentId, request.ConfigId)
+	item, err := s.snapshotLogic.Released(ctx, actor, request.EnvironmentID, request.ConfigID)
 	if err != nil {
 		return nil, apiError(err)
 	}
@@ -193,9 +193,9 @@ func (s *SnapshotService) ListSnapshot(ctx context.Context, request *adminv1.Lis
 	pageLimit := int(limit)
 	page, err := s.snapshotLogic.List(ctx, &entity.ListSnapshotParam{
 		Actor:         actor,
-		EnvironmentID: request.EnvironmentId,
-		ProjectID:     request.ProjectId,
-		ConfigID:      request.ConfigId,
+		EnvironmentID: request.EnvironmentID,
+		ProjectID:     request.ProjectID,
+		ConfigID:      request.ConfigID,
 		Page: repository.PageRequest{
 			Page:  int(pageNumber),
 			Limit: pageLimit,

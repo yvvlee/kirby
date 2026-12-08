@@ -33,16 +33,6 @@ var (
 	ErrDependency      = errors.New("asset dependency failed")
 )
 
-// assetAuthorizer checks the caller's role in one environment.
-type assetAuthorizer interface {
-	HasEnvironmentPermission(ctx context.Context, environmentID int64, key string) (bool, error)
-}
-
-// assetProjectScope checks that a project belongs to the selected environment.
-type assetProjectScope interface {
-	ProjectExists(ctx context.Context, environmentID int64, projectID int64) (bool, error)
-}
-
 // Policy controls accepted extensions, MIME types, and size.
 type Policy struct {
 	MaxSize        uint64
@@ -93,8 +83,8 @@ func DefaultPolicy() Policy {
 // AssetLogic coordinates authorization, project ownership, policy, and storage.
 type AssetLogic struct {
 	storage    object.ObjectStorage
-	authorizer assetAuthorizer
-	projects   assetProjectScope
+	authorizer permission.Authorizer
+	projects   repository.ProjectRepository
 	policy     Policy
 	newID      func() (string, error)
 }
@@ -105,8 +95,8 @@ type AssetLogic struct {
 // Throws: an error if the built-in upload policy is inconsistent.
 func NewAssetLogic(
 	storage object.ObjectStorage,
-	authorizer assetAuthorizer,
-	projects assetProjectScope,
+	authorizer permission.Authorizer,
+	projects repository.ProjectRepository,
 ) (*AssetLogic, error) {
 	return newLogic(storage, authorizer, projects, DefaultPolicy(), func() (string, error) {
 		value, err := uuid.NewRandom()
@@ -114,7 +104,13 @@ func NewAssetLogic(
 	})
 }
 
-func newLogic(storage object.ObjectStorage, authorizer assetAuthorizer, projects assetProjectScope, policy Policy, newID func() (string, error)) (*AssetLogic, error) {
+func newLogic(
+	storage object.ObjectStorage,
+	authorizer permission.Authorizer,
+	projects repository.ProjectRepository,
+	policy Policy,
+	newID func() (string, error),
+) (*AssetLogic, error) {
 	if err := validatePolicy(policy); err != nil {
 		return nil, err
 	}
@@ -221,18 +217,22 @@ func (l *AssetLogic) validatePublication(ctx context.Context, scope object.Objec
 }
 
 func (l *AssetLogic) requireAccess(ctx context.Context, environmentID, projectID int64) error {
-	allowed, err := l.authorizer.HasEnvironmentPermission(ctx, environmentID, PermissionAssetWrite)
+	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
 		return fmt.Errorf("%w: check environment permission: %w", ErrDependency, err)
 	}
-	if !allowed {
+	err = l.authorizer.Require(ctx, actor.UserID, environmentID, PermissionAssetWrite)
+	if errors.Is(err, permission.ErrForbidden) {
 		return fmt.Errorf("%w", ErrForbidden)
 	}
-	exists, err := l.projects.ProjectExists(ctx, environmentID, projectID)
+	if err != nil {
+		return fmt.Errorf("%w: check environment permission: %w", ErrDependency, err)
+	}
+	project, err := l.projects.FindByID(ctx, environmentID, projectID)
 	if err != nil {
 		return fmt.Errorf("%w: check project scope: %w", ErrDependency, err)
 	}
-	if !exists {
+	if project == nil {
 		return fmt.Errorf("%w", ErrProjectNotFound)
 	}
 	return nil
@@ -314,47 +314,4 @@ func validatePolicyMIMETypes(contentTypes []string) error {
 		}
 	}
 	return nil
-}
-
-type assetPermissionAdapter struct{ resolver *permission.Resolver }
-
-// HasEnvironmentPermission connects asset operations to their scoped dependencies.
-// Parameters: ctx identifies the actor; environmentID selects the scope; key is the permission.
-// Returns: whether the actor has the permission.
-// Throws: identity or permission resolution errors.
-func (a assetPermissionAdapter) HasEnvironmentPermission(ctx context.Context, environmentID int64, key string) (bool, error) {
-	actor, err := permission.ActorFromContext(ctx)
-	if err != nil {
-		return false, err
-	}
-	err = a.resolver.Require(ctx, actor.UserID, environmentID, key)
-	if errors.Is(err, permission.ErrForbidden) {
-		return false, nil
-	}
-	return err == nil, err
-}
-
-type projectScope struct {
-	projects repository.ProjectRepository
-}
-
-// ProjectExists connects asset operations to their scoped dependencies.
-// Parameters: ctx controls the lookup; environmentID and projectID identify the scope.
-// Returns: whether an active project exists in that scope.
-// Throws: database errors; a missing project returns false.
-func (p projectScope) ProjectExists(ctx context.Context, environmentID, projectID int64) (bool, error) {
-	project, err := p.projects.FindByID(ctx, environmentID, projectID)
-	return project != nil, err
-}
-
-// ProvideAssetLogic connects asset operations to their scoped dependencies.
-// Parameters: objects stores uploads; resolver authorizes actors; projects verifies project ownership.
-// Returns: the asset logic with adapters bound to the shared authorization and repository implementations.
-// Throws: upload policy construction errors.
-func ProvideAssetLogic(
-	objects object.ObjectStorage,
-	resolver *permission.Resolver,
-	projects repository.ProjectRepository,
-) (*AssetLogic, error) {
-	return NewAssetLogic(objects, assetPermissionAdapter{resolver: resolver}, projectScope{projects: projects})
 }

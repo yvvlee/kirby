@@ -95,8 +95,8 @@ func loadInstallationSecrets(t *testing.T, ctx context.Context, driver, dsn stri
 	engine, err := lorm.NewEngineContext(ctx, driver, dsn, lorm.WithLogger(nil))
 	require.NoError(t, err)
 	defer engine.Close()
-	secrets, err := ProvideApplicationSecrets(ctx, &Storage{
-		CoreDB: engine,
+	secrets, err := ProvideApplicationSecrets(ctx, &DB{
+		Engine: engine,
 	})
 	require.NoError(t, err)
 	return secrets
