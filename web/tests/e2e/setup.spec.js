@@ -20,15 +20,15 @@ test('creates the first administrator in an empty installation and logs in', asy
   expect(initialStatus.ok()).toBeTruthy()
   expect(await initialStatus.json()).toEqual({ initialized: false })
 
-  await page.goto('/login')
+  await page.goto('/#/login')
   await expect(page).toHaveURL(/\/setup$/)
   await expect(page.getByRole('heading', { name: '创建初始管理员' })).toBeVisible()
-  await page.goto('/system/users')
+  await page.goto('/#/system/users')
   await expect(page).toHaveURL(/\/setup$/)
   await expect(page.getByRole('heading', { name: '创建初始管理员' })).toBeVisible()
 
   const competingPage = await page.context().newPage()
-  await competingPage.goto('/setup')
+  await competingPage.goto('/#/setup')
   await expect(competingPage.getByRole('heading', { name: '创建初始管理员' })).toBeVisible()
 
   const createResponse = page.waitForResponse((response) =>
@@ -59,7 +59,7 @@ test('creates the first administrator in an empty installation and logs in', asy
     exact: true,
   })).toBeVisible()
 
-  await page.goto('/setup')
+  await page.goto('/#/setup')
   await expect(page).toHaveURL(/\/projects$/)
   await expect(page.getByRole('heading', {
     name: '项目',
@@ -68,7 +68,7 @@ test('creates the first administrator in an empty installation and logs in', asy
 
   const anonymousPage = await browser.newPage()
   const origin = new URL(page.url()).origin
-  await anonymousPage.goto(`${origin}/setup`)
+  await anonymousPage.goto(`${origin}/#/setup`)
   await expect(anonymousPage).toHaveURL(/\/login$/)
   await expect(anonymousPage.getByRole('heading', { name: '登录配置管理平台' })).toBeVisible()
   await anonymousPage.close()

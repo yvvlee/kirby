@@ -6,7 +6,7 @@ import { getApiErrorMessage } from '@/api/errors'
 import { useTranslation } from '@/i18n'
 
 type Settings = {
-  allow_self_registration: boolean
+  allowSelfRegistration: boolean
 }
 export default function SystemSettingsPage() {
   const { t } = useTranslation()
@@ -40,7 +40,7 @@ export default function SystemSettingsPage() {
         autoComplete="off"
       >
         <Form.Item
-          name="allow_self_registration"
+          name="allowSelfRegistration"
           label={t('允许自行注册')}
           valuePropName="checked"
           extra={t('关闭时只能由管理员创建账号。开启后，项目管理员也可以生成邀请链接。')}

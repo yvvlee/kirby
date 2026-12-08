@@ -2,6 +2,7 @@
 set -eu
 
 repo_dir=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
+make -C "$repo_dir/server" generate
 work_dir=$(mktemp -d "${TMPDIR:-/tmp}/kirby-ci-integration.XXXXXX")
 config_file="$work_dir/config.yaml"
 backend_log="$work_dir/backend.log"
@@ -41,14 +42,12 @@ database:
   max_open_conns: 20
   max_idle_conns: 5
   conn_max_lifetime: 300000
-cache:
-  driver: redis
-  redis:
-    address: "$redis_address"
-    username: ""
-    password: ""
-    db: 0
-    key_prefix: "kirby-ci:"
+redis:
+  address: "$redis_address"
+  username: ""
+  password: ""
+  db: 0
+  key_prefix: "kirby-ci:"
 jwt:
   issuer: kirby-e2e
   access_ttl: 900000
@@ -66,7 +65,7 @@ log:
   level: info
 EOF
 
-(cd "$repo_dir/server" && go build -trimpath -o "$work_dir/kirby" .)
+(cd "$repo_dir/server" && go build -trimpath -o "$work_dir/kirby" ./cmd/kirby)
 (cd "$repo_dir/web" && npm run build)
 KIRBY_CONFIG_PATH="$config_file" "$work_dir/kirby" serve --web-root "$repo_dir/web/dist" \
   > "$backend_log" 2>&1 &
@@ -87,7 +86,7 @@ wait_for_url() {
 }
 
 wait_for_url "http://127.0.0.1:$http_port/readyz" "Kirby server"
-wait_for_url "http://127.0.0.1:$http_port/login" "Kirby web application"
+wait_for_url "http://127.0.0.1:$http_port/" "Kirby web application"
 (cd "$repo_dir/web" && KIRBY_E2E_SETUP=1 \
   KIRBY_LOCAL_WEB_URL="http://127.0.0.1:$http_port" \
   npx playwright test --config tests/e2e/playwright.local.config.mjs)

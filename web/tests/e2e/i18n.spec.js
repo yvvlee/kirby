@@ -22,8 +22,8 @@ async function createEditorFixture(request, token, key) {
 
   const configReply = await request.post(`/api/admin/environments/${environmentId}/config/create`, {
     data: {
-      environment_id: environmentId,
-      project_id: project.id,
+      environmentID: environmentId,
+      projectID: project.id,
       key: 'MonacoLocaleText',
       description: 'Monaco locale test value',
     },
@@ -52,7 +52,7 @@ async function openFindWidget(page) {
 
 // Uses only the disposable server started by scripts/test-local-dev.sh.
 test('language choice persists across reloads and covers public and administrator pages', async ({ page }) => {
-  await page.goto('/login')
+  await page.goto('/#/login')
   await switchLanguage(page, 'English')
   await page.getByLabel('Username or email', { exact: true }).fill('admin')
   await page.getByLabel('Password', { exact: true }).fill('kirby-e2e-admin-password')
@@ -75,18 +75,18 @@ test('language choice persists across reloads and covers public and administrato
 })
 
 test('Monaco editor menu and find widget follow locale without losing the preview text', async ({ page, request }) => {
-  await page.goto('/login')
+  await page.goto('/#/login')
   const loginResponse = page.waitForResponse((response) => response.url().endsWith('/api/auth/login') && response.request().method() === 'POST')
   await page.getByLabel('用户名或邮箱', { exact: true }).fill('admin')
   await page.getByLabel('密码', { exact: true }).fill('kirby-e2e-admin-password')
   await page.getByRole('button', { name: /登\s*录/ }).click()
-  const token = (await (await loginResponse).json()).access_token
+  const token = (await (await loginResponse).json()).accessToken
   expect(token).toBeTruthy()
 
   const key = `MonacoLocale${Date.now()}`
   await createEditorFixture(request, token, key)
   await page.reload()
-  await page.goto('/projects')
+  await page.goto('/#/projects')
   await page.getByRole('link', { name: new RegExp(key) }).click()
   await expect(page.getByRole('button', { name: '创建配置' })).toBeVisible()
   await page.getByRole('button', { name: '查看详情', exact: true }).click()

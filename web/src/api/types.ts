@@ -19,13 +19,13 @@ export type ApiListReply<T extends ApiObject = ApiEntity> = ApiObject & {
 export type User = ApiEntity & {
   username: string
   nickname?: string
-  is_system_admin: boolean
+  isSystemAdmin: boolean
   enabled?: boolean
   version: number
 }
 
 export type Environment = ApiEntity & {
-  project_id?: Identifier
+  projectID?: Identifier
   key: string
   name: string
   description?: string

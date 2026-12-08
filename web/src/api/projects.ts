@@ -21,7 +21,7 @@ export function listProjects(
   environmentId: Identifier | null,
   filter: ApiObject = {},
 ): Promise<ApiListReply> {
-  const params = environmentId === null ? filter : { ...filter, environment_id: environmentId }
+  const params = environmentId === null ? filter : { ...filter, environmentID: environmentId }
   return client.get<ApiListReply>('/admin/projects', { params }).then(({ data }) => data)
 }
 
@@ -31,7 +31,7 @@ export function getProject(
 ): Promise<ApiEntity> {
   const request = environmentId === null
     ? client.get<ApiEntity>(`/admin/projects/${projectId}`)
-    : client.get<ApiEntity>(`/admin/projects/${projectId}`, { params: { environment_id: environmentId } })
+    : client.get<ApiEntity>(`/admin/projects/${projectId}`, { params: { environmentID: environmentId } })
   return request.then(({ data }) => data)
 }
 

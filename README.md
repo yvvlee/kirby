@@ -30,7 +30,7 @@ Engineered with a stateless Go backend and a modern React 19 administration port
 - 🎨 **Modern Administration Portal**: Built with React 19, TypeScript, and Ant Design. Features an integrated Monaco editor, JSON schema validation, and visual configuration diffs.
 - 🔒 **Fine-Grained Role-Based Access Control (RBAC)**: Fixed project-level roles (Owner, Maintainer, Member, Guest) mapped to granular environment permission matrices (Read, Write, Publish, Manage API Keys).
 - 📦 **Configuration Snapshots & Atomic Rollback**: Full draft editing, versioned snapshots, cross-environment import/export, and instant, zero-downtime rollbacks.
-- 🗄️ **S3-Compatible Asset Management**: Built-in upload tickets with same-origin reverse proxying for secure handling of static assets and configuration files.
+- 🗄️ **S3-Compatible Asset Management**: Signed direct-to-S3 browser uploads, with a same-origin read proxy or optional CDN for published assets.
 - 🌐 **Native Internationalization (i18n)**: Seamless language switching between Simplified Chinese (`zh-CN`) and English (`en-US`) across both the web UI and backend error responses.
 - 🚀 **Stateless & Production-Ready**: Single scratch-based Docker container image, automatic database schema initialization on first boot, and support for both MySQL 8.4 and PostgreSQL.
 
@@ -88,7 +88,7 @@ cp deploy/config.compose.yaml deploy/config.compose.local.yaml
 ```
 
 Once started:
-- Access the web console at `http://localhost:8000/setup` to create the initial system administrator.
+- Access the web console at `http://localhost:8000/#/setup` to create the initial system administrator.
 - Stop the stack anytime with `./scripts/compose-down.sh`.
 
 ### Option 2: Local Development from Source
@@ -108,7 +108,7 @@ cp deploy/config.local.example.yaml .local/config.yaml
 
 # 2. Start Go backend (automatically initializes database tables)
 cd server
-KIRBY_CONFIG_PATH=../.local/config.yaml go run . serve
+make dev
 
 # 3. Start React frontend development server (in another terminal)
 cd web
@@ -116,16 +116,18 @@ npm ci
 KIRBY_DEV_API_TARGET=http://127.0.0.1:8080 npm run dev
 ```
 
-Open `http://localhost:15173/setup` in your browser to complete initial setup and proceed to `/login`.
+Open `http://localhost:15173/#/setup` in your browser to complete initial setup and proceed to `/#/login`.
 
 To recover an existing administrator's password, run:
 
 ```sh
 cd server
-KIRBY_CONFIG_PATH=../.local/config.yaml go run . reset-admin-password --username admin
+make generate
+KIRBY_CONFIG_PATH=../.local/config.yaml go run ./cmd/kirby reset-admin-password --username admin
 ```
 
-The command prints a new random password after saving it successfully.
+After the transaction commits, the command emits an INFO JSON log with `username`
+and `password` fields. Use an INFO or DEBUG log level to see the generated password.
 
 ## Runtime API Usage
 

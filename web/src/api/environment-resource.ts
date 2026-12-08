@@ -28,7 +28,7 @@ export async function postEnvironmentOperation<T>(
   const id = positiveId(environmentId, 'environmentId')
   const { data } = await client.post<T>(
     `/admin/environments/${id}/${resource}/${operation}`,
-    { ...value, environment_id: environmentId },
+    { ...value, environmentID: environmentId },
   )
   return data
 }

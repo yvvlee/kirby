@@ -47,7 +47,7 @@ const authenticatedValue = {
   user: {
     id: 1,
     username: 'admin',
-    is_system_admin: true,
+    isSystemAdmin: true,
     version: 1,
   },
   authenticated: true,

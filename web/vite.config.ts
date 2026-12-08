@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { defineConfig } from 'vite'
 import type { Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+import compression from 'vite-plugin-compression'
 
 const storageBucket = process.env.KIRBY_DEV_S3_BUCKET || 'kirby'
 const apiTarget = process.env.KIRBY_DEV_API_TARGET || 'http://127.0.0.1:8000'
@@ -49,7 +50,16 @@ function isolateMonacoLocale(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [isolateMonacoLocale(), react()],
+  plugins: [
+    isolateMonacoLocale(),
+    react(),
+    compression({
+      algorithm: 'gzip',
+      threshold: 1024,
+      filter: /\.(js|mjs|json|css|html|svg)$/i,
+      deleteOriginFile: false,
+    }),
+  ],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),

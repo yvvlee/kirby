@@ -20,7 +20,7 @@ import {
 const user = {
   id: 1,
   username: 'admin',
-  is_system_admin: true,
+  isSystemAdmin: true,
   version: 1,
 }
 
@@ -60,12 +60,12 @@ afterEach(() => {
 describe('AuthProvider', () => {
   it('deduplicates bootstrap in React Strict Mode', async () => {
     const refresh = deferred<{
-      access_token: string
+      accessToken: string
       user: typeof user
     }>()
     authApi.refreshSession.mockImplementation(async () => {
       const reply = await refresh.promise
-      startAccessTokenSession(reply.access_token)
+      startAccessTokenSession(reply.accessToken)
       return reply
     })
 
@@ -78,7 +78,7 @@ describe('AuthProvider', () => {
     )
 
     expect(authApi.refreshSession).toHaveBeenCalledTimes(1)
-    refresh.resolve({ access_token: 'bootstrap-token', user })
+    refresh.resolve({ accessToken: 'bootstrap-token', user })
     await waitFor(() => {
       expect(screen.getByLabelText('认证状态')).toHaveTextContent('admin')
     })

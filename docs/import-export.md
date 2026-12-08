@@ -52,8 +52,8 @@ target configuration.
 ## HTTP endpoints
 
 ```text
-GET  /admin/environments/{source_environment_id}/snapshots/{snapshot_id}/export
-POST /admin/environments/{target_environment_id}/snapshot-imports
+GET  /admin/environments/{sourceEnvironmentID}/snapshots/{snapshotID}/export
+POST /admin/environments/{targetEnvironmentID}/snapshot-imports
 ```
 
 Both endpoints use the administrator bearer token. The protobuf source in

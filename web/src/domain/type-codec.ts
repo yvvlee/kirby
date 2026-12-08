@@ -32,14 +32,14 @@ function requireType(type: unknown): UnknownRecord {
 
 export function toEditorType(type: unknown): SchemaValueType {
   const source = requireType(type)
-  if (typeof source.base_type === 'string' && source.base_type) {
-    const baseType = API_TO_EDITOR_BASE_TYPE[source.base_type]
-    if (!baseType) throw localizedError('不支持的 API 基本类型: {{type}}', { type: source.base_type })
+  if (typeof source.baseType === 'string' && source.baseType) {
+    const baseType = API_TO_EDITOR_BASE_TYPE[source.baseType]
+    if (!baseType) throw localizedError('不支持的 API 基本类型: {{type}}', { type: source.baseType })
     return { baseType }
   }
-  if (typeof source.structure_key === 'string' && source.structure_key) return { structureKey: source.structure_key }
-  if (typeof source.enum_key === 'string' && source.enum_key) return { enumKey: source.enum_key }
-  throw localizedError('字段类型没有 base_type、structure_key 或 enum_key')
+  if (typeof source.structureKey === 'string' && source.structureKey) return { structureKey: source.structureKey }
+  if (typeof source.enumKey === 'string' && source.enumKey) return { enumKey: source.enumKey }
+  throw localizedError('字段类型没有 baseType、structureKey 或 enumKey')
 }
 
 export function toApiType(type: unknown): UnknownRecord {
@@ -47,10 +47,10 @@ export function toApiType(type: unknown): UnknownRecord {
   if (typeof source.baseType === 'string' && source.baseType) {
     const baseType = EDITOR_TO_API_BASE_TYPE[source.baseType]
     if (!baseType) throw localizedError('不支持的编辑器基本类型: {{type}}', { type: source.baseType })
-    return { base_type: baseType }
+    return { baseType: baseType }
   }
-  if (typeof source.structureKey === 'string' && source.structureKey) return { structure_key: source.structureKey }
-  if (typeof source.enumKey === 'string' && source.enumKey) return { enum_key: source.enumKey }
+  if (typeof source.structureKey === 'string' && source.structureKey) return { structureKey: source.structureKey }
+  if (typeof source.enumKey === 'string' && source.enumKey) return { enumKey: source.enumKey }
   throw localizedError('字段类型没有 baseType、structureKey 或 enumKey')
 }
 
@@ -62,7 +62,7 @@ export function normalizeField(field: unknown): ModelField {
     key: source.key,
     name: typeof source.name === 'string' ? source.name : source.key,
     description: typeof source.description === 'string' ? source.description : '',
-    isArray: Boolean(source.is_array),
+    isArray: Boolean(source.isArray),
     type: toEditorType(source.type),
   }
 }

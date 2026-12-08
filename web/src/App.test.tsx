@@ -126,9 +126,9 @@ describe('Auth pages layout and status transitions', () => {
     authApiMocks.getRegistrationStatus.mockResolvedValue(false)
     clientMocks.get.mockResolvedValue({
       data: {
-        project_id: '42',
+        projectID: '42',
         role: 'MEMBER',
-        expires_at: '2026-06-01T12:00:00.000Z',
+        expiresAt: '2026-06-01T12:00:00.000Z',
       },
     })
 

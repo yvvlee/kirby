@@ -30,7 +30,6 @@ generate-mocks: mock
 
 mock:
 	$(GO) run ./tools/mockgen -all -source ./internal/...
-	$(GO) tool mockgen -source=internal/permission/permission.go -destination=internal/permission/mock_source_gen_test.go -package=permission -mock_names=source=MockSource
 	$(GO) tool mockgen -destination=internal/testutil/mock_transport/mock_gen.go -package=mock_transport github.com/go-kratos/kratos/v3/transport Transporter,Header
 	$(GO) tool mockgen -destination=internal/testutil/mock_io/mock_gen.go -package=mock_io io Reader,Writer
 

@@ -16,14 +16,12 @@ database:
   max_idle_conns: 10
   conn_max_lifetime: 300000
 
-cache:
-  driver: redis
-  redis:
-    address: redis:6379
-    username: ""
-    password: CHANGE_ME_REDIS_PASSWORD
-    db: 0
-    key_prefix: "kirby:"
+redis:
+  address: redis:6379
+  username: ""
+  password: CHANGE_ME_REDIS_PASSWORD
+  db: 0
+  key_prefix: "kirby:"
 
 jwt:
   issuer: kirby
@@ -31,9 +29,9 @@ jwt:
   refresh_ttl: 604800000
 
 object_storage:
-  driver: s3
   s3:
     endpoint: minio:9000
+    upload_endpoint: http://127.0.0.1:19000
     region: us-east-1
     bucket: kirby
     access_key: CHANGE_ME_MINIO_USER

@@ -17,7 +17,9 @@ export default defineConfig({
   },
   webServer: {
     command: 'node tests/e2e/harness.mjs',
-    url: 'http://127.0.0.1:14173/login',
+    wait: {
+      stdout: /Kirby E2E ready/,
+    },
     timeout: 120_000,
     reuseExistingServer: false,
   },

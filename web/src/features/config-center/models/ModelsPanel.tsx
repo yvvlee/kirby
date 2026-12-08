@@ -76,7 +76,7 @@ export default function ModelsPanel({ projectId, configId, enums = [], onChanged
   const save = useMutation({
     mutationFn: (values: ModelForm) => {
       if (environment.currentId === null) throw localizedError('当前没有可用环境')
-      if (!editing) return createModel(environment.currentId, { config_id: configId, key: values.key, name: values.name, description: values.description })
+      if (!editing) return createModel(environment.currentId, { configID: configId, key: values.key, name: values.name, description: values.description })
       requireModelFields(values.fields)
       return updateModel(environment.currentId, {
         id: editing.id,
@@ -84,7 +84,7 @@ export default function ModelsPanel({ projectId, configId, enums = [], onChanged
         name: values.name,
         description: values.description,
         version: editing.version,
-        fields: values.fields.map((field) => ({ key: field.key, name: field.name, description: field.description || '', is_array: Boolean(field.isArray), type: toApiType(parseEditorType(field.type)) })),
+        fields: values.fields.map((field) => ({ key: field.key, name: field.name, description: field.description || '', isArray: Boolean(field.isArray), type: toApiType(parseEditorType(field.type)) })),
       })
     },
     onSuccess: refresh,

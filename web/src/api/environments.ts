@@ -31,8 +31,8 @@ export async function getMyPermissions(
 export async function createEnvironment(
   environment: ApiObject,
 ): Promise<Environment> {
-  const projectId = environment.project_id
-  if (typeof projectId !== 'number' && typeof projectId !== 'string') throw new TypeError('project_id is required')
+  const projectId = environment.projectID
+  if (typeof projectId !== 'number' && typeof projectId !== 'string') throw new TypeError('projectID is required')
   const { data } = await client.post<Environment>(
     `/admin/projects/${positiveId(projectId, 'projectId')}/environments`,
     environment,
@@ -44,11 +44,11 @@ export async function updateEnvironment(
   environmentId: Identifier,
   environment: ApiObject,
 ): Promise<Environment> {
-  const projectId = environment.project_id
-  if (typeof projectId !== 'number' && typeof projectId !== 'string') throw new TypeError('project_id is required')
+  const projectId = environment.projectID
+  if (typeof projectId !== 'number' && typeof projectId !== 'string') throw new TypeError('projectID is required')
   const { data } = await client.put<Environment>(
     `/admin/projects/${positiveId(projectId, 'projectId')}/environments/${positiveId(environmentId, 'environmentId')}`,
-    { ...environment, environment_id: environmentId, project_id: projectId },
+    { ...environment, environmentID: environmentId, projectID: projectId },
   )
   return data
 }

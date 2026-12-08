@@ -21,8 +21,8 @@ vi.mock('@/api/projects', () => ({
 }))
 
 function createEnvContext(): EnvironmentContextValue {
-  const prod = { id: 11, project_id: 7, key: 'prod', name: 'Production', enabled: true, version: 1 }
-  const disabled = { id: 12, project_id: 7, key: 'dev', name: 'Dev Disabled', enabled: false, version: 1 }
+  const prod = { id: 11, projectID: 7, key: 'prod', name: 'Production', enabled: true, version: 1 }
+  const disabled = { id: 12, projectID: 7, key: 'dev', name: 'Dev Disabled', enabled: false, version: 1 }
   return {
     available: [prod, disabled],
     current: prod,

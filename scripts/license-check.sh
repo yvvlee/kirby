@@ -2,9 +2,8 @@
 set -eu
 
 repo_dir=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+make -C "$repo_dir/server" generate
 work_dir=$(mktemp -d "${TMPDIR:-/tmp}/kirby-license.XXXXXX")
-go_licenses_version=v1.6.0
-go_licenses_sum='h1:MM+VCXf0slYkpWO0mECvdYDVCxZXIQNal5wqUIXEZ/A='
 license_checker_version=25.0.1
 license_checker_integrity='sha512-mET5AIwl7MR2IAKYYoVBBpV0OnkKQ1xGj2IMMeEFIs42QAkEVjRtFZGWmQ28WeU7MP779iAgOaOy93Mn44mn6g=='
 
@@ -32,13 +31,8 @@ grep -q 'may be released under the MIT license' "$repo_dir/docs/source-provenanc
 
 echo "Verifying Go module checksums and licenses..."
 (cd "$repo_dir/server" && go mod verify)
-downloaded_sum=$(cd "$repo_dir/server" && go mod download -json "github.com/google/go-licenses@$go_licenses_version" | jq -er '.Sum')
-if [ "$downloaded_sum" != "$go_licenses_sum" ]; then
-  echo "unexpected go-licenses module checksum: $downloaded_sum" >&2
-  exit 1
-fi
-(cd "$repo_dir/server" && go run "github.com/google/go-licenses@$go_licenses_version" check \
-  --include_tests --confidence_threshold 0.8 \
+(cd "$repo_dir/server" && go tool go-licenses check \
+  --include_tests \
   --ignore github.com/yvvlee/kirby/server ./...)
 
 echo "Verifying npm package licenses..."

@@ -30,7 +30,7 @@ Kirby 基于无状态的 Go 后端与现代化的 React 19 管理后台构建，
 - 🎨 **现代化管理控制台**：基于 React 19、TypeScript 和 Ant Design 构建，内置 Monaco Editor 代码编辑器，支持 JSON Schema 格式校验及配置可视化 Diff 比对。
 - 🔒 **细粒度权限控制 (RBAC)**：项目角色（Owner / Maintainer / Member / Guest）与环境权限矩阵（读、写、发布/下线、API Key 管理）双层隔离，严格防止越权。
 - 📦 **配置快照与原子回滚**：支持草稿与发布态分离、版本快照保存、跨环境导入导出以及零停机原子回滚。
-- 🗄️ **S3 兼容对象存储**：集成上传凭证与同源反向代理机制，安全管理配置关联的静态资源与文件资产。
+- 🗄️ **S3 兼容对象存储**：后端下发签名凭证，浏览器直传 S3；已发布资源支持同源读取代理或 CDN。
 - 🌐 **全栈原生国际化 (i18n)**：管理后台界面与后端业务错误响应原生支持简体中文 (`zh-CN`) 与英文 (`en-US`) 无缝切换。
 - 🚀 **云原生与极简部署**：单进程 Scratch 极简容器镜像，首次启动自动执行数据库表结构初始化，支持 MySQL 8.4 与 PostgreSQL。
 
@@ -87,7 +87,7 @@ cp deploy/config.compose.yaml deploy/config.compose.local.yaml
 ```
 
 服务启动后：
-- 浏览器打开 `http://localhost:8000/setup` 创建初始系统管理员账号。
+- 浏览器打开 `http://localhost:8000/#/setup` 创建初始系统管理员账号。
 - 需要停止时运行 `./scripts/compose-down.sh`。
 
 ### 方式二：本地源码开发
@@ -107,7 +107,7 @@ cp deploy/config.local.example.yaml .local/config.yaml
 
 # 2. 启动 Go 后端（自动完成数据库表结构与密钥初始化）
 cd server
-KIRBY_CONFIG_PATH=../.local/config.yaml go run . serve
+make dev
 
 # 3. 启动 React 前端开发服务器（在另一个终端窗口中执行）
 cd web
@@ -115,13 +115,14 @@ npm ci
 KIRBY_DEV_API_TARGET=http://127.0.0.1:8080 npm run dev
 ```
 
-在浏览器中打开 `http://localhost:15173/setup` 完成首次管理员初始化，然后继续登录。
+在浏览器中打开 `http://localhost:15173/#/setup` 完成首次管理员初始化，然后继续登录。
 
 > [!TIP]
-> 重置已有超管的密码（成功后在终端输出随机密码）：
+> 重置已有超管的密码（事务提交成功后，通过 INFO 级别 JSON 日志的 `password` 字段输出随机密码；日志级别需为 INFO 或 DEBUG）：
 > ```sh
 > cd server
-> KIRBY_CONFIG_PATH=../.local/config.yaml go run . reset-admin-password \
+> make generate
+> KIRBY_CONFIG_PATH=../.local/config.yaml go run ./cmd/kirby reset-admin-password \
 >   --username admin
 > ```
 

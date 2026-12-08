@@ -31,8 +31,8 @@ vi.mock('@/api/enums', () => ({
   listEnums: vi.fn(),
 }))
 
-const devEnv = { id: 11, project_id: 7, key: 'dev', name: 'Development', enabled: true, version: 1 }
-const prodEnv = { id: 12, project_id: 7, key: 'prod', name: 'Production', enabled: true, version: 1 }
+const devEnv = { id: 11, projectID: 7, key: 'dev', name: 'Development', enabled: true, version: 1 }
+const prodEnv = { id: 12, projectID: 7, key: 'prod', name: 'Production', enabled: true, version: 1 }
 
 function makeEnvironmentValue(select = vi.fn(async () => prodEnv)): EnvironmentContextValue {
   return {
@@ -137,8 +137,8 @@ describe('ConfigDetailPage', () => {
         key: 'Greeting',
         description: 'Greeting message',
         version: 2,
-        type: { base_type: 'STRING' },
-        is_array: false,
+        type: { baseType: 'STRING' },
+        isArray: false,
         value: '"hello"',
       },
       tree: {
@@ -146,8 +146,8 @@ describe('ConfigDetailPage', () => {
           key: 'Greeting',
           name: 'Greeting',
           description: '',
-          is_array: false,
-          type: { base_type: 'STRING' },
+          isArray: false,
+          type: { baseType: 'STRING' },
         },
         children: [],
       },
@@ -173,7 +173,7 @@ describe('ConfigDetailPage', () => {
     vi.mocked(enumsApi.listEnums).mockReturnValue(new Promise((resolve) => {
       resolveEnums = resolve
     }) as never)
-    const type = { enum_key: 'Mode' }
+    const type = { enumKey: 'Mode' }
     vi.mocked(configsApi.getConfig).mockResolvedValue({
       config: {
         id: 9,
@@ -308,8 +308,8 @@ describe('ConfigDetailPage', () => {
         key: 'Tags',
         description: 'Tag list',
         version: 3,
-        type: { base_type: 'STRING' },
-        is_array: true,
+        type: { baseType: 'STRING' },
+        isArray: true,
         value: '["a"]',
       },
       tree: {
@@ -317,8 +317,8 @@ describe('ConfigDetailPage', () => {
           key: 'Tags',
           name: 'Tags',
           description: '',
-          is_array: true,
-          type: { base_type: 'STRING' },
+          isArray: true,
+          type: { baseType: 'STRING' },
         },
         children: [],
       },
@@ -340,8 +340,8 @@ describe('ConfigDetailPage', () => {
         description: 'Greeting message',
         version: 2,
         updatedAt: '2026-12-04T03:29:20Z',
-        type: { base_type: 'STRING' },
-        is_array: false,
+        type: { baseType: 'STRING' },
+        isArray: false,
         value: '"hello"',
       },
       tree: {
@@ -349,8 +349,8 @@ describe('ConfigDetailPage', () => {
           key: 'Greeting',
           name: 'Greeting',
           description: '',
-          is_array: false,
-          type: { base_type: 'STRING' },
+          isArray: false,
+          type: { baseType: 'STRING' },
         },
         children: [],
       },

@@ -12,13 +12,13 @@ it('keeps member operations in the selected project and sends fixed roles', asyn
   await updateProjectMemberRole(3, 7, 'GUEST')
   await removeProjectMember(3, 7)
   expect(client.get).toHaveBeenCalledWith('/admin/projects/3/users', { params: { keyword: 'alice' } })
-  expect(client.post).toHaveBeenCalledWith('/admin/projects/3/members', { project_id: 3, user_id: 7, role: 'MEMBER' })
-  expect(client.put).toHaveBeenCalledWith('/admin/projects/3/members/7', { project_id: 3, user_id: 7, role: 'GUEST' })
+  expect(client.post).toHaveBeenCalledWith('/admin/projects/3/members', { projectID: 3, userID: 7, role: 'MEMBER' })
+  expect(client.put).toHaveBeenCalledWith('/admin/projects/3/members/7', { projectID: 3, userID: 7, role: 'GUEST' })
   expect(client.delete).toHaveBeenCalledWith('/admin/projects/3/members/7')
 })
 it('writes a permission matrix only to its selected environment', async () => {
   client.put.mockResolvedValue({ data: {} })
   const roles = [{ role: 'MEMBER', permissions: ['READ', 'API_KEY_MANAGE'] }]
   await updateEnvironmentPermissionMatrix(9, roles)
-  expect(client.put).toHaveBeenCalledWith('/admin/environments/9/permissions', { environment_id: 9, roles })
+  expect(client.put).toHaveBeenCalledWith('/admin/environments/9/permissions', { environmentID: 9, roles })
 })

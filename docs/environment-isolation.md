@@ -23,7 +23,7 @@ Project
 - **Environment API Keys**: API keys are bound to both a project and a specific environment (`project_id` and `environment_id`). Runtime requests authenticate via the API key; the server derives the target environment directly from the key. Clients cannot switch environments in API requests. Disabling an environment immediately revokes runtime access for all its keys.
 - **Runtime Caching**: Published configuration cache keys combine the environment ID, configuration key, and publication version. This guarantees that configurations with identical keys in different environments never collide in Redis.
 - **Object Storage Isolation**: File uploads and completion checks validate project and environment boundaries. The immutable storage path includes the environment ID (`environments/<env-id>/...`). Note that published assets are anonymously accessible by design and should not store confidential secrets.
-- **API Query Scoping**: An `environment_id` parameter in administrative queries specifies the permission evaluation scope; it does not indicate that a project belongs to an environment.
+- **API Query Scoping**: An `environmentID` parameter in administrative queries specifies the permission evaluation scope; it does not indicate that a project belongs to an environment.
 
 ## Membership and Permissions
 

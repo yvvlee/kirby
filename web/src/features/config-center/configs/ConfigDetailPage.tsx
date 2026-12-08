@@ -42,7 +42,7 @@ export default function ConfigDetailPage() {
   const environment = useEnvironment()
   const queryClient = useQueryClient()
   const projectEnvironments = useMemo(
-    () => environment.available.filter((item) => String(item.project_id) === String(projectId)),
+    () => environment.available.filter((item) => String(item.projectID) === String(projectId)),
     [environment.available, projectId],
   )
   useEffect(() => {
@@ -81,7 +81,7 @@ export default function ConfigDetailPage() {
   const saveDefinition = useMutation({
     mutationFn: (values: DefinitionForm) => {
       if (environment.currentId === null || !config) throw localizedError('配置尚未加载')
-      return updateConfig(environment.currentId, { id: config.id, description: values.description, type: toApiType(parseEditorType(values.type)), is_array: Boolean(values.isArray), version: config.version })
+      return updateConfig(environment.currentId, { id: config.id, description: values.description, type: toApiType(parseEditorType(values.type)), isArray: Boolean(values.isArray), version: config.version })
     },
     onSuccess: refresh,
   })

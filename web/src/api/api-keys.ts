@@ -37,8 +37,8 @@ function scopeBody(
 ): ApiObject {
   return {
     ...value,
-    environment_id: positiveIdentifier(environmentId, 'environmentId'),
-    project_id: positiveIdentifier(projectId, 'projectId'),
+    environmentID: positiveIdentifier(environmentId, 'environmentId'),
+    projectID: positiveIdentifier(projectId, 'projectId'),
   }
 }
 
@@ -52,14 +52,14 @@ function normalizeProjectApiKey(value: unknown): ProjectApiKey | undefined {
     ...source,
     id: source.id,
   }
-  if (typeof source.secret_suffix === 'string') normalized.secretSuffix = source.secret_suffix
-  if (isIdentifier(source.created_by)) normalized.createdBy = source.created_by
-  if (typeof source.created_at === 'string') normalized.createdAt = source.created_at
-  if (typeof source.last_used_at === 'string' || source.last_used_at === null) {
-    normalized.lastUsedAt = source.last_used_at
+  if (typeof source.secretSuffix === 'string') normalized.secretSuffix = source.secretSuffix
+  if (isIdentifier(source.createdBy)) normalized.createdBy = source.createdBy
+  if (typeof source.createdAt === 'string') normalized.createdAt = source.createdAt
+  if (typeof source.lastUsedAt === 'string' || source.lastUsedAt === null) {
+    normalized.lastUsedAt = source.lastUsedAt
   }
-  if (typeof source.revoked_at === 'string' || source.revoked_at === null) {
-    normalized.revokedAt = source.revoked_at
+  if (typeof source.revokedAt === 'string' || source.revokedAt === null) {
+    normalized.revokedAt = source.revokedAt
   }
   return normalized
 }
@@ -86,9 +86,9 @@ function normalizeSecretReply(value: unknown): ApiKeySecretReply {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     throw new TypeError('api key secret response is invalid')
   }
-  const source = value as ApiObject & { api_key?: unknown }
-  const normalized: ApiKeySecretReply = { ...source }
-  const apiKey = normalizeProjectApiKey(source.api_key)
+  const { apiKey: rawApiKey, ...rest } = value as ApiObject & { apiKey?: unknown }
+  const normalized: ApiKeySecretReply = { ...rest }
+  const apiKey = normalizeProjectApiKey(rawApiKey)
   if (apiKey) normalized.apiKey = apiKey
   return normalized
 }
@@ -124,7 +124,7 @@ export async function rotateProjectApiKey(
   const { data } = await client.post<unknown>(
     keyPath(environmentId, projectId, keyId, 'rotate'),
     scopeBody(environmentId, projectId, {
-      key_id: positiveIdentifier(keyId, 'keyId'),
+      keyID: positiveIdentifier(keyId, 'keyId'),
     }),
   )
   return normalizeSecretReply(data)

@@ -12,7 +12,7 @@ import { AuthGate, PermissionGate } from './guards'
 const user = {
   id: 1,
   username: 'member',
-  is_system_admin: false,
+  isSystemAdmin: false,
   version: 1,
 }
 

@@ -100,8 +100,8 @@ describe('ModelsPanel', () => {
           description: 'Hero card config',
           version: 3,
           fields: [
-            { key: 'title', name: '标题', description: 'Card title', is_array: false, type: { base_type: 'STRING' } },
-            { key: 'scores', name: '分数列表', description: 'Score list', is_array: true, type: { base_type: 'INT' } },
+            { key: 'title', name: '标题', description: 'Card title', isArray: false, type: { baseType: 'STRING' } },
+            { key: 'scores', name: '分数列表', description: 'Score list', isArray: true, type: { baseType: 'INT' } },
           ],
         },
       ],
@@ -145,8 +145,8 @@ describe('ModelsPanel', () => {
           description: '',
           version: 2,
           fields: [
-            { key: 'title', name: 'Title', description: '', is_array: false, type: { base_type: 'STRING' } },
-            { key: 'count', name: 'Count', description: '', is_array: false, type: { base_type: 'INT' } },
+            { key: 'title', name: 'Title', description: '', isArray: false, type: { baseType: 'STRING' } },
+            { key: 'count', name: 'Count', description: '', isArray: false, type: { baseType: 'INT' } },
           ],
         },
       ],

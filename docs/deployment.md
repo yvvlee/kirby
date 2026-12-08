@@ -56,10 +56,12 @@ the instructions in [deploy/README.md](../deploy/README.md). Change policy
 resources when the bucket is not named `kirby`.
 
 Use `object_storage.s3.endpoint` for the address reachable from the container
-and `use_ssl` for that connection's TLS setting. Browser upload tickets use the
-relative `/<bucket>/` path and Kirby proxies uploads to S3. Keep all paths,
-including `/<bucket>`, routed through Nginx or Ingress without rewriting them.
-Same-origin uploads through Kirby do not require S3 CORS configuration.
+and `use_ssl` for that connection's TLS setting. Uploads go directly to S3.
+When the internal endpoint is not browser-accessible, set `upload_endpoint`
+to the external S3 origin (for example `https://s3.example.com`). Configure S3
+CORS to allow the web application's origin and POST requests. Set `region` to
+the bucket region. The upload endpoint must point to the same bucket/storage.
+Keep `/<bucket>` routed to Kirby for the default resource-read proxy.
 
 Completed asset URLs default to the public request's origin plus
 `/<bucket>/<object-key>`. Proxy forwarding headers provide the original public
@@ -142,7 +144,7 @@ scripts/compose-status.sh
 ```
 
 The default HTTP address is `http://localhost:8000`. Runtime gRPC is exposed at
-`localhost:9000`. Open `http://localhost:8000/setup` to create the first
+`localhost:9000`. Open `http://localhost:8000/#/setup` to create the first
 system administrator unless the CLI already created one.
 
 ## Ingress

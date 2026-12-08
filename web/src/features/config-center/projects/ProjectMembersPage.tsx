@@ -174,10 +174,10 @@ export default function ProjectMembersPage() {
               <Typography.Paragraph
                 className="member-invite-link"
                 copyable
-              >{`${window.location.origin}/invitations/${invitation.data.token}`}</Typography.Paragraph>
+              >{`${window.location.origin}/#/invitations/${invitation.data.token}`}</Typography.Paragraph>
               <Typography.Text>
                 {t('此链接仅可使用一次，登录或注册后需确认加入。有效期至 {{expiresAt}}。', {
-                  expiresAt: formatDateTime(invitation.data.expires_at, locale),
+                  expiresAt: formatDateTime(invitation.data.expiresAt, locale),
                 })}
               </Typography.Text>
               <Button

@@ -14,9 +14,9 @@ import { projectRoleLabel } from '@/i18n/project-roles'
 import { formatDateTime } from '@/utils/format-time'
 
 type Invitation = {
-  project_id: string
+  projectID: string
   role: string
-  expires_at: string
+  expiresAt: string
 }
 
 export default function InvitationPage() {
@@ -98,12 +98,12 @@ export default function InvitationPage() {
             <Typography.Paragraph style={{ marginBottom: 0 }}>
               {t('你将以 {{role}} 身份加入项目 {{projectId}}。', {
                 role: projectRoleLabel(invitation.role),
-                projectId: invitation.project_id,
+                projectId: invitation.projectID,
               })}
             </Typography.Paragraph>
             <Typography.Text type="secondary" className="tabular-nums">
               {t('有效期至 {{expiresAt}}', {
-                expiresAt: formatDateTime(invitation.expires_at, locale),
+                expiresAt: formatDateTime(invitation.expiresAt, locale),
               })}
             </Typography.Text>
             {auth.authenticated ? (

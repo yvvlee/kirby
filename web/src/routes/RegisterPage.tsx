@@ -52,7 +52,8 @@ export default function RegisterPage() {
         email: request.email,
         password: request.password,
       })
-      window.location.assign(redirect)
+      window.location.assign(`/#${redirect}`)
+      window.location.reload()
       return
     } catch (reason: unknown) {
       setError(reason)

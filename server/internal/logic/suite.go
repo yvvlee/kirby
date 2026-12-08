@@ -3,7 +3,6 @@
 package logic
 
 import (
-	"context"
 	"io"
 	"log/slog"
 	"testing"
@@ -15,13 +14,10 @@ import (
 
 	credential "github.com/yvvlee/kirby/server/internal/auth/api_key"
 	authjwt "github.com/yvvlee/kirby/server/internal/auth/jwt"
-	"github.com/yvvlee/kirby/server/internal/auth/password"
 	"github.com/yvvlee/kirby/server/internal/auth/password/mock_password"
 	"github.com/yvvlee/kirby/server/internal/conf"
-	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/infra/mock_infra"
 	"github.com/yvvlee/kirby/server/internal/infra/object/mock_object"
-	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission/mock_permission"
 	"github.com/yvvlee/kirby/server/internal/repository/mock_repository"
 )
@@ -49,13 +45,6 @@ type TestContainer struct {
 	SystemSettingsLogic        *SystemSettingsLogic
 }
 
-func newTestContainer(t *testing.T) *TestContainer {
-	t.Helper()
-	container, err := wireTestContainer(t)
-	require.NoError(t, err)
-	return container
-}
-
 func suiteLogger() *slog.Logger {
 	return slog.New(slog.NewTextHandler(io.Discard, nil))
 }
@@ -68,19 +57,6 @@ func suiteConfig() *conf.Config {
 			RefreshTTL: int(refreshTokenTTL / time.Millisecond),
 		},
 	}
-}
-
-func suitePasswordHasher(t *testing.T) password.Hasher {
-	t.Helper()
-	hasher, err := password.New(password.Params{
-		MemoryKiB:   8 * 1024,
-		Iterations:  1,
-		Parallelism: 1,
-		SaltLength:  16,
-		KeyLength:   32,
-	})
-	require.NoError(t, err)
-	return hasher
 }
 
 func suiteTokens(t *testing.T) *authjwt.Manager {
@@ -106,40 +82,6 @@ func suiteCredentials(t *testing.T) *credential.Manager {
 
 func suiteController(t *testing.T) *gomock.Controller { return gomock.NewController(t) }
 
-// injectCache keeps the Wire-created cache shared by all logic instances.
-func (c *TestContainer) injectCache(store infra.Cache) {
-	m := c.RuntimeLogic.cache.(*mock_infra.MockCache)
-	m.EXPECT().Get(gomock.Any(), gomock.Any()).DoAndReturn(store.Get).AnyTimes()
-	m.EXPECT().Set(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(store.Set).AnyTimes()
-	m.EXPECT().Increment(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(store.Increment).AnyTimes()
-	m.EXPECT().Delete(gomock.Any(), gomock.Any()).DoAndReturn(store.Delete).AnyTimes()
-}
-
-func (c *TestContainer) injectHasher(hasher password.Hasher) {
-	c.UserLogic.passwords.(*mock_password.MockHasher).EXPECT().Hash(gomock.Any()).DoAndReturn(hasher.Hash).AnyTimes()
-}
-
-func (c *TestContainer) injectTransactions(operation func(context.Context, func(context.Context) error) error) {
-	c.ConfigLogic.transactions.(*mock_infra.MockTransactor).EXPECT().TX(gomock.Any(), gomock.Any()).DoAndReturn(operation).AnyTimes()
-}
-
-func (c *TestContainer) injectDirectTransactions() {
-	c.injectTransactions(func(ctx context.Context, operation func(context.Context) error) error { return operation(ctx) })
-}
-
-func (c *TestContainer) injectProjectLock() {
-	c.ProjectLogic.projects.(*mock_repository.MockProjectRepository).EXPECT().LockByID(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(
-		_ context.Context,
-		_, projectID int64,
-	) (*model.Project, error) {
-		return &model.Project{
-			Meta: model.Meta{
-				ID: projectID,
-			},
-		}, nil
-	}).AnyTimes()
-}
-
 func wireTestContainer(t *testing.T) (*TestContainer, error) {
 	panic(wire.Build(
 		mock_repository.ProviderSet,
@@ -155,13 +97,4 @@ func wireTestContainer(t *testing.T) (*TestContainer, error) {
 		suiteLogger,
 		wire.Struct(new(TestContainer), "*"),
 	))
-}
-
-// suiteHasher configures the constructor's one-time dummy hash before Wire builds AuthLogic.
-// Scenario expectations are installed later through TestContainer.
-func suiteHasher(t *testing.T, controller *gomock.Controller) *mock_password.MockHasher {
-	t.Helper()
-	hasher := mock_password.NewMockHasher(controller)
-	hasher.EXPECT().Hash("kirby-dummy-password-that-is-never-valid").DoAndReturn(suitePasswordHasher(t).Hash).Times(1)
-	return hasher
 }

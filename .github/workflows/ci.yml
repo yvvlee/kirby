@@ -28,8 +28,6 @@ jobs:
           go-version: ${{ env.GO_VERSION }}
           cache-dependency-path: |
             server/go.sum
-      - name: Install protoc
-        run: scripts/ci/install-protoc.sh
       - name: Check generated source
         run: scripts/ci/check-generated.sh
 
@@ -48,7 +46,7 @@ jobs:
         working-directory: server
       - run: make lint
         working-directory: server
-      - run: go test -race ./...
+      - run: make test-race
         working-directory: server
       - run: make build
         working-directory: server

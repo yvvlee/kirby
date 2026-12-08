@@ -61,7 +61,7 @@ returns a cleanup function for both startup failures and normal shutdown.
 
 ## Database access
 
-`infra.Storage.CoreDB` is one `*lorm.Engine`. Each repository embeds the typed
+`infra.DB` wraps one shared `*lorm.Engine`. Each repository embeds the typed
 lorm repository and uses generated column names. SQL NULL checks, environment
 scope, and version predicates are explicit in every applicable query; rows are
 removed with physical deletes. A logic operation owns the transaction; its
@@ -105,9 +105,8 @@ version so publication changes cannot reuse an older value.
 ## Upload flow
 
 The browser asks the management API for an upload ticket. The server generates
-the object key and scope. With S3, the browser posts to the relative
-`/<bucket>/` path through Kirby's proxy, which writes the private `uploads/`
-key to S3. Completion streams and validates the object before publishing an
+the object key and scope, then returns a signed POST policy and S3 URL.
+The browser uploads directly to S3 under the private `uploads/` prefix. Completion streams and validates the object before publishing an
 immutable object under `environments/`. Completed URLs use the public request
 origin by default; an optional resource base URL selects a separate CDN domain.
 

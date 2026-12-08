@@ -45,14 +45,14 @@ describe('access token container', () => {
 
   it('rejects a refresh result after the session changes', async () => {
     startAccessTokenSession('old-session-token')
-    let resolveRefresh: ((reply: { access_token: string }) => void) | undefined
-    const refreshReply = new Promise<{ access_token: string }>((resolve) => {
+    let resolveRefresh: ((reply: { accessToken: string }) => void) | undefined
+    const refreshReply = new Promise<{ accessToken: string }>((resolve) => {
       resolveRefresh = resolve
     })
     const refreshing = refreshAccessTokenSession(() => refreshReply)
 
     clearAccessToken()
-    resolveRefresh?.({ access_token: 'must-not-be-installed' })
+    resolveRefresh?.({ accessToken: 'must-not-be-installed' })
 
     await expect(refreshing).rejects.toMatchObject({
       code: SESSION_CHANGED_DURING_REFRESH,
@@ -74,7 +74,7 @@ describe('access token container', () => {
     const execute = async () => {
       calls += 1
       await gate
-      return { access_token: 'renewed-token' }
+      return { accessToken: 'renewed-token' }
     }
 
     const first = refreshAccessTokenSession(execute)

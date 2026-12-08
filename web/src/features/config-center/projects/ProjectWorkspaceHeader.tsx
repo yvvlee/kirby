@@ -54,7 +54,7 @@ export default function ProjectWorkspaceHeader({
   })
 
   const projectEnvironments = useMemo(
-    () => environment.available.filter((item) => String(item.project_id) === String(projectId)),
+    () => environment.available.filter((item) => String(item.projectID) === String(projectId)),
     [environment.available, projectId],
   )
   const hasEnabledEnvironment = projectEnvironments.some((item) => item.enabled)

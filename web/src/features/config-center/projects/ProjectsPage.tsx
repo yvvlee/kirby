@@ -89,7 +89,7 @@ export default function ProjectsPage() {
       </Form>
       <div className="project-grid" aria-busy={projects.isFetching}>
         {(projects.data ?? []).map((project) => {
-          const projectEnvironments = environment.available.filter((item) => String(item.project_id) === String(project.id))
+          const projectEnvironments = environment.available.filter((item) => String(item.projectID) === String(project.id))
           const openEnvironment = async (environmentId: number | string) => {
             await environment.select(environmentId)
             navigate(`/projects/${project.id}/configs`)

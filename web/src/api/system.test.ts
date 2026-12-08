@@ -34,19 +34,19 @@ describe('system administration API contracts', () => {
       password: 'long-password',
     })
     expect(client.put).toHaveBeenNthCalledWith(1, '/admin/users/12', {
-      user_id: 12,
+      userID: 12,
       nickname: 'Alice',
       version: 3,
     })
     expect(client.put).toHaveBeenNthCalledWith(
       2,
       '/admin/users/12/password',
-      { user_id: 12, password: 'another-long-password' },
+      { userID: 12, password: 'another-long-password' },
     )
     expect(client.put).toHaveBeenNthCalledWith(
       3,
       '/admin/users/12/status',
-      { user_id: 12, enabled: false, version: 4 },
+      { userID: 12, enabled: false, version: 4 },
     )
   })
 

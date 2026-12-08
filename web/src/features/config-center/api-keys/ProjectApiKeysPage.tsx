@@ -22,7 +22,7 @@ export default function ProjectApiKeysPage() {
   const environment = useEnvironment()
 
   const projectEnvironments = useMemo(
-    () => environment.available.filter((item) => String(item.project_id) === String(projectId)),
+    () => environment.available.filter((item) => String(item.projectID) === String(projectId)),
     [environment.available, projectId],
   )
   const currentBelongsToProject = projectEnvironments.some(

@@ -37,7 +37,7 @@ export default function EnumsPanel({ projectId, configId, onChanged }: Props) {
       if (environment.currentId === null) throw localizedError('当前没有可用环境')
       requireEnumValues(values.values)
       const request = { key: values.key, name: values.name, description: values.description, values: values.values }
-      return editing ? updateEnum(environment.currentId, { ...request, id: editing.id, version: editing.version }) : createEnum(environment.currentId, { ...request, config_id: configId })
+      return editing ? updateEnum(environment.currentId, { ...request, id: editing.id, version: editing.version }) : createEnum(environment.currentId, { ...request, configID: configId })
     },
     onSuccess: refresh,
   })

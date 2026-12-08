@@ -2,10 +2,9 @@
 set -eu
 
 repo_dir=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+make -C "$repo_dir/server" generate
 work_dir=$(mktemp -d "${TMPDIR:-/tmp}/kirby-security.XXXXXX")
 server_image="kirby-security:$PPID-$$"
-govuln_version=v1.9.0
-gosec_version=v2.30.0
 trivy_image="aquasec/trivy@sha256:e2b22eac59c02003d8749f5b8d9bd073b62e30fefaef5b7c8371204e0a4b0c08"
 trivy_db_repository="${KIRBY_TRIVY_DB_REPOSITORY:-${KIRBY_TRIVY_DB_IMAGE:-}}"
 
@@ -91,10 +90,10 @@ reject_source_pattern() {
 
 echo "Checking reachable Go vulnerabilities..."
 govuln_db=$(download_govuln_db)
-(cd "$repo_dir/server" && go run "golang.org/x/vuln/cmd/govulncheck@$govuln_version" -db "file://$govuln_db" ./...)
+(cd "$repo_dir/server" && go tool govulncheck -db "file://$govuln_db" ./...)
 
 echo "Checking Go source security rules..."
-(cd "$repo_dir/server" && go run "github.com/securego/gosec/v2/cmd/gosec@$gosec_version" \
+(cd "$repo_dir/server" && go tool gosec \
   -quiet -exclude-generated -track-suppressions . ./cmd/... ./internal/...)
 
 echo "Checking frontend dependencies..."

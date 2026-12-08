@@ -32,8 +32,8 @@ describe('project API key contracts', () => {
         list: [
           {
             id: 7,
-            secret_suffix: 'abcd',
-            created_at: '2026-08-19T00:00:00Z',
+            secretSuffix: 'abcd',
+            createdAt: '2026-08-19T00:00:00Z',
           },
         ],
       },
@@ -53,7 +53,7 @@ describe('project API key contracts', () => {
   it('preserves 64-bit IDs and rejects malformed list items', async () => {
     const largeId = '9223372036854775807'
     client.get.mockResolvedValueOnce({
-      data: { list: [{ id: largeId, created_by: largeId }] },
+      data: { list: [{ id: largeId, createdBy: largeId }] },
     })
     await expect(listProjectApiKeys(3, 5)).resolves.toMatchObject({
       list: [{ id: largeId, createdBy: largeId }],
@@ -72,23 +72,23 @@ describe('project API key contracts', () => {
     expect(client.post).toHaveBeenNthCalledWith(
       1,
       '/admin/environments/3/projects/5/api-keys',
-      { environment_id: 3, project_id: 5, name: 'deploy' },
+      { environmentID: 3, projectID: 5, name: 'deploy' },
     )
     expect(client.post).toHaveBeenNthCalledWith(
       2,
       '/admin/environments/3/projects/5/api-keys/7/rotate',
-      { environment_id: 3, project_id: 5, key_id: 7 },
+      { environmentID: 3, projectID: 5, keyID: 7 },
     )
   })
 })
 
 describe('snapshot publication and import contracts', () => {
   const request: SnapshotImportRequest = {
-    source_environment_id: 1,
-    source_snapshot_id: 2,
-    target_project_id: 3,
-    conflict_strategy: 'FAIL',
-    idempotency_key: 'kirby-import-1234567890',
+    sourceEnvironmentID: 1,
+    sourceSnapshotID: 2,
+    targetProjectID: 3,
+    conflictStrategy: 'FAIL',
+    idempotencyKey: 'kirby-import-1234567890',
     description: 'import release',
     tags: ['release'],
   }
@@ -97,7 +97,7 @@ describe('snapshot publication and import contracts', () => {
     await publishSnapshot(4, 8, 2)
     expect(client.post).toHaveBeenCalledWith(
       '/admin/environments/4/snapshots/8/publish',
-      { environment_id: 4, snapshot_id: 8, version: 2 },
+      { environmentID: 4, snapshotID: 8, version: 2 },
     )
   })
 
@@ -106,12 +106,12 @@ describe('snapshot publication and import contracts', () => {
     expect(client.post).toHaveBeenCalledWith(
       '/admin/environments/4/snapshot-imports',
       {
-        source_environment_id: 1,
-        source_snapshot_id: 2,
-        target_project_id: 3,
-        target_environment_id: 4,
-        conflict_strategy: 'FAIL',
-        idempotency_key: 'kirby-import-1234567890',
+        sourceEnvironmentID: 1,
+        sourceSnapshotID: 2,
+        targetProjectID: 3,
+        targetEnvironmentID: 4,
+        conflictStrategy: 'FAIL',
+        idempotencyKey: 'kirby-import-1234567890',
         description: 'import release',
         tags: ['release'],
       },
@@ -120,7 +120,7 @@ describe('snapshot publication and import contracts', () => {
 
   it('requires a target config when replacing', async () => {
     await expect(
-      importSnapshot(4, { ...request, conflict_strategy: 'REPLACE' }),
+      importSnapshot(4, { ...request, conflictStrategy: 'REPLACE' }),
     ).rejects.toThrow('targetConfigId is required for REPLACE')
     expect(client.post).not.toHaveBeenCalled()
   })
@@ -130,24 +130,24 @@ describe('snapshot publication and import contracts', () => {
     await publishSnapshot(largeId, largeId, 2)
     await importSnapshot(largeId, {
       ...request,
-      source_environment_id: largeId,
-      source_snapshot_id: largeId,
-      target_project_id: largeId,
+      sourceEnvironmentID: largeId,
+      sourceSnapshotID: largeId,
+      targetProjectID: largeId,
     })
 
     expect(client.post).toHaveBeenNthCalledWith(
       1,
       `/admin/environments/${largeId}/snapshots/${largeId}/publish`,
-      { environment_id: largeId, snapshot_id: largeId, version: 2 },
+      { environmentID: largeId, snapshotID: largeId, version: 2 },
     )
     expect(client.post).toHaveBeenNthCalledWith(
       2,
       `/admin/environments/${largeId}/snapshot-imports`,
       expect.objectContaining({
-        source_environment_id: largeId,
-        source_snapshot_id: largeId,
-        target_project_id: largeId,
-        target_environment_id: largeId,
+        sourceEnvironmentID: largeId,
+        sourceSnapshotID: largeId,
+        targetProjectID: largeId,
+        targetEnvironmentID: largeId,
       }),
     )
   })

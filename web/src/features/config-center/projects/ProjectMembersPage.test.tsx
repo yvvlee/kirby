@@ -27,7 +27,7 @@ vi.mock('@/api/project-invitations', () => ({
   revokeProjectInvitation: vi.fn(),
 }))
 
-const environment = { id: 11, project_id: 7, key: 'dev', name: 'Development', enabled: true, version: 1 }
+const environment = { id: 11, projectID: 7, key: 'dev', name: 'Development', enabled: true, version: 1 }
 
 function createEnvironmentValue(permissions: string[] = ['project:api_key:read']): EnvironmentContextValue {
   return {
@@ -70,7 +70,7 @@ function membership(role: string) {
         id: 1,
         username: 'alice',
         nickname: 'Alice',
-        is_system_admin: false,
+        isSystemAdmin: false,
         version: 0,
       },
     }],
@@ -111,9 +111,9 @@ it('generates a link without adding a member and supports revocation', async () 
   vi.mocked(getRegistrationStatus).mockResolvedValue(true)
   vi.mocked(invitations.createProjectInvitation).mockResolvedValue({
     token: 'single-use-token',
-    project_id: 7,
+    projectID: 7,
     role: 'GUEST',
-    expires_at: '2026-11-19T12:00:00Z',
+    expiresAt: '2026-11-19T12:00:00Z',
   })
   vi.mocked(invitations.revokeProjectInvitation).mockResolvedValue()
   const user = userEvent.setup()
@@ -143,7 +143,7 @@ it('loads users initially and searches from the same selector', async () => {
 
 it('shows success feedback and renders remove action as a link button', async () => {
   vi.mocked(members.searchProjectUsers).mockResolvedValue({
-    list: [{ id: 2, username: 'bob', nickname: 'Bob', email: 'bob@example.com', is_system_admin: false, version: 0 }],
+    list: [{ id: 2, username: 'bob', nickname: 'Bob', email: 'bob@example.com', isSystemAdmin: false, version: 0 }],
   })
   vi.mocked(members.addProjectMember).mockResolvedValue({} as never)
   const user = userEvent.setup()

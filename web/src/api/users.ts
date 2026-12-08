@@ -22,7 +22,7 @@ export async function updateUser(
 ): Promise<User> {
   const { data } = await client.put<User>(userPath(userId), {
     ...user,
-    user_id: userId,
+    userID: userId,
   })
   return data
 }
@@ -32,7 +32,7 @@ export async function updateUserPassword(
   password: string,
 ): Promise<ApiObject> {
   const { data } = await client.put<ApiObject>(userPath(userId, '/password'), {
-    user_id: userId,
+    userID: userId,
     password,
   })
   return data
@@ -44,7 +44,7 @@ export async function updateUserStatus(
   version: number,
 ): Promise<User> {
   const { data } = await client.put<User>(userPath(userId, '/status'), {
-    user_id: userId,
+    userID: userId,
     enabled,
     version,
   })

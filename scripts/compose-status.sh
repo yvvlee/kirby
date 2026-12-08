@@ -21,5 +21,5 @@ compose exec -T server /kirby healthcheck
 
 http_port=$(compose port server 8080 | sed 's/.*://')
 curl --fail --silent --show-error "http://127.0.0.1:$http_port/healthz" >/dev/null
-curl --fail --silent --show-error "http://127.0.0.1:$http_port/login" | grep -q '<div id="root"></div>'
+curl --fail --silent --show-error "http://127.0.0.1:$http_port/" | grep -q '<div id="root"></div>'
 echo "Kirby API and web application are healthy."

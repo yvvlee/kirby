@@ -43,13 +43,13 @@ function requireRefreshToken(reply: unknown): string {
   if (
     typeof reply !== 'object' ||
     reply === null ||
-    !('access_token' in reply) ||
-    typeof reply.access_token !== 'string' ||
-    reply.access_token.length === 0
+    !('accessToken' in reply) ||
+    typeof reply.accessToken !== 'string' ||
+    reply.accessToken.length === 0
   ) {
-    throw new TypeError('refresh response does not contain access_token')
+    throw new TypeError('refresh response does not contain accessToken')
   }
-  return reply.access_token
+  return reply.accessToken
 }
 
 function unchangedSince(snapshot: AccessTokenSnapshot): boolean {

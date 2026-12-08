@@ -20,7 +20,7 @@ vi.mock('@/api/api-keys', () => ({
   rotateProjectApiKey: vi.fn(),
 }))
 
-const environment = { id: 11, project_id: 7, key: 'dev', name: 'Development', enabled: true, version: 1 }
+const environment = { id: 11, projectID: 7, key: 'dev', name: 'Development', enabled: true, version: 1 }
 
 function renderPage(permissions: string[]) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })

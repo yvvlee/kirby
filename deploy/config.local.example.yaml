@@ -15,14 +15,12 @@ database:
   max_idle_conns: 5
   conn_max_lifetime: 300000
 
-cache:
-  driver: redis
-  redis:
-    address: "127.0.0.1:6379"
-    username: ""
-    password: ""
-    db: 0
-    key_prefix: "kirby-local:"
+redis:
+  address: "127.0.0.1:6379"
+  username: ""
+  password: ""
+  db: 0
+  key_prefix: "kirby-local:"
 
 jwt:
   issuer: kirby-local
@@ -30,9 +28,10 @@ jwt:
   refresh_ttl: 604800000
 
 object_storage:
-  driver: s3
   s3:
     endpoint: "127.0.0.1:19000"
+    # Optional browser-facing S3 origin; defaults to endpoint + use_ssl.
+    upload_endpoint: ""
     region: "us-east-1"
     bucket: "kirby"
     access_key: "kirby-ci-minio"

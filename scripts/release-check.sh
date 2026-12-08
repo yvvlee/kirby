@@ -71,14 +71,16 @@ docker run --rm \
   -v "$release_dir:/out" \
   "$go_image" /bin/sh -ec '
     export GOMODCACHE=/tmp/go-mod GOCACHE=/tmp/go-build GOPROXY="$KIRBY_GO_PROXY"
-    cd /src/server
-    ldflags="-s -w -X github.com/yvvlee/kirby/server/internal/version.Version=$KIRBY_VERSION -X github.com/yvvlee/kirby/server/internal/version.Commit=$KIRBY_COMMIT -X github.com/yvvlee/kirby/server/internal/version.BuildDate=$KIRBY_BUILD_DATE"
+    cp -R /src/server /tmp/server
+    cd /tmp/server
+    make generate
+    ldflags="-s -w -X main.Version=$KIRBY_VERSION -X main.Commit=$KIRBY_COMMIT -X main.BuildDate=$KIRBY_BUILD_DATE"
     for arch in amd64 arm64; do
       output="/out/kirby-v${KIRBY_VERSION}-linux-${arch}"
       CGO_ENABLED=0 GOOS=linux GOARCH="$arch" GOAMD64=v1 \
-        go build -buildvcs=false -trimpath -ldflags "$ldflags" -o "$output" .
+        go build -buildvcs=false -trimpath -ldflags "$ldflags" -o "$output" ./cmd/kirby
       CGO_ENABLED=0 GOOS=linux GOARCH="$arch" GOAMD64=v1 \
-        go build -buildvcs=false -trimpath -ldflags "$ldflags" -o "$output.verify" .
+        go build -buildvcs=false -trimpath -ldflags "$ldflags" -o "$output.verify" ./cmd/kirby
       cmp "$output" "$output.verify"
       rm "$output.verify"
     done

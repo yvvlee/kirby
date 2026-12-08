@@ -13,8 +13,8 @@ describe('configuration response normalization', () => {
 
   it('normalizes protobuf tree fields and array flags', () => {
     const detail = normalizeConfigDetail({
-      config: { id: 31, key: 'Flags', version: 2, value: 'true', type: { base_type: 'BOOLEAN' }, is_array: true },
-      tree: { value: { key: 'Flags', type: { base_type: 'BOOLEAN' } }, children: [] },
+      config: { id: 31, key: 'Flags', version: 2, value: 'true', type: { baseType: 'BOOLEAN' }, isArray: true },
+      tree: { value: { key: 'Flags', type: { baseType: 'BOOLEAN' } }, children: [] },
     })
     expect(detail.config.isArray).toBe(true)
     expect(detail.tree?.value.type).toEqual({ baseType: 'Boolean' })

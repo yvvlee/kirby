@@ -11,7 +11,7 @@ export type LoginCredentials = {
 }
 
 export type AuthenticationReply = ApiObject & {
-  access_token: string
+  accessToken: string
   user: User
 }
 
@@ -77,6 +77,6 @@ export async function getCurrentUser(): Promise<User> {
 }
 
 export async function getRegistrationStatus(): Promise<boolean> {
- const {data} = await client.get<{allow_self_registration: boolean}>('/auth/registration-status', anonymousRequest)
- return data.allow_self_registration
+ const {data} = await client.get<{allowSelfRegistration: boolean}>('/auth/registration-status', anonymousRequest)
+ return data.allowSelfRegistration
 }

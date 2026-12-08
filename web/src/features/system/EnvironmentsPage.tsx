@@ -21,7 +21,7 @@ import ProjectWorkspaceHeader from '@/features/config-center/projects/ProjectWor
 import { actionErrorMessage } from './errors'
 import { useTranslation } from '@/i18n'
 type EnvironmentForm = {
-  project_id: number
+  projectID: number
   key: string
   name: string
   description: string
@@ -53,12 +53,12 @@ export default function EnvironmentsPage() {
       editing
         ? updateEnvironment(editing.id, {
             ...values,
-            project_id: Number(editing.project_id ?? projectId),
+            projectID: Number(editing.projectID ?? projectId),
             version: editing.version,
           })
         : createEnvironment({
             ...values,
-            project_id: projectId,
+            projectID: projectId,
           }),
     onSuccess: () => environmentState.loadAvailable(),
   })
@@ -66,14 +66,14 @@ export default function EnvironmentsPage() {
     () =>
       editing
         ? {
-            project_id: Number(editing.project_id ?? projectId),
+            projectID: Number(editing.projectID ?? projectId),
             key: editing.key,
             name: editing.name,
             description: editing.description ?? '',
             enabled: Boolean(editing.enabled),
           }
         : {
-            project_id: projectId,
+            projectID: projectId,
             key: '',
             name: '',
             description: '',
@@ -113,7 +113,7 @@ export default function EnvironmentsPage() {
     }
   }
   const projectEnvironments = environmentState.available.filter(
-    (item) => String(item.project_id) === String(projectId),
+    (item) => String(item.projectID) === String(projectId),
   )
   return (
     <section className="catalog-page">

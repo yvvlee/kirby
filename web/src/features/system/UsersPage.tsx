@@ -16,7 +16,7 @@ type UserForm = {
   nickname: string
   password: string
   email: string
-  is_system_admin: boolean
+  isSystemAdmin: boolean
 }
 
 export default function UsersPage() {
@@ -37,7 +37,7 @@ export default function UsersPage() {
   const refresh = () => queryClient.invalidateQueries({ queryKey: queryKeys.users })
   const save = useMutation({
     mutationFn: (values: UserForm) => editing
-      ? updateUser(editing.id, { nickname: values.nickname, is_system_admin: Boolean(values.is_system_admin), version: editing.version })
+      ? updateUser(editing.id, { nickname: values.nickname, isSystemAdmin: Boolean(values.isSystemAdmin), version: editing.version })
       : createUser(values),
     onSuccess: refresh,
   })
@@ -60,14 +60,14 @@ export default function UsersPage() {
             nickname: editing.nickname ?? '',
             email: '',
             password: '',
-            is_system_admin: Boolean(editing.is_system_admin),
+            isSystemAdmin: Boolean(editing.isSystemAdmin),
           }
         : {
             username: '',
             nickname: '',
             email: '',
             password: '',
-            is_system_admin: false,
+            isSystemAdmin: false,
           },
     [editing],
   )
@@ -146,7 +146,7 @@ export default function UsersPage() {
           { title: 'ID', dataIndex: 'id', width: 90, render: (value: number | string) => <span className="tabular-nums">{value}</span> },
           { title: t('用户名'), dataIndex: 'username', width: 170 },
           { title: t('昵称'), dataIndex: 'nickname', width: 170 },
-          { title: t('身份'), width: 130, render: (_, user) => user.is_system_admin ? <Tag color="blue">{t('系统管理员')}</Tag> : t('普通用户') },
+          { title: t('身份'), width: 130, render: (_, user) => user.isSystemAdmin ? <Tag color="blue">{t('系统管理员')}</Tag> : t('普通用户') },
           { title: t('状态'), width: 100, render: (_, user) => <Tag color={user.enabled ? 'green' : 'default'}>{t(user.enabled ? '启用' : '停用')}</Tag> },
           { title: t('操作'), width: 230, fixed: 'right', render: (_, user) => <div className="table-actions"><Button type="link" onClick={() => showEdit(user)}>{t('编辑')}</Button><Button type="link" onClick={() => { setPasswordModalError(null); setPasswordUser(user); passwordForm.resetFields(); setPasswordOpen(true) }}>{t('改密码')}</Button><Button type="link" onClick={() => confirmStatus(user)}>{t(user.enabled ? '停用用户' : '启用用户')}</Button></div> },
         ]} />
@@ -158,7 +158,7 @@ export default function UsersPage() {
           <Form.Item label={t('昵称')} name="nickname" rules={[{ required: true, message: t('请输入昵称') }, { max: 128, message: t('昵称不能超过 128 个字符') }]}><Input autoComplete="off" /></Form.Item>
           {!editing ? <Form.Item label={t('邮箱')} name="email" rules={[{ required: true, message: t('请输入邮箱') }, { type: 'email', message: t('请输入有效邮箱') }]}><Input autoComplete="off" /></Form.Item> : null}
           {!editing ? <Form.Item label={t('初始密码')} name="password" rules={newPasswordRules()} extra={t(PASSWORD_POLICY_HINT)}><Input.Password autoComplete="off" /></Form.Item> : null}
-          <Form.Item label={t('系统管理员')} name="is_system_admin" valuePropName="checked"><Switch /></Form.Item>
+          <Form.Item label={t('系统管理员')} name="isSystemAdmin" valuePropName="checked"><Switch /></Form.Item>
         </Form>
       </Modal>
       <Modal title={t('修改密码')} open={passwordOpen} width={460} confirmLoading={password.isPending} okText={t('保存密码')} onCancel={() => { setPasswordModalError(null); setPasswordOpen(false); setPasswordUser(null); passwordForm.resetFields() }} onOk={() => passwordForm.submit()} afterClose={() => passwordForm.resetFields()} destroyOnHidden>

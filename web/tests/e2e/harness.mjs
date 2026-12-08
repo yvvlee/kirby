@@ -105,7 +105,7 @@ const backend = spawn(binaryPath, ['serve', '--web-root', publicRoot], {
 })
 children.add(backend)
 backend.once('exit', (code) => { if (!stopping) cleanup(code || 1) })
-await waitFor(async () => (await fetch('http://127.0.0.1:14173/login')).ok, 'Kirby web application')
+await waitFor(async () => (await fetch('http://127.0.0.1:14173/')).ok, 'Kirby web application')
 if (!setupMode) {
   const response = await fetch('http://127.0.0.1:14173/api/setup/admin', {
     method: 'POST',

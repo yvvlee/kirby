@@ -188,7 +188,6 @@ export const uiMessages: Record<string, string> = {
   '配置项 {{key}} 的值不是合法 JSON: {{message}}': 'Value for configuration field {{key}} is not valid JSON: {{message}}',
   '字段类型': 'Field type',
   '字段类型必须是对象': 'Field type must be an object',
-  '字段类型没有 base_type、structure_key 或 enum_key': 'Field type has no base_type, structure_key, or enum_key',
   '字段类型没有 baseType、structureKey 或 enumKey': 'Field type has no baseType, structureKey, or enumKey',
   '字段必须是对象': 'Field must be an object',
   '字段缺少 key': 'Field is missing key',

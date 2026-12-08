@@ -60,7 +60,7 @@ vi.mock('@/api/projects', () => ({
 }))
 
 function createEnvContext(overrides: Partial<EnvironmentContextValue> = {}): EnvironmentContextValue {
-  const env = { id: 11, project_id: 7, key: 'prod', name: 'Production', enabled: true, version: 1 }
+  const env = { id: 11, projectID: 7, key: 'prod', name: 'Production', enabled: true, version: 1 }
   return {
     available: [env],
     current: env,
@@ -101,7 +101,7 @@ beforeEach(() => {
 describe('System and project management pages', () => {
   it('UsersPage renders a single ID column and shows modal errors inside the dialog', async () => {
     vi.mocked(userApi.listUsers).mockResolvedValue({
-      list: [{ id: 1, username: 'alice', nickname: 'Alice', is_system_admin: false, enabled: true, version: 1 }],
+      list: [{ id: 1, username: 'alice', nickname: 'Alice', isSystemAdmin: false, enabled: true, version: 1 }],
     })
     vi.mocked(userApi.createUser).mockRejectedValueOnce(new Error('Username already exists'))
     const user = userEvent.setup()
@@ -123,11 +123,11 @@ describe('System and project management pages', () => {
     expect(modalAlert).toHaveTextContent('Username already exists')
   })
 
-  it('UsersPage Edit modal Switch reflects is_system_admin true and false accurately', async () => {
+  it('UsersPage Edit modal Switch reflects isSystemAdmin true and false accurately', async () => {
     vi.mocked(userApi.listUsers).mockResolvedValue({
       list: [
-        { id: 1, username: 'alice', nickname: 'Alice', is_system_admin: true, enabled: true, version: 1 },
-        { id: 2, username: 'bob', nickname: 'Bob', is_system_admin: false, enabled: true, version: 1 },
+        { id: 1, username: 'alice', nickname: 'Alice', isSystemAdmin: true, enabled: true, version: 1 },
+        { id: 2, username: 'bob', nickname: 'Bob', isSystemAdmin: false, enabled: true, version: 1 },
       ],
     })
     const user = userEvent.setup()
@@ -148,7 +148,7 @@ describe('System and project management pages', () => {
 
   it('EnvironmentsPage uses catalog-page layout, unified tabs, and shows modal errors inside the dialog', async () => {
     vi.mocked(memberApi.listProjectMembers).mockResolvedValue({
-      list: [{ role: 'OWNER', user: { id: 1, username: 'admin', nickname: 'Admin', is_system_admin: true, version: 1 } }],
+      list: [{ role: 'OWNER', user: { id: 1, username: 'admin', nickname: 'Admin', isSystemAdmin: true, version: 1 } }],
     })
     vi.mocked(projectApi.getProject).mockResolvedValue({
       project: { id: 7, key: 'Demo', name: '示例项目', version: 1 },
@@ -182,10 +182,10 @@ describe('System and project management pages', () => {
   })
 
   it('EnvironmentsPage Edit modal Switch reflects enabled true/false and submits accurately', async () => {
-    const prod = { id: 11, project_id: 7, key: 'prod', name: 'Production', description: 'Prod env', enabled: true, version: 1 }
-    const staging = { id: 12, project_id: 7, key: 'staging', name: 'Staging', description: 'Staging env', enabled: false, version: 2 }
+    const prod = { id: 11, projectID: 7, key: 'prod', name: 'Production', description: 'Prod env', enabled: true, version: 1 }
+    const staging = { id: 12, projectID: 7, key: 'staging', name: 'Staging', description: 'Staging env', enabled: false, version: 2 }
     vi.mocked(memberApi.listProjectMembers).mockResolvedValue({
-      list: [{ role: 'OWNER', user: { id: 1, username: 'admin', nickname: 'Admin', is_system_admin: true, version: 1 } }],
+      list: [{ role: 'OWNER', user: { id: 1, username: 'admin', nickname: 'Admin', isSystemAdmin: true, version: 1 } }],
     })
     vi.mocked(projectApi.getProject).mockResolvedValue({
       project: { id: 7, key: 'Demo', name: '示例项目', version: 1 },
@@ -210,7 +210,7 @@ describe('System and project management pages', () => {
 
     await user.click(within(enabledDialog).getByRole('button', { name: '保 存' }))
     await waitFor(() => expect(envApi.updateEnvironment).toHaveBeenCalledWith(11, expect.objectContaining({
-      project_id: 7,
+      projectID: 7,
       key: 'prod',
       name: 'Production',
       enabled: true,
@@ -226,7 +226,7 @@ describe('System and project management pages', () => {
     expect(disabledSwitch).toHaveAttribute('aria-checked', 'true')
     await user.click(within(disabledDialog).getByRole('button', { name: '保 存' }))
     await waitFor(() => expect(envApi.updateEnvironment).toHaveBeenCalledWith(12, expect.objectContaining({
-      project_id: 7,
+      projectID: 7,
       key: 'staging',
       name: 'Staging',
       enabled: true,
@@ -236,7 +236,7 @@ describe('System and project management pages', () => {
 
   it('EnvironmentsPage keeps disabled 配置 and 环境权限 tabs in unified order when no environments exist', async () => {
     vi.mocked(memberApi.listProjectMembers).mockResolvedValue({
-      list: [{ role: 'OWNER', user: { id: 1, username: 'admin', nickname: 'Admin', is_system_admin: true, version: 1 } }],
+      list: [{ role: 'OWNER', user: { id: 1, username: 'admin', nickname: 'Admin', isSystemAdmin: true, version: 1 } }],
     })
     vi.mocked(projectApi.getProject).mockResolvedValue({
       project: { id: 7, key: 'Demo', name: '空白项目', version: 1 },
@@ -259,7 +259,7 @@ describe('System and project management pages', () => {
 
   it('EnvironmentPermissionsPage uses unified header and tabs without dead-end link or permanent saved text', async () => {
     vi.mocked(memberApi.listProjectMembers).mockResolvedValue({
-      list: [{ role: 'OWNER', user: { id: 1, username: 'admin', nickname: 'Admin', is_system_admin: true, version: 1 } }],
+      list: [{ role: 'OWNER', user: { id: 1, username: 'admin', nickname: 'Admin', isSystemAdmin: true, version: 1 } }],
     })
     vi.mocked(projectApi.getProject).mockResolvedValue({ project: { id: 7, key: 'Demo', name: '示例项目' } } as never)
     vi.mocked(envPermApi.getEnvironmentPermissionMatrix).mockResolvedValue({
@@ -288,8 +288,8 @@ describe('System and project management pages', () => {
   })
 
   it('SystemSettingsPage renders directly inside management-panel without nested card and uses toast feedback', async () => {
-    vi.mocked(client.get).mockResolvedValue({ data: { allow_self_registration: false } })
-    vi.mocked(client.put).mockResolvedValue({ data: { allow_self_registration: true } })
+    vi.mocked(client.get).mockResolvedValue({ data: { allowSelfRegistration: false } })
+    vi.mocked(client.put).mockResolvedValue({ data: { allowSelfRegistration: true } })
     const user = userEvent.setup()
 
     const { container } = renderApp(<SystemSettingsPage />)
@@ -306,7 +306,7 @@ describe('System and project management pages', () => {
     await user.click(screen.getByRole('button', { name: '保存设置' }))
 
     await waitFor(() => expect(client.put).toHaveBeenCalledWith('/admin/system-settings', {
-      allow_self_registration: true,
+      allowSelfRegistration: true,
     }))
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
     expect(await screen.findByText('设置已保存')).toBeInTheDocument()
@@ -314,7 +314,7 @@ describe('System and project management pages', () => {
 
   it('SystemSettingsPage renders localized en-US labels cleanly without nested card', async () => {
     setLocale('en-US')
-    vi.mocked(client.get).mockResolvedValue({ data: { allow_self_registration: true } })
+    vi.mocked(client.get).mockResolvedValue({ data: { allowSelfRegistration: true } })
 
     const { container } = renderApp(<SystemSettingsPage />)
 

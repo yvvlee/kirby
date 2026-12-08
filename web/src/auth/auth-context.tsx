@@ -26,8 +26,8 @@ import {
 import { AuthContext, type AuthContextValue } from './auth-state'
 
 function requireAuthenticationReply(reply: AuthenticationReply): AuthenticationReply {
-  if (typeof reply.access_token !== 'string' || reply.access_token.length === 0) {
-    throw new TypeError('authentication response does not contain access_token')
+  if (typeof reply.accessToken !== 'string' || reply.accessToken.length === 0) {
+    throw new TypeError('authentication response does not contain accessToken')
   }
   if (!reply.user || typeof reply.user !== 'object') {
     throw new TypeError('authentication response does not contain user')
@@ -66,7 +66,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     setError(null)
     try {
       const reply = requireAuthenticationReply(await loginRequest(credentials))
-      startAccessTokenSession(reply.access_token)
+      startAccessTokenSession(reply.accessToken)
       setUser(reply.user)
       setInitialized(true)
     } catch (error: unknown) {
@@ -102,7 +102,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       try {
         const reply = requireAuthenticationReply(await refreshSession())
         refreshedSessionGeneration = getAccessTokenSnapshot().sessionGeneration
-        if (getAccessToken() !== reply.access_token) {
+        if (getAccessToken() !== reply.accessToken) {
           throw new Error('refresh reply does not match the active access token')
         }
         setUser(reply.user)
@@ -146,7 +146,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     () => ({
       user,
       authenticated: Boolean(user && getAccessToken()),
-      systemAdmin: Boolean(user?.is_system_admin),
+      systemAdmin: Boolean(user?.isSystemAdmin),
       initialized,
       busy,
       error,

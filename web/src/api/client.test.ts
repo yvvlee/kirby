@@ -74,7 +74,7 @@ describe('API client', () => {
       if (config.url === '/auth/refresh') {
         refreshCalls += 1
         await Promise.resolve()
-        return success(config, { access_token: 'renewed-token' })
+        return success(config, { accessToken: 'renewed-token' })
       }
       if (config.headers.get('Authorization') === 'Bearer renewed-token') {
         return success(config, { path: config.url })

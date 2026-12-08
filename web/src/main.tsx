@@ -1,6 +1,6 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter } from 'react-router-dom'
+import { HashRouter } from 'react-router-dom'
 
 import App from './App'
 import { getLocale, t } from './i18n'
@@ -19,9 +19,9 @@ if (!rootElement) {
 createRoot(rootElement).render(
   <StrictMode>
     <ApplicationProviders>
-      <BrowserRouter>
+      <HashRouter>
         <App />
-      </BrowserRouter>
+      </HashRouter>
     </ApplicationProviders>
   </StrictMode>,
 )

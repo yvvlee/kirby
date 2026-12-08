@@ -36,3 +36,6 @@ tmp/
 .idea/
 .vscode/
 *.swp
+
+# API Go sources are generated from Proto before every build.
+server/api/**/*.go

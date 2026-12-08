@@ -10,6 +10,7 @@ port=${KIRBY_TEST_S3_PORT:-9000}
 docker pull "$minio_image"
 
 docker run -d --name "$container_name" --publish "127.0.0.1:$port:9000" \
+  -e MINIO_API_CORS_ALLOW_ORIGIN="*" \
   -e MINIO_ROOT_USER=kirby-ci-minio \
   -e MINIO_ROOT_PASSWORD=kirby-ci-minio-password \
   "$minio_image" server /data --address :9000 >/dev/null

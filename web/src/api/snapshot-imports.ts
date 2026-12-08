@@ -5,12 +5,12 @@ import type { ApiObject, Identifier } from './types'
 export type ImportConflictStrategy = 'FAIL' | 'REPLACE'
 
 export type SnapshotImportRequest = {
-  source_environment_id: Identifier
-  source_snapshot_id: Identifier
-  target_project_id: Identifier
-  target_config_id?: Identifier
-  conflict_strategy: ImportConflictStrategy
-  idempotency_key: string
+  sourceEnvironmentID: Identifier
+  sourceSnapshotID: Identifier
+  targetProjectID: Identifier
+  targetConfigID?: Identifier
+  conflictStrategy: ImportConflictStrategy
+  idempotencyKey: string
   description: string
   tags: unknown[]
 }
@@ -36,8 +36,8 @@ function publicationBody(
   version: number,
 ): ApiObject {
   return {
-    environment_id: positiveIdentifier(environmentId, 'environmentId'),
-    snapshot_id: positiveIdentifier(snapshotId, 'snapshotId'),
+    environmentID: positiveIdentifier(environmentId, 'environmentId'),
+    snapshotID: positiveIdentifier(snapshotId, 'snapshotId'),
     version: requireVersion(version),
   }
 }
@@ -90,26 +90,26 @@ function importBody(
   request: SnapshotImportRequest,
 ): ApiObject {
   const sourceEnvironmentId = positiveIdentifier(
-    request.source_environment_id,
+    request.sourceEnvironmentID,
     'sourceEnvironmentId',
   )
   const sourceSnapshotId = positiveIdentifier(
-    request.source_snapshot_id,
+    request.sourceSnapshotID,
     'sourceSnapshotId',
   )
   const targetProjectId = positiveIdentifier(
-    request.target_project_id,
+    request.targetProjectID,
     'targetProjectId',
   )
   if (
-    request.conflict_strategy === 'REPLACE' &&
-    request.target_config_id === undefined
+    request.conflictStrategy === 'REPLACE' &&
+    request.targetConfigID === undefined
   ) {
     throw new TypeError('targetConfigId is required for REPLACE')
   }
   if (
-    request.idempotency_key.length < 16 ||
-    request.idempotency_key.length > 128
+    request.idempotencyKey.length < 16 ||
+    request.idempotencyKey.length > 128
   ) {
     throw new TypeError('idempotencyKey must contain 16 to 128 characters')
   }
@@ -121,21 +121,21 @@ function importBody(
   }
 
   const body: ApiObject = {
-    source_environment_id: sourceEnvironmentId,
-    source_snapshot_id: sourceSnapshotId,
-    target_project_id: targetProjectId,
+    sourceEnvironmentID: sourceEnvironmentId,
+    sourceSnapshotID: sourceSnapshotId,
+    targetProjectID: targetProjectId,
     description: request.description,
     tags: [...request.tags],
-    idempotency_key: request.idempotency_key,
-    conflict_strategy: request.conflict_strategy,
-    target_environment_id: positiveIdentifier(
+    idempotencyKey: request.idempotencyKey,
+    conflictStrategy: request.conflictStrategy,
+    targetEnvironmentID: positiveIdentifier(
       targetEnvironmentId,
       'targetEnvironmentId',
     ),
   }
-  if (request.target_config_id !== undefined) {
-    body.target_config_id = positiveIdentifier(
-      request.target_config_id,
+  if (request.targetConfigID !== undefined) {
+    body.targetConfigID = positiveIdentifier(
+      request.targetConfigID,
       'targetConfigId',
     )
   }

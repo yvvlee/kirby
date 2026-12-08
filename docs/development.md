@@ -2,8 +2,10 @@
 
 ## Toolchain
 
-CI uses Go 1.27.4, Node.js 24.19.0, npm's committed lock file, and protoc
-35.1. Generator versions are fixed in `server/Makefile`.
+CI uses Go 1.27.4, Node.js 24.19.0, and npm's committed lock file. Go tools
+(including Buf, generators, linters, and security scanners) are declared in
+`server/go.mod` with `tool` directives and verified by `server/go.sum`.
+No system protoc installation or globally installed Go tools are required.
 
 Install dependencies from the repository root:
 
@@ -46,6 +48,18 @@ without an administrator, runs the `/setup` browser tests to create
 the existing user journey. Do not point this script at an existing deployment;
 its setup tests require an uninitialized database.
 
+## Backend entry point and build version
+
+The executable lives in `server/cmd/kirby` as `package main`. After `make generate`,
+run it from `server/` with `go run ./cmd/kirby`. Local development uses `make dev`.
+
+Build metadata lives in `cmd/kirby/version.go`. Release builds inject
+`main.Version`, `main.Commit`, and `main.BuildDate` with `-ldflags -X`.
+For example, `make -C server build VERSION=1.2.3 COMMIT=abc123 BUILD_DATE=2026-12-07T00:00:00Z`.
+The command passes the release version to the Kratos application; internal
+packages do not import the command package. `kirby --version` includes the
+release version, source commit, and build timestamp.
+
 ## Backend dependency injection
 
 After changing constructors or a layer's `ProviderSet`, regenerate the command's
@@ -53,7 +67,7 @@ Wire initializer and run the backend checks:
 
 ```sh
 cd server
-make generate-wire
+make generate-mocks generate-wire
 go test ./...
 make lint
 ```
@@ -63,11 +77,64 @@ Business services and logic live directly in `internal/service` and
 `internal/server`, persistence resources in `internal/infra`, and reusable
 helpers in `internal/util`.
 
+## Generated test dependencies
+
+`go.uber.org/mock v0.6.0` supplies gomock and the pinned `mockgen` tool.
+Repository interfaces use `internal/repository/mock_repository`; permissions,
+transactions, cache, password hashing, and object storage have corresponding
+`mock_*` packages.
+
+```sh
+make mock
+```
+
+From the repository root, this target delegates to `server/Makefile`. Its
+`mock` recipe scans all packages under
+`server/internal`, discovers exported interface declarations, and generates
+`mock_gen.go` plus `provider_gen.go` in each `mock_<package>` directory. Generated
+mock packages, test files, and build-excluded files are skipped. New public
+interfaces and new packages require no extra registration. Private interfaces
+and selected external contracts have explicit commands in the same recipe.
+There are no package-level `mock.go` generation files.
+
+For one package, run from `server/`:
+
+```sh
+go run ./tools/mockgen -source ./internal/repository
+```
+
+`internal/logic/suite.go` defines the single shared `TestContainer`.
+`wire.go` selects mock provider sets, whose interface bindings assemble the
+logic dependency graph. Tests call `newTestContainer(t)`, select a logic instance,
+and set expectations on its injected dependencies with a generated mock type
+assertion. All logic instances share the same mocks and gomock controller.
+Common cache, password, and transaction behavior belongs in `TestContainer`
+methods; scenario fixtures only configure expectations on existing mocks.
+Do not add dependency containers, override callbacks, or per-logic injectors.
+
+Wire does not load `_test.go` files, even with the `wireinject` build tag.
+Keep its inputs in `suite.go` and `wire.go` with `//go:build wireinject`.
+The injector stays beside the suite declarations so Wire copies those declarations
+into the generated test file.
+
+The suite source is enabled only during Wire generation. `make generate-wire`
+writes its implementation to `mock_wire_gen_test.go`, keeping testing, sqlmock,
+and gomock out of the production dependency graph. Configure `EXPECT()` calls
+for each scenario. Fixture structs retain test inputs and observed state;
+stateful scenarios use `DoAndReturn` callbacks. Permission-denial tests must
+leave forbidden writes without expectations. Do not add handwritten dependency
+implementations.
+
+Run `make -C server generate` after interface or constructor changes. It generates
+Proto, model, mockgen, and Wire output in order. `generate-mocks` remains an alias
+for `mock`. Commit generated mocks and Wire sources; API Go output stays ignored.
+`scripts/ci/check-generated.sh` checks that consecutive generations are identical.
+
 ## Database models and backend checks
 
-The database layer uses `github.com/yvvlee/lorm v1.1.5`. Models declare `lorm`
+The database layer uses `github.com/yvvlee/lorm v1.1.6`. Models declare `lorm`
 column tags; repositories embed `*lorm.Repository[*model.X]` and receive the
-shared `infra.Storage.CoreDB` engine. Regenerate column metadata after changing
+shared `infra.DB` engine. Regenerate column metadata after changing
 models:
 
 ```sh
@@ -83,18 +150,27 @@ Schema initialization still uses the embedded MySQL/PostgreSQL DDL under a
 connection-scoped database lock; SQL argument logging is disabled because
 credentials and installation secrets are stored as parameters.
 
-`make -C server lint-tools` installs public golangci-lint v2.14.0.
-`make -C server lint` runs that version with `.golangci.yml`, then the local
-`tools/stylecheck` and `go vet`. The local checker covers argument count,
-structured log pairs, explicit constants, two-level nesting, field layout,
-interface parameter names, and exported function contracts. Constructors may
-list their injected dependencies. Generated and test code are excluded from
-production style rules; both remain included in compilation and tests.
+`make -C server lint-tools` builds and prints the pinned golangci-lint version
+using `go tool golangci-lint`. `make -C server lint` runs golangci-lint, the
+remaining local checks, and `go vet`.
+
+- Complexity is checked by `gocognit`, `gocyclo`, `nestif`, and `funlen`; there
+  is no separate two-level nesting limit in the checker.
+- `revive/argument-limit` caps parameters at five. Wire constructors document
+  their exceptions with a rule-specific inline directive.
+- `inamedparam` requires names for interface parameters.
+- `loggercheck` checks structured logging pairs, including standard slog calls.
+- `revive/exported` checks exported function and method comments.
+- `tools/stylecheck` retains only checks without an equivalent built-in rule:
+  explicit constants (no `iota`), separate field lines, and the required
+  `Parameters`, `Returns`, and `Throws` documentation sections.
+
+Generated and test code are excluded from production style rules; both remain
+included in compilation and tests.
 
 ## Protobuf generation
 
-Files under `server/api` are the source of truth. Generated Go files are
-committed next to their `.proto` files.
+Files under `server/api` are the source of truth. Generated Go files are ignored by Git and created before development, checks and builds.
 
 ```sh
 make -C server generate
@@ -102,7 +178,7 @@ scripts/ci/check-generated.sh
 ```
 
 Do not edit generated files. HTTP and error helpers use the official Kratos
-generators pinned in `server/Makefile`. HTTP JSON options are configured through
+generators pinned in `server/go.mod`. HTTP JSON options are configured through
 Kratos in `server/internal/server/codec.go`; no JSON methods are generated.
 
 ## Frontend
@@ -137,3 +213,84 @@ together. Run license and security checks. Release CI attaches per-platform SBOM
 Docker images; GitHub Release retains only automatic source archives. For local inspection, run
 `scripts/generate-sbom.sh --working-tree`; its `dist/sbom/` output is ignored by
 Git and must not be committed.
+
+## Precompressed web assets
+
+`npm --prefix web run build` uses `vite-plugin-compression` to produce gzip
+sidecars for HTML, JavaScript, CSS, JSON, and SVG files larger than 1 KiB.
+Original files remain available for clients that do not accept gzip. Docker
+copies both versions into `/srv/`; no runtime compression is required.
+
+The Go static handler uses `github.com/lpar/gzipped/v2` over the confined
+`os.Root` filesystem to negotiate the response encoding. The root and `/index.html` serve the precompressed index. Page routes use
+Hash URLs such as `/#/projects`; other server paths do not fall back to HTML. Responses vary by `Accept-Encoding`; hashed assets
+retain immutable caching and the index retains `no-cache`. Vite dev mode is
+unchanged.
+
+## Browser routes
+
+The browser uses Hash routing (`/#/projects`, `/#/login`, and
+`/#/invitations/TOKEN`). Only `/` and `/index.html` serve the entry point;
+`/assets/` serves static resources. Missing resources and old History URLs
+return 404. API URLs are unchanged. Vite development uses the same Hash URLs.
+The static filesystem is opened once; Wire closes it through its cleanup chain.
+
+## Proto and tool dependencies
+
+`server/buf.yaml` declares Google APIs, PGV validation options, and Kratos error
+options. `server/buf.lock` locks their registry commits and checksums.
+`server/buf.gen.yaml` invokes the Go-module-managed plugins through `go tool`.
+Only runtime services receive gRPC stubs; management services remain HTTP-only.
+The local error definitions are in `api/errors/reason.proto`, avoiding a path
+collision with the upstream `errors/errors.proto` options.
+
+From `server/`:
+
+```sh
+# Explicitly update Proto dependencies, then commit buf.lock.
+make proto-deps
+# Generate from the committed lock without updating dependency versions.
+make generate
+# Add or update a Go tool, then commit go.mod and go.sum.
+go get -tool example.com/tool/cmd/tool@v1.2.3
+go mod tidy
+```
+
+Use `make tools` to precompile the declared tools into Go's build cache. Normal
+`go tool` invocations build on demand. Initial downloads require access to the
+Go module proxy and buf.build. Buf does not generate dependencies into api/.
+
+## Kratos v3 and logging
+
+Kratos core is pinned to v3.0.0. HTTP/error generators and the official JSON
+compatibility codec use v3.0.0-20261123032133-56cfd65deee9. The codec preserves
+application/json camelCase protobuf field names, default values and string-encoded 64-bit
+integers. Buf maps upstream errors/errors.proto to the v3 Go errors package.
+
+Application, framework and lorm logs share a standard slog JSON handler. The
+handler preserves _LEVEL_, _TS_, _MSG_, _CALLER_, _APP_ and _VER_; lorm receives
+the same logger directly and SQL arguments remain disabled. Zap is no longer
+an application dependency; Buf still uses it in its tool dependency graph.
+
+Recovery, selector and PGV validation use official Kratos middleware. HTTP and
+gRPC request logging remain metadata-only because official logging serializes
+request arguments. Redis fixed-window limiting remains custom to retain shared
+per-identity counters. JWT verification stays in the shared session token manager
+to keep key rotation, issuer/audience checks and session revocation consistent
+across HTTP and non-transport consumers; adding transport JWT parsing would
+repeat verification. API Key, project permissions and origin checks remain
+application policy.
+
+## Proto source conventions
+
+Only `.proto` sources are tracked under `server/api`; Go output is generated
+locally and in CI. Use `make -C server dev`, `test`, `test-race`, `lint`, or
+`build` to generate before compilation. Run `make -C server generate` before
+invoking raw `go` commands in a fresh checkout. Docker builds also generate
+inside the build stage, without relying on files from the host.
+
+Every message, field, enum, enum value and RPC has an English comment. Message
+fields use lower camel case with Go-style initialisms: `id`, `projectID`,
+`uploadURL`, and `createdAt`. HTTP JSON and query names use those exact field
+names. Message field numbers are contiguous, starting at one; obsolete reserved
+declarations are removed. Enum numbers retain their application meaning.

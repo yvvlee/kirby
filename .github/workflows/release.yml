@@ -101,8 +101,6 @@ jobs:
             fi
             echo EOF
           } >> "$GITHUB_OUTPUT"
-      - name: Install protoc
-        run: scripts/ci/install-protoc.sh
       - name: Run release gates
         run: |
           make ci

@@ -23,15 +23,17 @@ failure or document a narrow, reviewed exception where the check supports one.
 
 ## Generated code
 
-Install protoc 35.1, then run:
+Use the Go toolchain from `docs/development.md`; Buf and its plugins are pinned
+in `server/go.mod`, and Proto dependencies in `server/buf.lock`. Run:
 
 ```sh
 make -C server generate
 scripts/ci/check-generated.sh
 ```
 
-Commit the API source and generated output together. Never edit generated files
-under `server/api` by hand.
+Commit only Proto sources under `server/api`. Never edit or commit generated Go files there. Make targets generate them before compiling.
+Generated repository mocks and Wire test injectors are committed outside `server/api`;
+regenerate them with `make -C server generate` instead of editing them.
 
 ## Tests
 
@@ -57,7 +59,7 @@ distribution policy.
 
 ## Commits
 
-Keep generated output, product changes, and documentation reviewable. Use an
+Keep Proto sources, product changes, and documentation reviewable. Use an
 imperative subject with a conventional area when useful, for example
 `fix(runtime): reject cross-project keys`. Do not import history from the source
 repositories or commit credentials, local configuration, build artifacts, or

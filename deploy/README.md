@@ -25,16 +25,21 @@ Apply the policies below before using uploads and published resource links.
 Bucket credentials alone are not sufficient. The temporary-upload lifecycle
 rule removes abandoned upload objects after one day.
 
-Set the storage `endpoint` to the internal S3 address and `use_ssl` for its TLS
-setting. Upload tickets use the relative `/<bucket>/` path through Kirby's
-same-origin proxy. Forward that path through Nginx or Ingress without rewriting
-it. No browser-facing S3 endpoint or bucket CORS rule is required.
+Set `endpoint` and `use_ssl` for backend S3 access. Uploads go directly from
+the browser to S3. Set `upload_endpoint` to a browser-accessible S3 origin when
+it differs from the internal endpoint, such as `http://127.0.0.1:19000` locally
+or `https://s3.example.com` in production. Do not include a bucket or path.
+Set `region` to the bucket's region. Docker exposes `KIRBY_S3_UPLOAD_ENDPOINT`.
 
-Completed asset URLs default to the current public request origin and bucket
-path. Proxy forwarding headers supply the external protocol and host, so no
-public domain needs to be entered in the configuration. Optionally set
-`object_storage.s3.public_base_url` to an independent CDN/resource base URL;
-leave it absent or empty for the default. Uploads still go through Kirby.
+The Compose example publishes S3 on loopback port 19000. Its Silo CORS origin
+is controlled by `MINIO_API_CORS_ALLOW_ORIGIN` (default `http://127.0.0.1:8000`).
+Update this origin when changing the application's address. For remote users,
+expose S3 through an HTTPS endpoint and use that address as `upload_endpoint`.
+For other S3 providers, configure bucket CORS to allow the application's origin
+and POST requests. Kirby does not configure CORS automatically.
+
+Completed resource URLs default to Kirby's read proxy. Optionally set
+`public_base_url` to a CDN/resource base URL. This does not affect uploads.
 
 ## First administrator
 

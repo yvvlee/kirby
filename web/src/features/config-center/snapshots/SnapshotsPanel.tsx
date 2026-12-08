@@ -126,13 +126,13 @@ export default function SnapshotsPanel({ projectId, configId, onChanged }: Props
     queryKey: environment.currentId === null ? ['environment', 'none', 'snapshots'] : queryKeys.snapshots(environment.currentId, projectId, configId, { page }),
     queryFn: async () => {
       if (environment.currentId === null) throw localizedError('当前没有可用环境')
-      const normalized = normalizeSnapshotList(await listSnapshots(environment.currentId, { project_id: projectId, config_id: configId, page }))
+      const normalized = normalizeSnapshotList(await listSnapshots(environment.currentId, { projectID: projectId, configID: configId, page }))
       return { list: normalized.list as SnapshotRow[], page: { page: Number(normalized.page.page), limit: Number(normalized.page.limit), total: Number(normalized.page.total) } }
     },
     enabled: environment.currentId !== null,
   })
   const refresh = () => environment.currentId === null ? Promise.resolve() : queryClient.invalidateQueries({ queryKey: queryKeys.snapshots(environment.currentId, projectId, configId) })
-  const create = useMutation({ mutationFn: (values: CreateForm) => { if (environment.currentId === null) throw localizedError('当前没有可用环境'); return createSnapshot(environment.currentId, { config_id: configId, project_id: projectId, description: values.description, tags: values.tags }) }, onSuccess: refresh })
+  const create = useMutation({ mutationFn: (values: CreateForm) => { if (environment.currentId === null) throw localizedError('当前没有可用环境'); return createSnapshot(environment.currentId, { configID: configId, projectID: projectId, description: values.description, tags: values.tags }) }, onSuccess: refresh })
   const transfer = useMutation({
     mutationFn: async ({ operation, row }: { operation: 'restore' | 'publish' | 'unpublish' | 'delete'; row: SnapshotRow }) => {
       if (environment.currentId === null) throw localizedError('当前没有可用环境')
@@ -223,18 +223,18 @@ export default function SnapshotsPanel({ projectId, configId, onChanged }: Props
   const loadTargetConfigs = async (targetProjectId: Identifier) => {
     setTargetConfigs([]); setImportError(null); importForm.setFieldValue('targetConfigId', undefined)
     const targetEnvironmentId = importForm.getFieldValue('targetEnvironmentId')
-    try { setTargetConfigs(normalizeConfigList(await listConfigs(targetEnvironmentId, { project_id: targetProjectId }))) } catch (error: unknown) { setImportError({ error, action: '读取目标配置', suffix: '当前导入表单已保留。' }) }
+    try { setTargetConfigs(normalizeConfigList(await listConfigs(targetEnvironmentId, { projectID: targetProjectId }))) } catch (error: unknown) { setImportError({ error, action: '读取目标配置', suffix: '当前导入表单已保留。' }) }
   }
   const submitImport = async (values: ImportForm) => {
     if (!targetAllowed) throw localizedError('目标环境没有快照导入权限')
     if (!sourceSnapshot || environment.currentId === null) throw localizedError('源快照尚未选择')
     if (values.conflictStrategy === 'REPLACE' && !values.targetConfigId) { setImportError({ key: '替换策略必须选择目标配置。' }); return }
-    const base = { source_environment_id: environment.currentId, source_snapshot_id: sourceSnapshot.id, target_project_id: values.targetProjectId, description: values.description, tags: values.tags, conflict_strategy: values.conflictStrategy, ...(values.conflictStrategy === 'REPLACE' ? { target_config_id: values.targetConfigId } : {}) }
-    const signature = JSON.stringify({ ...base, target_environment_id: values.targetEnvironmentId })
+    const base = { sourceEnvironmentID: environment.currentId, sourceSnapshotID: sourceSnapshot.id, targetProjectID: values.targetProjectId, description: values.description, tags: values.tags, conflictStrategy: values.conflictStrategy, ...(values.conflictStrategy === 'REPLACE' ? { targetConfigID: values.targetConfigId } : {}) }
+    const signature = JSON.stringify({ ...base, targetEnvironmentID: values.targetEnvironmentId })
     importRequest.current = nextImportRequestIdentity(importRequest.current, signature, createImportIdempotencyKey)
     setImportError(null)
     try {
-      const reply = await importing.mutateAsync({ targetEnvironmentId: values.targetEnvironmentId, request: { ...base, idempotency_key: importRequest.current.key } })
+      const reply = await importing.mutateAsync({ targetEnvironmentId: values.targetEnvironmentId, request: { ...base, idempotencyKey: importRequest.current.key } })
       if (!reply.snapshot) throw localizedError('快照导入响应缺少 snapshot', {}, TypeError)
       void message.success(t(reply.replayed ? '已返回上次导入结果' : '快照已导入'))
       setImportOpen(false); setSourceSnapshot(null); importForm.resetFields()

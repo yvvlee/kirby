@@ -98,7 +98,7 @@ export function normalizeConfigDetail(reply: unknown): ConfigDetailReply {
   const config = {
     ...rawConfig,
     type,
-    isArray: Boolean(rawConfig.isArray ?? rawConfig.is_array),
+    isArray: Boolean(rawConfig.isArray ?? rawConfig.isArray),
     value: typeof rawConfig.value === 'string' ? rawConfig.value : '',
   } as ConfigDetail
   return { config, tree: source.tree ? normalizeTree(source.tree) : null }
@@ -143,7 +143,7 @@ export function useConfigsQuery(environmentId: Identifier | null, projectId: Ide
     queryKey: environmentId === null ? ['environment', 'none', 'project', String(projectId), 'configs', filter] : queryKeys.configs(environmentId, projectId, filter),
     queryFn: async () => {
       if (environmentId === null) throw localizedError('当前没有可用环境')
-      return normalizeConfigList(await listConfigs(environmentId, { ...filter, project_id: projectId }))
+      return normalizeConfigList(await listConfigs(environmentId, { ...filter, projectID: projectId }))
     },
     enabled: environmentId !== null,
   })
@@ -154,7 +154,7 @@ export function useModelsQuery(environmentId: Identifier | null, projectId: Iden
     queryKey: environmentId === null ? ['environment', 'none', 'models'] : queryKeys.models(environmentId, projectId, configId),
     queryFn: async () => {
       if (environmentId === null) throw localizedError('当前没有可用环境')
-      return normalizeModels(await listModels(environmentId, { project_id: projectId, config_id: configId }))
+      return normalizeModels(await listModels(environmentId, { projectID: projectId, configID: configId }))
     },
     enabled: environmentId !== null,
   })
@@ -165,7 +165,7 @@ export function useEnumsQuery(environmentId: Identifier | null, projectId: Ident
     queryKey: environmentId === null ? ['environment', 'none', 'enums'] : queryKeys.enums(environmentId, projectId, configId),
     queryFn: async () => {
       if (environmentId === null) throw localizedError('当前没有可用环境')
-      return normalizeEnums(await listEnums(environmentId, { project_id: projectId, config_id: configId }))
+      return normalizeEnums(await listEnums(environmentId, { projectID: projectId, configID: configId }))
     },
     enabled: environmentId !== null,
   })

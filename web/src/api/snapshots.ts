@@ -11,7 +11,7 @@ export const previewCreatingSnapshot = (
   configId: Identifier,
 ) =>
   postEnvironmentOperation<ApiObject>(environmentId, 'snapshot', 'previewCreating', {
-    config_id: configId,
+    configID: configId,
   })
 
 export const deleteSnapshot = (
@@ -31,18 +31,18 @@ export const loadSnapshot = (
 ) =>
   postEnvironmentOperation<ApiObject>(environmentId, 'snapshot', 'load', {
     id: snapshotId,
-    config_id: configId,
+    configID: configId,
   })
 
 export const getCurrentSnapshot = (
   environmentId: Identifier,
   configId: Identifier,
-) => postEnvironmentOperation<ApiEntity>(environmentId, 'snapshot', 'current', { config_id: configId })
+) => postEnvironmentOperation<ApiEntity>(environmentId, 'snapshot', 'current', { configID: configId })
 
 export const getReleasedSnapshot = (
   environmentId: Identifier,
   configId: Identifier,
-) => postEnvironmentOperation<ApiEntity>(environmentId, 'snapshot', 'released', { config_id: configId })
+) => postEnvironmentOperation<ApiEntity>(environmentId, 'snapshot', 'released', { configID: configId })
 
 export const listSnapshots = (
   environmentId: Identifier,

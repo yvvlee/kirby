@@ -36,7 +36,7 @@ export default function ConfigsPage() {
   const [actionError, setActionError] = useState<unknown>(null)
   const [createError, setCreateError] = useState<unknown>(null)
   const projectEnvironments = useMemo(
-    () => environment.available.filter((item) => String(item.project_id) === String(projectId)),
+    () => environment.available.filter((item) => String(item.projectID) === String(projectId)),
     [environment.available, projectId],
   )
   const currentBelongsToProject = projectEnvironments.some(
@@ -48,7 +48,7 @@ export default function ConfigsPage() {
   const save = useMutation({
     mutationFn: (values: ConfigForm) => {
       if (environment.currentId === null) throw localizedError('当前没有可用环境')
-      return createConfig(environment.currentId, { ...values, project_id: projectId })
+      return createConfig(environment.currentId, { ...values, projectID: projectId })
     },
     onSuccess: () => environment.currentId === null ? Promise.resolve() : queryClient.invalidateQueries({ queryKey: queryKeys.configs(environment.currentId, projectId) }),
   })

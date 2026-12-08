@@ -7,13 +7,13 @@ test.beforeAll(async ({ request }) => {
   const login = await request.post('/api/auth/login', { data: { username: 'admin', password: 'kirby-e2e-admin-password' }, headers: { Origin: process.env.KIRBY_LOCAL_WEB_URL } })
   expect(login.ok()).toBeTruthy()
   const session = await login.json()
-  const updated = await request.put('/api/admin/system-settings', { data: { allow_self_registration: true }, headers: { Authorization: `Bearer ${session.access_token}`, Origin: process.env.KIRBY_LOCAL_WEB_URL } })
+  const updated = await request.put('/api/admin/system-settings', { data: { allowSelfRegistration: true }, headers: { Authorization: `Bearer ${session.accessToken}`, Origin: process.env.KIRBY_LOCAL_WEB_URL } })
   expect(updated.ok()).toBeTruthy()
 })
 
 test('ordinary user creates a project and its first environment', async ({ page }) => {
   const name = `browser${Date.now()}`
-  await page.goto('/register')
+  await page.goto('/#/register')
   await page.getByLabel('用户名', { exact: true }).fill(name)
   await page.getByLabel('昵称', { exact: true }).fill(name)
   await page.getByLabel('邮箱', { exact: true }).fill(`${name}@example.test`)
@@ -50,7 +50,7 @@ for (const mode of ['login', 'register']) {
       return response.json()
     }
     const owner = await createAccount(`owner${suffix}`)
-    const headers = { Origin: baseURL, Authorization: `Bearer ${owner.access_token}` }
+    const headers = { Origin: baseURL, Authorization: `Bearer ${owner.accessToken}` }
     const created = await request.post('/api/admin/projects', { headers, data: { key: `Invite${suffix}`, name: `Invite ${suffix}` } })
     expect(created.ok()).toBeTruthy()
     const { project } = await created.json()
@@ -61,7 +61,7 @@ for (const mode of ['login', 'register']) {
     const { token } = await invitation.json()
     const username = `guest${suffix}`
     if (mode === 'login') await createAccount(username)
-    await page.goto(`/invitations/${token}`)
+    await page.goto(`/#/invitations/${token}`)
     await page.getByRole('link', { name: mode === 'login' ? '登录后确认' : '注册后确认' }).click()
     await page.getByLabel(mode === 'login' ? '用户名或邮箱' : '用户名', { exact: true }).fill(username)
     await page.getByLabel('密码', { exact: true }).fill(password)
@@ -71,12 +71,12 @@ for (const mode of ['login', 'register']) {
       await page.getByLabel('确认密码', { exact: true }).fill(password)
     }
     await page.getByRole('button', { name: mode === 'login' ? /登\s*录/ : /注\s*册/ }).click()
-    await expect(page).toHaveURL(`/invitations/${token}`)
+    await expect(page).toHaveURL(`/#/invitations/${token}`)
     await expect(page.getByRole('button', { name: '确认加入项目' })).toBeVisible()
     const before = await request.get(`/api/admin/projects/${project.id}/members`, { headers })
     expect((await before.json()).list).toHaveLength(1)
     await page.getByRole('button', { name: '确认加入项目' }).click()
-    await expect(page).toHaveURL('/projects')
+    await expect(page).toHaveURL('/#/projects')
     await expect(page.getByRole('heading', { name: `Invite ${suffix}`, exact: true })).toBeVisible()
     const after = await request.get(`/api/admin/projects/${project.id}/members`, { headers })
     expect((await after.json()).list).toHaveLength(2)
@@ -99,16 +99,16 @@ test('API Key management remains reachable without configuration read', async ({
   }
   const owner = await account(`owner${name}`)
   const guest = await account(name)
-  const headers = { Origin: baseURL, Authorization: `Bearer ${owner.access_token}` }
+  const headers = { Origin: baseURL, Authorization: `Bearer ${owner.accessToken}` }
   const projectResponse = await request.post('/api/admin/projects', { headers, data: { key: name, name } })
   const { project } = await projectResponse.json()
   const environmentResponse = await request.post(`/api/admin/projects/${project.id}/environments`, { headers, data: { key: 'dev', name: 'Development' } })
   const { environment } = await environmentResponse.json()
-  const added = await request.post(`/api/admin/projects/${project.id}/members`, { headers, data: { user_id: guest.user.id, role: 'GUEST' } })
+  const added = await request.post(`/api/admin/projects/${project.id}/members`, { headers, data: { userID: guest.user.id, role: 'GUEST' } })
   expect(added.ok()).toBeTruthy()
   const updated = await request.put(`/api/admin/environments/${environment.id}/permissions`, { headers, data: { roles: [{ role: 'GUEST', permissions: ['API_KEY_MANAGE'] }] } })
   expect(updated.ok(), await updated.text()).toBeTruthy()
-  await page.goto('/login')
+  await page.goto('/#/login')
   await page.getByLabel('用户名或邮箱').fill(name)
   await page.getByLabel('密码', { exact: true }).fill(password)
   await page.getByRole('button', { name: /登\s*录/ }).click()

@@ -2,6 +2,7 @@
 set -eu
 
 repo_dir=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+make -C "$repo_dir/server" generate
 work_dir=$(mktemp -d "${TMPDIR:-/tmp}/kirby-local-dev.XXXXXX")
 mysql_container=${KIRBY_TEST_MYSQL_CONTAINER:-mysql}
 redis_container=${KIRBY_TEST_REDIS_CONTAINER:-redis}
@@ -94,14 +95,12 @@ database:
   max_open_conns: 20
   max_idle_conns: 5
   conn_max_lifetime: 300000
-cache:
-  driver: redis
-  redis:
-    address: "127.0.0.1:$redis_port"
-    username: ""
-    password: ""
-    db: 0
-    key_prefix: "kirby-local-$test_id:"
+redis:
+  address: "127.0.0.1:$redis_port"
+  username: ""
+  password: ""
+  db: 0
+  key_prefix: "kirby-local-$test_id:"
 jwt:
   issuer: kirby-e2e
   access_ttl: 900000
@@ -119,7 +118,7 @@ log:
   level: info
 EOF
 
-(cd "$repo_dir/server" && go build -o "$binary_file" .)
+(cd "$repo_dir/server" && go build -o "$binary_file" ./cmd/kirby)
 KIRBY_CONFIG_PATH="$config_file" "$binary_file" serve >"$backend_log" 2>&1 &
 backend_pid=$!
 
@@ -143,7 +142,7 @@ wait_for_url() {
 }
 
 wait_for_url "http://127.0.0.1:$http_port/readyz" "Kirby backend"
-wait_for_url "http://127.0.0.1:$web_port/login" "Vite dev server"
+wait_for_url "http://127.0.0.1:$web_port/" "Vite dev server"
 
 (cd "$repo_dir/web" && KIRBY_E2E_SETUP=1 KIRBY_LOCAL_WEB_URL="http://127.0.0.1:$web_port" \
   npx playwright test --config tests/e2e/playwright.local.config.mjs)

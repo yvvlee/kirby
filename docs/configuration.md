@@ -35,14 +35,14 @@ Logs always use the production JSON format; `app.env` is not supported.
 | `database.max_open_conns` | Maximum database connections per backend process |
 | `database.max_idle_conns` | Idle connections per backend process |
 | `database.conn_max_lifetime` | Maximum connection lifetime in milliseconds |
-| `cache.driver` | `redis` |
-| `cache.redis.*` | Redis endpoint, credentials, database, and deployment-specific key prefix |
+| `redis.*` | Redis endpoint, credentials, database, and deployment-specific key prefix |
 | `jwt.issuer` | Expected JWT issuer |
 | `jwt.access_ttl` | Access-token lifetime in milliseconds; must be `900000` (15 minutes) |
 | `jwt.refresh_ttl` | Must be `604800000` milliseconds (7 days) in the current server |
 | `security.trusted_proxies` | Optional canonical proxy CIDRs; omitted/null trusts all, `[]` ignores forwarding headers |
 | `object_storage.driver` | `s3` |
 | `object_storage.s3.endpoint` | Private server-to-S3 host and optional port, without scheme |
+| `object_storage.s3.upload_endpoint` | Optional browser-facing S3 origin; defaults to `endpoint` and `use_ssl` |
 | `object_storage.s3.public_base_url` | Optional CDN/resource base URL; omitted or empty uses the current public request origin and bucket path |
 | `log.level` | Case-insensitive `DEBUG`, `WARNING`, or `ERROR`; other values use `INFO` |
 
@@ -83,10 +83,17 @@ database.
 ## S3 addresses
 
 `object_storage.s3.endpoint` is the S3 address reachable by the backend;
-`use_ssl` selects TLS for that connection. With the default configuration,
-browser upload tickets point to the relative `/<bucket>/` path. Kirby proxies
-those uploads to S3, so no browser-facing S3 endpoint or CORS configuration is
-needed.
+`use_ssl` selects TLS for that connection. Uploads go directly from the browser
+to S3 using a signed POST policy. If the backend endpoint is not accessible to
+browsers, set `object_storage.s3.upload_endpoint` to the external S3 origin,
+for example `https://s3.example.com` (no bucket, path, or trailing slash).
+When omitted, uploads use `endpoint` and `use_ssl`. Both endpoints must address
+the same storage service and bucket. Set `region` to the bucket's region.
+Docker supports this option through `KIRBY_S3_UPLOAD_ENDPOINT`.
+
+Allow the application's exact origin and POST requests in the S3 bucket's
+CORS configuration. HTTPS pages require an HTTPS upload endpoint. The browser
+sends signed form fields and the file, without Kirby cookies or authorization.
 
 Completed asset URLs default to absolute URLs built from the public request's
 scheme, host, and port plus `/<bucket>/<object-key>`. Trusted proxy forwarding
@@ -97,7 +104,7 @@ address settings.
 `object_storage.s3.public_base_url` is optional. Leave it absent or empty for
 the default behavior. Set it to a full resource base URL, for example
 `https://cdn.example.com/kirby`, only when completed assets should use a CDN or
-another resource domain. Uploads still use Kirby's same-origin proxy.
+another resource domain. Upload addresses are independent of this resource URL.
 
 The bucket must already exist. Apply `deploy/s3-public-read-policy.json` and
 `deploy/s3-upload-lifecycle.json` as described in `deploy/README.md`.
@@ -127,12 +134,13 @@ they do not overwrite literal values in a mounted custom YAML file.
 | `KIRBY_DB_MAX_OPEN_CONNS` | `database.max_open_conns` | `50` |
 | `KIRBY_DB_MAX_IDLE_CONNS` | `database.max_idle_conns` | `10` |
 | `KIRBY_DB_CONN_MAX_LIFETIME` | `database.conn_max_lifetime` | `300000` ms |
-| `KIRBY_REDIS_ADDRESS` | `cache.redis.address` | `redis:6379` |
-| `KIRBY_REDIS_USERNAME` | `cache.redis.username` | Empty |
-| `KIRBY_REDIS_PASSWORD` | `cache.redis.password` | Empty |
-| `KIRBY_REDIS_DB` | `cache.redis.db` | `0` |
-| `KIRBY_REDIS_KEY_PREFIX` | `cache.redis.key_prefix` | `kirby:` |
+| `KIRBY_REDIS_ADDRESS` | `redis.address` | `redis:6379` |
+| `KIRBY_REDIS_USERNAME` | `redis.username` | Empty |
+| `KIRBY_REDIS_PASSWORD` | `redis.password` | Empty |
+| `KIRBY_REDIS_DB` | `redis.db` | `0` |
+| `KIRBY_REDIS_KEY_PREFIX` | `redis.key_prefix` | `kirby:` |
 | `KIRBY_S3_ENDPOINT` | `object_storage.s3.endpoint` | `minio:9000` |
+| `KIRBY_S3_UPLOAD_ENDPOINT` | `object_storage.s3.upload_endpoint` | Empty (uses `endpoint` and `use_ssl`) |
 | `KIRBY_S3_REGION` | `object_storage.s3.region` | `us-east-1` |
 | `KIRBY_S3_BUCKET` | `object_storage.s3.bucket` | `kirby` |
 | `KIRBY_S3_ACCESS_KEY` | `object_storage.s3.access_key` | Required |

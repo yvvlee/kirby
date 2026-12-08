@@ -249,7 +249,7 @@ function requireTicket(
   }
   return {
     objectKey,
-    uploadURL: requireHttpUrl('asset uploadUrl', source.uploadUrl, true),
+    uploadURL: requireHttpUrl('asset uploadUrl', source.uploadUrl),
     uploadMethod,
     headers,
     formFields,
@@ -293,10 +293,10 @@ export async function presignAsset(
   const { data } = await client.post<unknown>(
     assetPath(environmentId, projectId, 'presign'),
     {
-      environment_id: positiveIdentifier(environmentId, 'environmentId'),
-      project_id: positiveIdentifier(projectId, 'projectId'),
+      environmentID: positiveIdentifier(environmentId, 'environmentId'),
+      projectID: positiveIdentifier(projectId, 'projectId'),
       filename: asset.name,
-      content_type: asset.type || 'application/octet-stream',
+      contentType: asset.type || 'application/octet-stream',
       size: asset.size,
     },
     requestOptions(options),
@@ -310,7 +310,7 @@ export async function uploadObject(
   options: AssetUploadOptions = {},
 ): Promise<void> {
   const asset = requireFile(file)
-  const uploadURL = requireHttpUrl('asset uploadUrl', ticket.uploadURL, true)
+  const uploadURL = requireHttpUrl('asset uploadUrl', ticket.uploadURL)
   const headers = safeUploadHeaders(ticket.headers)
   const form = new FormData()
   Object.entries(safeUploadFields(ticket.formFields)).forEach(
@@ -334,9 +334,9 @@ export async function completeAsset(
   const { data } = await client.post<unknown>(
     assetPath(environmentId, projectId, 'complete'),
     {
-      environment_id: positiveIdentifier(environmentId, 'environmentId'),
-      project_id: positiveIdentifier(projectId, 'projectId'),
-      object_key: key,
+      environmentID: positiveIdentifier(environmentId, 'environmentId'),
+      projectID: positiveIdentifier(projectId, 'projectId'),
+      objectKey: key,
     },
     requestOptions(options),
   )

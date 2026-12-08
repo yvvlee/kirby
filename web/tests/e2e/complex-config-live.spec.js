@@ -1,22 +1,22 @@
 import { expect, test } from '@playwright/test'
 
-const field = (key, type, is_array = false) => ({
+const field = (key, type, isArray = false) => ({
   key,
   name: key,
   description: '',
   type,
-  is_array,
+  isArray,
 })
-const base = (base_type) => ({ base_type })
-const model = (structure_key) => ({ structure_key })
+const base = (baseType) => ({ baseType })
+const model = (structureKey) => ({ structureKey })
 
 async function session(page, request) {
   const loggedIn = page.waitForResponse((r) => r.url().endsWith('/api/auth/login') && r.request().method() === 'POST')
-  await page.goto('/login')
+  await page.goto('/#/login')
   await page.getByLabel('用户名').fill('admin')
   await page.getByLabel('密码', { exact: true }).fill('kirby-e2e-admin-password')
   await page.getByRole('button', { name: /登\s*录/ }).click()
-  const { access_token: token } = await (await loggedIn).json()
+  const { accessToken: token } = await (await loggedIn).json()
   await expect(page).toHaveURL(/\/projects$/)
   return async (path, data, expected = 200) => {
     const response = await request.post(`/api${path}`, {
@@ -31,7 +31,7 @@ async function session(page, request) {
 
 async function createStructure(api, prefix, config, key, fields) {
   const { structure } = await api(`${prefix}/structure/create`, {
-    config_id: config.id,
+    configID: config.id,
     key,
     name: key,
   })
@@ -52,12 +52,12 @@ async function createFixture(api) {
   })
   const prefix = `/admin/environments/${environment.id}`
   let { config } = await api(`${prefix}/config/create`, {
-    project_id: project.id,
+    projectID: project.id,
     key: 'ComplexSettings',
     description: '三层模型、数组、枚举与时间字段实测',
   })
   const { enum: mode } = await api(`${prefix}/enum/create`, {
-    config_id: config.id,
+    configID: config.id,
     key: 'Mode',
     name: '运行模式',
     values: [
@@ -78,8 +78,8 @@ async function createFixture(api) {
   const root = await createStructure(api, prefix, config, 'Settings', [
     field('title', base('STRING')),
     field('enabled', base('BOOLEAN')),
-    field('mode', { enum_key: 'Mode' }),
-    field('modes', { enum_key: 'Mode' }, true),
+    field('mode', { enumKey: 'Mode' }),
+    field('modes', { enumKey: 'Mode' }, true),
     field('owner', model('Profile')),
     field('members', model('Profile'), true),
     field('day', base('DATE')),
@@ -153,7 +153,9 @@ test('complex models survive browser editing, validation, publication and root a
   const path = `/projects/${project.id}/configs/${config.id}`
 
   await test.step('edit nested values in the generated browser form and reload without data loss', async () => {
-    await page.goto(path)
+    // Start a fresh document after API fixtures update the environment list.
+    await page.goto('about:blank')
+    await page.goto(`/#${path}`)
     await expect(page.getByRole('heading', { name: config.key, exact: true })).toBeVisible()
     await expect(page.locator('.form-pane input[value="Shanghai"]')).toBeVisible()
     await page.locator('.form-pane input[value="Shanghai"]').fill('杭州')
@@ -225,11 +227,11 @@ test('complex models survive browser editing, validation, publication and root a
         value: JSON.stringify(invalid),
       }, 400)
     }
-    for (const type of [model('Settings'), model('MissingModel'), { enum_key: 'MissingEnum' }]) {
+    for (const type of [model('Settings'), model('MissingModel'), { enumKey: 'MissingEnum' }]) {
       await api(`${prefix}/structure/update`, {
         ...fixture.address,
         fields: [field('invalid', type)],
-      }, type.structure_key === 'Settings' ? 409 : 400)
+      }, type.structureKey === 'Settings' ? 409 : 400)
     }
     await api(`${prefix}/structure/delete`, { id: address.id }, 409)
     expect(JSON.parse((await detail(api, fixture)).config.value)).toEqual(value)
@@ -237,13 +239,13 @@ test('complex models survive browser editing, validation, publication and root a
 
   await test.step('publish and read the exact complex value using an environment API key', async () => {
     const { snapshot } = await api(`${prefix}/snapshot/create`, {
-      project_id: project.id,
-      config_id: config.id,
+      projectID: project.id,
+      configID: config.id,
       description: 'Complex model release',
       tags: ['RELEASE'],
     })
     await api(`${prefix}/snapshots/${snapshot.id}/publish`, {
-      snapshot_id: snapshot.id,
+      snapshotID: snapshot.id,
       version: snapshot.version,
     })
     const { secret } = await api(`${prefix}/projects/${project.id}/api-keys`, { name: 'complex-model-test' })
@@ -261,7 +263,7 @@ test('complex models survive browser editing, validation, publication and root a
       id: config.id,
       version: current.version,
       type: model('Settings'),
-      is_array: true,
+      isArray: true,
     })).config
     const items = [value, { ...value, title: 'second', members: [], modes: [] }]
     await api(`${prefix}/config/updateValue`, {
@@ -269,7 +271,9 @@ test('complex models survive browser editing, validation, publication and root a
       version: current.version,
       value: JSON.stringify(items),
     })
-    await page.goto(path)
+    // Start a fresh document after API fixtures update the environment list.
+    await page.goto('about:blank')
+    await page.goto(`/#${path}`)
     await expect(page.locator('.form-pane input[value="杭州"]')).toHaveCount(2)
     await saveInBrowser(page)
     expect(JSON.parse((await detail(api, fixture)).config.value)).toEqual(items)

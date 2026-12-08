@@ -69,10 +69,10 @@ describe('asset direct upload contract', () => {
       1,
       '/admin/environments/11/projects/7/assets/presign',
       {
-        environment_id: 11,
-        project_id: 7,
+        environmentID: 11,
+        projectID: 7,
         filename: 'icon.png',
-        content_type: 'image/png',
+        contentType: 'image/png',
         size: 4,
       },
       { signal: controller.signal },
@@ -86,12 +86,23 @@ describe('asset direct upload contract', () => {
       2,
       '/admin/environments/11/projects/7/assets/complete',
       {
-        environment_id: 11,
-        project_id: 7,
-        object_key: uploadKey,
+        environmentID: 11,
+        projectID: 7,
+        objectKey: uploadKey,
       },
       { signal: controller.signal },
     )
+  })
+
+  it('rejects relative proxy upload URLs', async () => {
+    managementClient.post.mockResolvedValueOnce({
+      data: {
+        ...ticket,
+        uploadUrl: '/kirby/',
+      },
+    })
+    await expect(uploadAsset(11, 7, file())).rejects.toThrow('must be an HTTP URL')
+    expect(objectTransport.post).not.toHaveBeenCalled()
   })
 
   it('rejects obsolete local PUT tickets', async () => {

@@ -21,7 +21,7 @@ vi.mock('@/api/project-members', () => ({
   listProjectMembers: vi.fn(),
 }))
 
-const environment = { id: 11, project_id: 7, key: 'dev', name: 'Development', enabled: true, version: 1 }
+const environment = { id: 11, projectID: 7, key: 'dev', name: 'Development', enabled: true, version: 1 }
 const envValue: EnvironmentContextValue = {
   available: [environment],
   current: environment,

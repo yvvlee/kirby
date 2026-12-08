@@ -54,18 +54,18 @@ async function loginByAPI(request, username, password) {
 test('runs the standalone management and runtime journey against the real backend', async ({ page, request }) => {
   let loginReply
   const loginResponse = page.waitForResponse((response) => response.url().endsWith('/api/auth/login') && response.request().method() === 'POST')
-  await page.goto('/login')
+  await page.goto('/#/login')
   await expect(page.getByRole('heading', { name: '登录配置管理平台' })).toBeVisible()
   const loginForm = page.getByRole('main')
   await loginForm.getByLabel('用户名').fill('admin')
   await loginForm.getByLabel('密码').fill(adminCredential)
   await page.getByRole('button', { name: /登\s*录/ }).click()
   loginReply = await (await loginResponse).json()
-  const token = loginReply.access_token
+  const token = loginReply.accessToken
   expect(token).toBeTruthy()
   await expect(page.getByRole('heading', { name: '项目', exact: true })).toBeVisible()
 
-  await page.goto('/projects')
+  await page.goto('/#/projects')
   await page.getByRole('button', { name: '创建项目' }).click()
   let dialog = page.getByRole('dialog', { name: '创建项目' })
   await dialog.getByPlaceholder('例如 DemoConfig').fill('SourceProject')
@@ -88,45 +88,59 @@ test('runs the standalone management and runtime journey against the real backen
   expect(source?.id).toBeTruthy()
   expect(target?.id).toBeTruthy()
 
-  await page.goto('/projects')
+  await page.goto('/#/projects')
+  // API fixture changes bypass the browser query cache; reload before reading them.
+  await page.reload()
   await page.getByRole('link', { name: /Source Project/ }).click()
   await expect(page.getByRole('heading', { name: 'Source Project' })).toBeVisible()
   await expect(page.getByRole('button', { name: '创建配置' })).toBeVisible()
 
   let configReply = await api(request, token, 'POST', `/admin/environments/${source.id}/config/create`, {
-    environment_id: source.id, project_id: sourceProject.id, key: 'Greeting', description: 'Runtime greeting',
+    environmentID: source.id, projectID: sourceProject.id, key: 'Greeting', description: 'Runtime greeting',
   })
   configReply = await api(request, token, 'POST', `/admin/environments/${source.id}/config/updateValue`, {
-    environment_id: source.id, id: configReply.config.id, value: '"hello from Kirby"', version: configReply.config.version,
+    environmentID: source.id, id: configReply.config.id, value: '"hello from Kirby"', version: configReply.config.version,
   })
 
   const enumReply = await api(request, token, 'POST', `/admin/environments/${source.id}/enum/create`, {
-    environment_id: source.id, config_id: configReply.config.id, key: 'Mode', name: 'Mode',
+    environmentID: source.id, configID: configReply.config.id, key: 'Mode', name: 'Mode',
     description: 'E2E enum', values: [{ label: 'Enabled', value: 'ENABLED', description: '' }],
   })
   expect(enumReply.enum.key).toBe('Mode')
 
   const modelReply = await api(request, token, 'POST', `/admin/environments/${source.id}/structure/create`, {
-    environment_id: source.id, config_id: configReply.config.id, key: 'Card', name: 'Card', description: 'E2E model',
+    environmentID: source.id, configID: configReply.config.id, key: 'Card', name: 'Card', description: 'E2E model',
   })
   expect(modelReply.structure.key).toBe('Card')
 
   const assetBody = Buffer.from('asset')
   const ticket = await api(request, token, 'POST', `/admin/environments/${source.id}/projects/${sourceProject.id}/assets/presign`, {
-    environment_id: source.id, project_id: sourceProject.id, filename: 'asset.txt', content_type: 'text/plain', size: assetBody.length,
+    environmentID: source.id, projectID: sourceProject.id, filename: 'asset.txt', contentType: 'text/plain', size: assetBody.length,
   })
-  expect(ticket.upload_method).toBe('POST')
-  expect(ticket.upload_url).toMatch(/^\/[^/]+\/$/)
-  const upload = await request.post(ticket.upload_url, {
-    multipart: {
-      ...ticket.form_fields,
-      file: { name: 'asset.txt', mimeType: 'text/plain', buffer: assetBody },
-    },
-    headers: ticket.headers,
+  expect(ticket.uploadMethod).toBe('POST')
+  expect(new URL(ticket.uploadURL).origin).not.toBe(new URL(page.url()).origin)
+  const upload = await page.evaluate(async ({ url, fields }) => {
+    const form = new FormData()
+    for (const [key, value] of Object.entries(fields)) {
+      form.append(key, value)
+    }
+    form.append('file', new Blob(['asset'], { type: 'text/plain' }), 'asset.txt')
+    const response = await fetch(url, {
+      method: 'POST',
+      body: form,
+      credentials: 'omit',
+    })
+    return {
+      ok: response.ok,
+      body: await response.text(),
+    }
+  }, {
+    url: ticket.uploadURL,
+    fields: ticket.formFields,
   })
-  expect(upload.ok(), await upload.text()).toBeTruthy()
+  expect(upload.ok, upload.body).toBeTruthy()
   const completed = await api(request, token, 'POST', `/admin/environments/${source.id}/projects/${sourceProject.id}/assets/complete`, {
-    environment_id: source.id, project_id: sourceProject.id, object_key: ticket.object_key,
+    environmentID: source.id, projectID: sourceProject.id, objectKey: ticket.objectKey,
   })
   expect(completed.asset.size).toBe(String(assetBody.length))
   const assetResponse = await request.get(completed.asset.url)
@@ -134,16 +148,16 @@ test('runs the standalone management and runtime journey against the real backen
   expect(await assetResponse.body()).toEqual(assetBody)
 
   const snapshotReply = await api(request, token, 'POST', `/admin/environments/${source.id}/snapshot/create`, {
-    environment_id: source.id, project_id: sourceProject.id, config_id: configReply.config.id,
+    environmentID: source.id, projectID: sourceProject.id, configID: configReply.config.id,
     description: 'E2E release', tags: ['RELEASE'],
   })
   const published = await api(request, token, 'POST', `/admin/environments/${source.id}/snapshots/${snapshotReply.snapshot.id}/publish`, {
-    environment_id: source.id, snapshot_id: snapshotReply.snapshot.id, version: snapshotReply.snapshot.version,
+    environmentID: source.id, snapshotID: snapshotReply.snapshot.id, version: snapshotReply.snapshot.version,
   })
   expect(published.snapshot.status).toBe('RELEASED')
 
   const keyReply = await api(request, token, 'POST', `/admin/environments/${source.id}/projects/${sourceProject.id}/api-keys`, {
-    environment_id: source.id, project_id: sourceProject.id, name: 'e2e',
+    environmentID: source.id, projectID: sourceProject.id, name: 'e2e',
   })
   expect(keyReply.secret).toMatch(/^[A-Za-z0-9_-]{43}$/)
   const runtime = await request.get('/api/v1/config', {
@@ -154,20 +168,20 @@ test('runs the standalone management and runtime journey against the real backen
   expect((await runtime.json()).content).toBe('"hello from Kirby"')
 
   const imported = await api(request, token, 'POST', `/admin/environments/${target.id}/snapshot-imports`, {
-    target_environment_id: target.id, source_environment_id: source.id,
-    source_snapshot_id: snapshotReply.snapshot.id, target_project_id: targetProject.id,
-    description: 'Imported by E2E', tags: ['REUSE'], idempotency_key: 'kirby-e2e-import-0001', conflict_strategy: 'FAIL',
+    targetEnvironmentID: target.id, sourceEnvironmentID: source.id,
+    sourceSnapshotID: snapshotReply.snapshot.id, targetProjectID: targetProject.id,
+    description: 'Imported by E2E', tags: ['REUSE'], idempotencyKey: 'kirby-e2e-import-0001', conflictStrategy: 'FAIL',
   })
   const replayed = await api(request, token, 'POST', `/admin/environments/${target.id}/snapshot-imports`, {
-    target_environment_id: target.id, source_environment_id: source.id,
-    source_snapshot_id: snapshotReply.snapshot.id, target_project_id: targetProject.id,
-    description: 'Imported by E2E', tags: ['REUSE'], idempotency_key: 'kirby-e2e-import-0001', conflict_strategy: 'FAIL',
+    targetEnvironmentID: target.id, sourceEnvironmentID: source.id,
+    sourceSnapshotID: snapshotReply.snapshot.id, targetProjectID: targetProject.id,
+    description: 'Imported by E2E', tags: ['REUSE'], idempotencyKey: 'kirby-e2e-import-0001', conflictStrategy: 'FAIL',
   })
   expect(imported.snapshot.id).toBe(replayed.snapshot.id)
   expect(replayed.replayed).toBe(true)
 
-  const rotated = await api(request, token, 'POST', `/admin/environments/${source.id}/projects/${sourceProject.id}/api-keys/${keyReply.api_key.id}/rotate`, {
-    environment_id: source.id, project_id: sourceProject.id, key_id: keyReply.api_key.id,
+  const rotated = await api(request, token, 'POST', `/admin/environments/${source.id}/projects/${sourceProject.id}/api-keys/${keyReply.apiKey.id}/rotate`, {
+    environmentID: source.id, projectID: sourceProject.id, keyID: keyReply.apiKey.id,
   })
   expect(rotated.secret).not.toBe(keyReply.secret)
   const oldKeyResponse = await request.get('/api/v1/config', {
@@ -183,13 +197,13 @@ test('runs the standalone management and runtime journey against the real backen
     ['MAINTAINER', 'publisher', 'snapshot:publish'], ['OWNER', 'environment-admin', 'project:api_key:manage'],
   ]) {
     const userReply = await api(request, token, 'POST', '/admin/users', {
-      username: `e2e-${roleName}`, nickname: roleName, email: `e2e-${roleName}@example.test`, password: roleCredential, is_system_admin: false,
+      username: `e2e-${roleName}`, nickname: roleName, email: `e2e-${roleName}@example.test`, password: roleCredential, isSystemAdmin: false,
     })
     await api(request, token, 'POST', `/admin/projects/${sourceProject.id}/members`, {
-      user_id: userReply.user.id, role: roleId,
+      userID: userReply.user.id, role: roleId,
     })
     const roleLogin = await loginByAPI(request, `e2e-${roleName}`, roleCredential)
-    const permissions = await api(request, roleLogin.access_token, 'GET', `/admin/environments/${source.id}/my-permissions`)
+    const permissions = await api(request, roleLogin.accessToken, 'GET', `/admin/environments/${source.id}/my-permissions`)
     expect(permissions.permissions).toContain(expectedPermission)
     expect(permissions.permissions.includes('system:user:manage')).toBe(false)
   }
@@ -216,8 +230,8 @@ test('runs the standalone management and runtime journey against the real backen
 
   await page.getByRole('button', { name: '返回项目', exact: true }).click()
   await page.getByRole('link', { name: /Target Project/ }).click()
-  await expect(page.getByText('Target Project')).toBeVisible()
-  await expect(page.getByText('Source Project')).not.toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Target Project', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Source Project', exact: true })).not.toBeVisible()
   await page.unroute('**/api/admin/**')
   expect(expiredTokenInjected).toBe(true)
   expect(refreshCount).toBe(1)

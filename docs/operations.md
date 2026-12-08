@@ -92,9 +92,8 @@ disabled users. Do not clear the initialization flag to recover access.
 `database schema is incomplete` means table initialization failed. Stop the
 server and inspect the database connection and model synchronization error.
 
-`cache.driver must be "redis"` or `object_storage.driver must be "s3"`
-means an unsupported backend was selected. All deployments require Redis and
-S3-compatible storage.
+`redis.address is required` means the Redis endpoint is missing. Configure the
+top-level `redis` section. All deployments require Redis and S3-compatible storage.
 
 Repeated `origin is not allowed` responses mean the browser origin does not
 match the public request address. Serve the UI and API from the same scheme,
