@@ -8,11 +8,12 @@ import (
 
 	"github.com/yvvlee/kirby/server/internal/testutil/headertest"
 
+	"go.uber.org/mock/gomock"
+
 	adminv1 "github.com/yvvlee/kirby/server/api/admin"
 	"github.com/yvvlee/kirby/server/internal/middleware/mock_middleware"
 	"github.com/yvvlee/kirby/server/internal/repository/mock_repository"
 	"github.com/yvvlee/kirby/server/internal/testutil/mock_transport"
-	"go.uber.org/mock/gomock"
 
 	kratosmiddleware "github.com/go-kratos/kratos/v3/middleware"
 	"github.com/go-kratos/kratos/v3/transport"
@@ -42,10 +43,16 @@ func membershipContext(t *testing.T) context.Context {
 	header := actorHeader{}
 	header.Set("Authorization", "Bearer token")
 	ctx := transport.NewServerContext(context.Background(), newActorTransportFixture(t, &actorTransportFixture{header: header}))
-	users := newTestContainer(t).AuthLogic.users.(*mock_repository.MockUserRepository)
+	users := wireTestContainer(t).AuthLogic.users.(*mock_repository.MockUserRepository)
 	(&actorUsersFixture{}).configure(t, users)
 	var result context.Context
-	_, err := adminmiddleware.AdminAuth(newActorVerifierFixture(t, &actorVerifierFixture{}), users)(kratosmiddleware.Handler(func(ctx context.Context, _ any) (any, error) { result = ctx; return nil, nil }))(ctx, nil)
+	_, err := adminmiddleware.AdminAuth(newActorVerifierFixture(t, &actorVerifierFixture{}), users)(kratosmiddleware.Handler(func(
+		ctx context.Context,
+		_ any,
+	) (any, error) {
+		result = ctx
+		return nil, nil
+	}))(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,9 +84,12 @@ func TestMemberMutationsRejectUnauthorizedTargets(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			container := newTestContainer(t)
+			container := wireTestContainer(t)
 
-			(&memberRejectRepoFixture{actor: tc.actor, target: tc.target}).configure(t, container.ProjectMemberLogic.members.(*mock_repository.MockProjectMemberRepository))
+			(&memberRejectRepoFixture{
+				actor:  tc.actor,
+				target: tc.target,
+			}).configure(t, container.ProjectMemberLogic.members.(*mock_repository.MockProjectMemberRepository))
 			l := container.ProjectMemberLogic
 
 			_, err := l.mutateUpdateProjectMemberRole(ctx, &adminv1.UpdateProjectMemberRoleRequest{ProjectID: tc.project, UserID: 8, Role: "GUEST"})
@@ -95,7 +105,7 @@ func TestMemberMutationsRejectUnauthorizedTargets(t *testing.T) {
 }
 func TestMemberMutationPreservesDatabaseError(t *testing.T) {
 	expected := errors.New("database unavailable")
-	container := newTestContainer(t)
+	container := wireTestContainer(t)
 
 	(&memberRejectRepoFixture{getErr: expected}).configure(t, container.ProjectMemberLogic.members.(*mock_repository.MockProjectMemberRepository))
 	l := container.ProjectMemberLogic
@@ -109,7 +119,10 @@ func (state *memberRejectRepoFixture) configure(t *testing.T, m *mock_repository
 	t.Helper()
 
 	state.MockProjectMemberRepository = m
-	m.EXPECT().Get(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, projectID, userID int64) (*model.ProjectMember, error) {
+	m.EXPECT().Get(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(
+		_ context.Context,
+		projectID, userID int64,
+	) (*model.ProjectMember, error) {
 		if state.getErr != nil {
 			return nil, state.getErr
 		}

@@ -5,11 +5,12 @@ import (
 	"errors"
 	"testing"
 
+	"go.uber.org/mock/gomock"
+
 	adminv1 "github.com/yvvlee/kirby/server/api/admin"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository/mock_repository"
-	"go.uber.org/mock/gomock"
 )
 
 type matrixEnvironmentsFixture struct {
@@ -38,7 +39,7 @@ type matrixProjectsFixture struct {
 func TestMatrixProjectBoundaryAndReplacement(t *testing.T) {
 	grants := &matrixGrantsFixture{}
 
-	container := newTestContainer(t)
+	container := wireTestContainer(t)
 
 	grants.configure(t, container.EnvironmentPermissionLogic.grants.(*mock_repository.MockEnvironmentPermissionRepository))
 	(&matrixEnvironmentsFixture{}).configure(t, container.EnvironmentPermissionLogic.environments.(*mock_repository.MockEnvironmentRepository))
@@ -55,7 +56,12 @@ func TestMatrixProjectBoundaryAndReplacement(t *testing.T) {
 	}
 	members.projectID = 7
 	for _, points := range [][]string{{"READ", "WRITE"}, {}, {"WRITE"}} {
-		result, err := logic.Update(context.Background(), permission.Actor{UserID: 1}, 2, []*adminv1.EnvironmentPermissionRole{{Role: "MEMBER", Permissions: points}})
+		result, err := logic.Update(context.Background(), permission.Actor{UserID: 1}, 2, []*adminv1.EnvironmentPermissionRole{
+			{
+				Role:        "MEMBER",
+				Permissions: points,
+			},
+		})
 		if err != nil {
 			t.Fatal(err)
 		}

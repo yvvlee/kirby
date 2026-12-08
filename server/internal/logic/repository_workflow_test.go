@@ -20,7 +20,7 @@ func TestPermissionReplacementFailureRollsBackDeletedGrants(t *testing.T) {
 	failure := errors.New("grant insert failed")
 	grants := repository.NewEnvironmentPermissionRepository(storage)
 
-	container := newTestContainer(t)
+	container := wireTestContainer(t)
 	container.EnvironmentPermissionLogic.grants = grants
 	(&matrixEnvironmentsFixture{}).configure(t, container.EnvironmentPermissionLogic.environments.(*mock_repository.MockEnvironmentRepository))
 	(&matrixMembersFixture{projectID: 7}).configure(t, container.EnvironmentPermissionLogic.members.(*mock_repository.MockProjectMemberRepository))
@@ -46,7 +46,7 @@ func TestPasswordChangeRollsBackWhenSessionRevocationFails(t *testing.T) {
 	storage, mock := newSmokeEngine(t)
 	failure := errors.New("session revocation failed")
 
-	container := newTestContainer(t)
+	container := wireTestContainer(t)
 	container.AccountChanges.users = repository.NewUserRepository(storage)
 	container.AccountChanges.sessions = repository.NewRefreshTokenRepository(storage)
 	container.AccountChanges.transactor = storage
@@ -75,7 +75,7 @@ func TestPasswordChangeRollsBackWhenSessionRevocationFails(t *testing.T) {
 func TestLastAdministratorCannotBeDisabled(t *testing.T) {
 	storage, mock := newSmokeEngine(t)
 
-	container := newTestContainer(t)
+	container := wireTestContainer(t)
 	container.AccountChanges.users = repository.NewUserRepository(storage)
 	container.AccountChanges.sessions = repository.NewRefreshTokenRepository(storage)
 	container.AccountChanges.transactor = storage

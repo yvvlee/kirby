@@ -83,7 +83,7 @@ func TestResetSystemAdminPasswordRejectsNonAdmin(t *testing.T) {
 	}).AddRow(1, 0, 0, time.Now(), time.Now(), 1, "member", "member@example.test", "Member", "hash", true, false, false, nil))
 	mock.ExpectRollback()
 
-	container := newTestContainer(t)
+	container := wireTestContainer(t)
 	container.AccountChanges.users = repository.NewUserRepository(storage)
 	container.AccountChanges.sessions = repository.NewRefreshTokenRepository(storage)
 	container.AccountChanges.transactor = storage
@@ -98,7 +98,7 @@ func TestResetSystemAdminPasswordRejectsMissingUser(t *testing.T) {
 	mock.ExpectQuery("SELECT .* FROM `users`").WithArgs("missing").WillReturnRows(sqlmock.NewRows([]string{"id"}))
 	mock.ExpectRollback()
 
-	container := newTestContainer(t)
+	container := wireTestContainer(t)
 	container.AccountChanges.users = repository.NewUserRepository(storage)
 	container.AccountChanges.sessions = repository.NewRefreshTokenRepository(storage)
 	container.AccountChanges.transactor = storage
@@ -131,7 +131,7 @@ func TestResetSystemAdminPasswordUpdatesHashAndRevokesSessions(t *testing.T) {
 	mock.ExpectExec("UPDATE `refresh_tokens`").WillReturnResult(sqlmock.NewResult(0, 2))
 	mock.ExpectCommit()
 
-	container := newTestContainer(t)
+	container := wireTestContainer(t)
 	container.AccountChanges.users = repository.NewUserRepository(storage)
 	container.AccountChanges.sessions = repository.NewRefreshTokenRepository(storage)
 	container.AccountChanges.transactor = storage
@@ -159,7 +159,7 @@ func TestResetSystemAdminPasswordRollsBackWhenSessionRevocationFails(t *testing.
 	mock.ExpectExec("UPDATE `refresh_tokens`").WillReturnError(failure)
 	mock.ExpectRollback()
 
-	container := newTestContainer(t)
+	container := wireTestContainer(t)
 	container.AccountChanges.users = repository.NewUserRepository(storage)
 	container.AccountChanges.sessions = repository.NewRefreshTokenRepository(storage)
 	container.AccountChanges.transactor = storage

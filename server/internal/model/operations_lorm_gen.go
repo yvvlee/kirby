@@ -327,125 +327,133 @@ func (m *ImportRecord) LormModelDescriptor() *lorm.ModelDescriptor {
 	return _lorm_file_operations_98f5e4af_ImportRecord_model_descriptor
 }
 
-func (m *ImportRecord) LormCols() *ImportRecord_Fields {
-	return default_ImportRecord_Fields
+// ImportRecord_Cols returns the shared default column accessors.
+// Parameters: none.
+// Returns: column accessors; WithAlias creates an independent copy.
+// Throws: none.
+func ImportRecord_Cols() *lormFields_ImportRecord {
+	return default_lormFields_ImportRecord
 }
 
-var default_ImportRecord_Fields = new(ImportRecord_Fields)
+func (m *ImportRecord) LormCols() *lormFields_ImportRecord {
+	return ImportRecord_Cols()
+}
 
-type ImportRecord_Fields struct {
+var default_lormFields_ImportRecord = new(lormFields_ImportRecord)
+
+type lormFields_ImportRecord struct {
 	alias string
 }
 
-func (f *ImportRecord_Fields) WithAlias(alias string) *ImportRecord_Fields {
-	o := new(ImportRecord_Fields)
+func (f *lormFields_ImportRecord) WithAlias(alias string) *lormFields_ImportRecord {
+	o := new(lormFields_ImportRecord)
 	o.alias = alias
 	return o
 }
-func (f *ImportRecord_Fields) ID() string {
+func (f *lormFields_ImportRecord) ID() string {
 	if f.alias == "" {
 		return "id"
 	}
 	return f.alias + ".id"
 }
-func (f *ImportRecord_Fields) CreatedBy() string {
+func (f *lormFields_ImportRecord) CreatedBy() string {
 	if f.alias == "" {
 		return "created_by"
 	}
 	return f.alias + ".created_by"
 }
-func (f *ImportRecord_Fields) UpdatedBy() string {
+func (f *lormFields_ImportRecord) UpdatedBy() string {
 	if f.alias == "" {
 		return "updated_by"
 	}
 	return f.alias + ".updated_by"
 }
-func (f *ImportRecord_Fields) CreatedAt() string {
+func (f *lormFields_ImportRecord) CreatedAt() string {
 	if f.alias == "" {
 		return "created_at"
 	}
 	return f.alias + ".created_at"
 }
-func (f *ImportRecord_Fields) UpdatedAt() string {
+func (f *lormFields_ImportRecord) UpdatedAt() string {
 	if f.alias == "" {
 		return "updated_at"
 	}
 	return f.alias + ".updated_at"
 }
-func (f *ImportRecord_Fields) Version() string {
+func (f *lormFields_ImportRecord) Version() string {
 	if f.alias == "" {
 		return "version"
 	}
 	return f.alias + ".version"
 }
-func (f *ImportRecord_Fields) UserID() string {
+func (f *lormFields_ImportRecord) UserID() string {
 	if f.alias == "" {
 		return "user_id"
 	}
 	return f.alias + ".user_id"
 }
-func (f *ImportRecord_Fields) SourceEnvironmentID() string {
+func (f *lormFields_ImportRecord) SourceEnvironmentID() string {
 	if f.alias == "" {
 		return "source_environment_id"
 	}
 	return f.alias + ".source_environment_id"
 }
-func (f *ImportRecord_Fields) TargetEnvironmentID() string {
+func (f *lormFields_ImportRecord) TargetEnvironmentID() string {
 	if f.alias == "" {
 		return "target_environment_id"
 	}
 	return f.alias + ".target_environment_id"
 }
-func (f *ImportRecord_Fields) SourceSnapshotID() string {
+func (f *lormFields_ImportRecord) SourceSnapshotID() string {
 	if f.alias == "" {
 		return "source_snapshot_id"
 	}
 	return f.alias + ".source_snapshot_id"
 }
-func (f *ImportRecord_Fields) TargetProjectID() string {
+func (f *lormFields_ImportRecord) TargetProjectID() string {
 	if f.alias == "" {
 		return "target_project_id"
 	}
 	return f.alias + ".target_project_id"
 }
-func (f *ImportRecord_Fields) TargetSnapshotID() string {
+func (f *lormFields_ImportRecord) TargetSnapshotID() string {
 	if f.alias == "" {
 		return "target_snapshot_id"
 	}
 	return f.alias + ".target_snapshot_id"
 }
-func (f *ImportRecord_Fields) IdempotencyKey() string {
+func (f *lormFields_ImportRecord) IdempotencyKey() string {
 	if f.alias == "" {
 		return "idempotency_key"
 	}
 	return f.alias + ".idempotency_key"
 }
-func (f *ImportRecord_Fields) RequestHash() string {
+func (f *lormFields_ImportRecord) RequestHash() string {
 	if f.alias == "" {
 		return "request_hash"
 	}
 	return f.alias + ".request_hash"
 }
-func (f *ImportRecord_Fields) Status() string {
+func (f *lormFields_ImportRecord) Status() string {
 	if f.alias == "" {
 		return "status"
 	}
 	return f.alias + ".status"
 }
-func (f *ImportRecord_Fields) ResultJSON() string {
+func (f *lormFields_ImportRecord) ResultJSON() string {
 	if f.alias == "" {
 		return "result_json"
 	}
 	return f.alias + ".result_json"
 }
-func (f *ImportRecord_Fields) ErrorMessage() string {
+func (f *lormFields_ImportRecord) ErrorMessage() string {
 	if f.alias == "" {
 		return "error_message"
 	}
 	return f.alias + ".error_message"
 }
 
-func (f *ImportRecord_Fields) All() []string {
+func (f *lormFields_ImportRecord) All() []string {
 	return []string{
 		f.ID(),
 		f.CreatedBy(),
@@ -728,89 +736,97 @@ func (m *AuditLog) LormModelDescriptor() *lorm.ModelDescriptor {
 	return _lorm_file_operations_98f5e4af_AuditLog_model_descriptor
 }
 
-func (m *AuditLog) LormCols() *AuditLog_Fields {
-	return default_AuditLog_Fields
+// AuditLog_Cols returns the shared default column accessors.
+// Parameters: none.
+// Returns: column accessors; WithAlias creates an independent copy.
+// Throws: none.
+func AuditLog_Cols() *lormFields_AuditLog {
+	return default_lormFields_AuditLog
 }
 
-var default_AuditLog_Fields = new(AuditLog_Fields)
+func (m *AuditLog) LormCols() *lormFields_AuditLog {
+	return AuditLog_Cols()
+}
 
-type AuditLog_Fields struct {
+var default_lormFields_AuditLog = new(lormFields_AuditLog)
+
+type lormFields_AuditLog struct {
 	alias string
 }
 
-func (f *AuditLog_Fields) WithAlias(alias string) *AuditLog_Fields {
-	o := new(AuditLog_Fields)
+func (f *lormFields_AuditLog) WithAlias(alias string) *lormFields_AuditLog {
+	o := new(lormFields_AuditLog)
 	o.alias = alias
 	return o
 }
-func (f *AuditLog_Fields) ID() string {
+func (f *lormFields_AuditLog) ID() string {
 	if f.alias == "" {
 		return "id"
 	}
 	return f.alias + ".id"
 }
-func (f *AuditLog_Fields) CreatedAt() string {
+func (f *lormFields_AuditLog) CreatedAt() string {
 	if f.alias == "" {
 		return "created_at"
 	}
 	return f.alias + ".created_at"
 }
-func (f *AuditLog_Fields) UpdatedAt() string {
+func (f *lormFields_AuditLog) UpdatedAt() string {
 	if f.alias == "" {
 		return "updated_at"
 	}
 	return f.alias + ".updated_at"
 }
-func (f *AuditLog_Fields) ActorUserID() string {
+func (f *lormFields_AuditLog) ActorUserID() string {
 	if f.alias == "" {
 		return "actor_user_id"
 	}
 	return f.alias + ".actor_user_id"
 }
-func (f *AuditLog_Fields) EnvironmentID() string {
+func (f *lormFields_AuditLog) EnvironmentID() string {
 	if f.alias == "" {
 		return "environment_id"
 	}
 	return f.alias + ".environment_id"
 }
-func (f *AuditLog_Fields) Action() string {
+func (f *lormFields_AuditLog) Action() string {
 	if f.alias == "" {
 		return "action"
 	}
 	return f.alias + ".action"
 }
-func (f *AuditLog_Fields) ResourceType() string {
+func (f *lormFields_AuditLog) ResourceType() string {
 	if f.alias == "" {
 		return "resource_type"
 	}
 	return f.alias + ".resource_type"
 }
-func (f *AuditLog_Fields) ResourceID() string {
+func (f *lormFields_AuditLog) ResourceID() string {
 	if f.alias == "" {
 		return "resource_id"
 	}
 	return f.alias + ".resource_id"
 }
-func (f *AuditLog_Fields) Result() string {
+func (f *lormFields_AuditLog) Result() string {
 	if f.alias == "" {
 		return "result"
 	}
 	return f.alias + ".result"
 }
-func (f *AuditLog_Fields) RequestID() string {
+func (f *lormFields_AuditLog) RequestID() string {
 	if f.alias == "" {
 		return "request_id"
 	}
 	return f.alias + ".request_id"
 }
-func (f *AuditLog_Fields) DetailsJSON() string {
+func (f *lormFields_AuditLog) DetailsJSON() string {
 	if f.alias == "" {
 		return "details_json"
 	}
 	return f.alias + ".details_json"
 }
 
-func (f *AuditLog_Fields) All() []string {
+func (f *lormFields_AuditLog) All() []string {
 	return []string{
 		f.ID(),
 		f.CreatedAt(),

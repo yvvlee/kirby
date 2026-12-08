@@ -191,71 +191,79 @@ func (m *ProjectMember) LormModelDescriptor() *lorm.ModelDescriptor {
 	return _lorm_file_project_access_3d9d38ca_ProjectMember_model_descriptor
 }
 
-func (m *ProjectMember) LormCols() *ProjectMember_Fields {
-	return default_ProjectMember_Fields
+// ProjectMember_Cols returns the shared default column accessors.
+// Parameters: none.
+// Returns: column accessors; WithAlias creates an independent copy.
+// Throws: none.
+func ProjectMember_Cols() *lormFields_ProjectMember {
+	return default_lormFields_ProjectMember
 }
 
-var default_ProjectMember_Fields = new(ProjectMember_Fields)
+func (m *ProjectMember) LormCols() *lormFields_ProjectMember {
+	return ProjectMember_Cols()
+}
 
-type ProjectMember_Fields struct {
+var default_lormFields_ProjectMember = new(lormFields_ProjectMember)
+
+type lormFields_ProjectMember struct {
 	alias string
 }
 
-func (f *ProjectMember_Fields) WithAlias(alias string) *ProjectMember_Fields {
-	o := new(ProjectMember_Fields)
+func (f *lormFields_ProjectMember) WithAlias(alias string) *lormFields_ProjectMember {
+	o := new(lormFields_ProjectMember)
 	o.alias = alias
 	return o
 }
-func (f *ProjectMember_Fields) ID() string {
+func (f *lormFields_ProjectMember) ID() string {
 	if f.alias == "" {
 		return "id"
 	}
 	return f.alias + ".id"
 }
-func (f *ProjectMember_Fields) CreatedAt() string {
+func (f *lormFields_ProjectMember) CreatedAt() string {
 	if f.alias == "" {
 		return "created_at"
 	}
 	return f.alias + ".created_at"
 }
-func (f *ProjectMember_Fields) UpdatedAt() string {
+func (f *lormFields_ProjectMember) UpdatedAt() string {
 	if f.alias == "" {
 		return "updated_at"
 	}
 	return f.alias + ".updated_at"
 }
-func (f *ProjectMember_Fields) Version() string {
+func (f *lormFields_ProjectMember) Version() string {
 	if f.alias == "" {
 		return "version"
 	}
 	return f.alias + ".version"
 }
-func (f *ProjectMember_Fields) ProjectID() string {
+func (f *lormFields_ProjectMember) ProjectID() string {
 	if f.alias == "" {
 		return "project_id"
 	}
 	return f.alias + ".project_id"
 }
-func (f *ProjectMember_Fields) UserID() string {
+func (f *lormFields_ProjectMember) UserID() string {
 	if f.alias == "" {
 		return "user_id"
 	}
 	return f.alias + ".user_id"
 }
-func (f *ProjectMember_Fields) Role() string {
+func (f *lormFields_ProjectMember) Role() string {
 	if f.alias == "" {
 		return "role"
 	}
 	return f.alias + ".role"
 }
-func (f *ProjectMember_Fields) CreatedBy() string {
+func (f *lormFields_ProjectMember) CreatedBy() string {
 	if f.alias == "" {
 		return "created_by"
 	}
 	return f.alias + ".created_by"
 }
 
-func (f *ProjectMember_Fields) All() []string {
+func (f *lormFields_ProjectMember) All() []string {
 	return []string{
 		f.ID(),
 		f.CreatedAt(),
@@ -453,71 +461,79 @@ func (m *EnvironmentPermissionGrant) LormModelDescriptor() *lorm.ModelDescriptor
 	return _lorm_file_project_access_3d9d38ca_EnvironmentPermissionGrant_model_descriptor
 }
 
-func (m *EnvironmentPermissionGrant) LormCols() *EnvironmentPermissionGrant_Fields {
-	return default_EnvironmentPermissionGrant_Fields
+// EnvironmentPermissionGrant_Cols returns the shared default column accessors.
+// Parameters: none.
+// Returns: column accessors; WithAlias creates an independent copy.
+// Throws: none.
+func EnvironmentPermissionGrant_Cols() *lormFields_EnvironmentPermissionGrant {
+	return default_lormFields_EnvironmentPermissionGrant
 }
 
-var default_EnvironmentPermissionGrant_Fields = new(EnvironmentPermissionGrant_Fields)
+func (m *EnvironmentPermissionGrant) LormCols() *lormFields_EnvironmentPermissionGrant {
+	return EnvironmentPermissionGrant_Cols()
+}
 
-type EnvironmentPermissionGrant_Fields struct {
+var default_lormFields_EnvironmentPermissionGrant = new(lormFields_EnvironmentPermissionGrant)
+
+type lormFields_EnvironmentPermissionGrant struct {
 	alias string
 }
 
-func (f *EnvironmentPermissionGrant_Fields) WithAlias(alias string) *EnvironmentPermissionGrant_Fields {
-	o := new(EnvironmentPermissionGrant_Fields)
+func (f *lormFields_EnvironmentPermissionGrant) WithAlias(alias string) *lormFields_EnvironmentPermissionGrant {
+	o := new(lormFields_EnvironmentPermissionGrant)
 	o.alias = alias
 	return o
 }
-func (f *EnvironmentPermissionGrant_Fields) ID() string {
+func (f *lormFields_EnvironmentPermissionGrant) ID() string {
 	if f.alias == "" {
 		return "id"
 	}
 	return f.alias + ".id"
 }
-func (f *EnvironmentPermissionGrant_Fields) CreatedAt() string {
+func (f *lormFields_EnvironmentPermissionGrant) CreatedAt() string {
 	if f.alias == "" {
 		return "created_at"
 	}
 	return f.alias + ".created_at"
 }
-func (f *EnvironmentPermissionGrant_Fields) UpdatedAt() string {
+func (f *lormFields_EnvironmentPermissionGrant) UpdatedAt() string {
 	if f.alias == "" {
 		return "updated_at"
 	}
 	return f.alias + ".updated_at"
 }
-func (f *EnvironmentPermissionGrant_Fields) Version() string {
+func (f *lormFields_EnvironmentPermissionGrant) Version() string {
 	if f.alias == "" {
 		return "version"
 	}
 	return f.alias + ".version"
 }
-func (f *EnvironmentPermissionGrant_Fields) EnvironmentID() string {
+func (f *lormFields_EnvironmentPermissionGrant) EnvironmentID() string {
 	if f.alias == "" {
 		return "environment_id"
 	}
 	return f.alias + ".environment_id"
 }
-func (f *EnvironmentPermissionGrant_Fields) Role() string {
+func (f *lormFields_EnvironmentPermissionGrant) Role() string {
 	if f.alias == "" {
 		return "role"
 	}
 	return f.alias + ".role"
 }
-func (f *EnvironmentPermissionGrant_Fields) Permission() string {
+func (f *lormFields_EnvironmentPermissionGrant) Permission() string {
 	if f.alias == "" {
 		return "permission"
 	}
 	return f.alias + ".permission"
 }
-func (f *EnvironmentPermissionGrant_Fields) CreatedBy() string {
+func (f *lormFields_EnvironmentPermissionGrant) CreatedBy() string {
 	if f.alias == "" {
 		return "created_by"
 	}
 	return f.alias + ".created_by"
 }
 
-func (f *EnvironmentPermissionGrant_Fields) All() []string {
+func (f *lormFields_EnvironmentPermissionGrant) All() []string {
 	return []string{
 		f.ID(),
 		f.CreatedAt(),

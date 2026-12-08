@@ -76,9 +76,9 @@ func verifyNullableJSONDatabaseRows(t *testing.T, ctx context.Context, database 
 	}
 	_, err := database.Insert[*model.ImportRecord]().AddModel(record).Exec(ctx)
 	require.NoError(t, err)
-	loaded, found, err := database.Query[*model.ImportRecord]().ID(record.ID).Get(ctx)
+	loaded, err := database.Query[*model.ImportRecord]().ID(record.ID).Get(ctx)
 	require.NoError(t, err)
-	require.True(t, found)
+	require.NotNil(t, loaded)
 	assertRawJSONValue(t, loaded.ResultJSON, rawJSON)
 
 	audit := &model.AuditLog{
@@ -91,8 +91,8 @@ func verifyNullableJSONDatabaseRows(t *testing.T, ctx context.Context, database 
 	}
 	_, err = database.Insert[*model.AuditLog]().AddModel(audit).Exec(ctx)
 	require.NoError(t, err)
-	loadedAudit, found, err := database.Query[*model.AuditLog]().ID(audit.ID).Get(ctx)
+	loadedAudit, err := database.Query[*model.AuditLog]().ID(audit.ID).Get(ctx)
 	require.NoError(t, err)
-	require.True(t, found)
+	require.NotNil(t, loadedAudit)
 	assertRawJSONValue(t, loadedAudit.DetailsJSON, rawJSON)
 }

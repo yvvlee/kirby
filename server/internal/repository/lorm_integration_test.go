@@ -120,9 +120,9 @@ func runLormIntegrationTransaction(t *testing.T, engine *lorm.Engine, verify fun
 		return rollback
 	})
 	require.ErrorIs(t, err, rollback)
-	_, found, err := engine.Query[*model.Project]().ID(projectID).Get(ctx)
+	project, err := engine.Query[*model.Project]().ID(projectID).Get(ctx)
 	require.NoError(t, err)
-	require.False(t, found, "fixture must not escape the transaction context")
+	require.Nil(t, project, "fixture must not escape the transaction context")
 }
 
 func newLormIntegrationFixture(t *testing.T, ctx context.Context, engine *lorm.Engine) *lormIntegrationFixture {
@@ -467,7 +467,7 @@ func verifyLormPublicationTimes(f *lormIntegrationFixture, snapshot *model.Snaps
 }
 
 func verifyLormRuntimeVersionTime(f *lormIntegrationFixture) {
-	fields := new(model.Config).LormCols()
+	fields := model.Config_Cols()
 	previous := time.Date(2024, time.January, 2, 3, 4, 5, 0, time.UTC)
 	_, err := f.storage.Update[*model.Config]().ID(f.config.ID).
 		Set(fields.UpdatedAt(), previous).Exec(f.ctx)

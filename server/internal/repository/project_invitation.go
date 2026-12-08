@@ -36,17 +36,14 @@ func NewProjectInvitationRepository(db *infra.DB) *ProjectInvitationRepositoryIm
 // Returns: the operation result or an error when authorization or persistence fails.
 // Throws: none; errors are returned.
 func (r *ProjectInvitationRepositoryImpl) GetActive(ctx context.Context, tokenHash []byte, now time.Time) (*model.ProjectInvitation, error) {
-	f := new(model.ProjectInvitation).LormCols()
-	item, found, err := r.Engine().Query[*model.ProjectInvitation]().Where(builder.And{
+	f := model.ProjectInvitation_Cols()
+	item, err := r.Engine().Query[*model.ProjectInvitation]().Where(builder.And{
 		builder.Eq{f.TokenHash(): tokenHash},
 		builder.Gt(f.ExpiresAt(), now),
 		builder.IsNull(f.AcceptedAt()), builder.IsNull(f.RevokedAt()),
 	}).Get(ctx)
 	if err != nil {
 		return nil, WrapDatabaseError(err)
-	}
-	if !found {
-		return nil, nil
 	}
 	return item, nil
 }
@@ -56,7 +53,7 @@ func (r *ProjectInvitationRepositoryImpl) GetActive(ctx context.Context, tokenHa
 // Returns: the operation result or an error when authorization or persistence fails.
 // Throws: none; errors are returned.
 func (r *ProjectInvitationRepositoryImpl) Accept(ctx context.Context, id, userID int64, at time.Time) error {
-	f := new(model.ProjectInvitation).LormCols()
+	f := model.ProjectInvitation_Cols()
 	rows, err := r.Engine().Update[*model.ProjectInvitation]().Where(builder.And{builder.Eq{f.ID(): id}, builder.IsNull(f.AcceptedAt()), builder.IsNull(f.RevokedAt()), builder.Gt(f.ExpiresAt(), at)}).SetMap(map[string]any{
 		f.AcceptedBy(): userID,
 		f.AcceptedAt(): at,

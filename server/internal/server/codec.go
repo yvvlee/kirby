@@ -1,17 +1,35 @@
 package server
 
 import (
-	kratosjson "github.com/go-kratos/kratos/contrib/encoding/json/v3"
+	"github.com/go-kratos/kratos/v3/encoding"
+	kratosprotojson "github.com/go-kratos/kratos/v3/encoding/protojson"
 	"google.golang.org/protobuf/encoding/protojson"
 )
 
+// jsonCodec exposes protobuf JSON through the public application/json media type.
+// Encoding and decoding remain delegated to Kratos's protojson implementation.
+type jsonCodec struct {
+	encoding.Codec
+}
+
+// Name preserves the HTTP media type expected by JSON clients.
+// Parameters: none.
+// Returns: the application/json codec subtype.
+// Throws: none.
+func (jsonCodec) Name() string {
+	return "json"
+}
+
 func init() {
-	// Configure the shared Kratos codec before any HTTP server starts.
-	kratosjson.MarshalOptions = protojson.MarshalOptions{
+	// Configure and register the shared codec before any HTTP server starts.
+	kratosprotojson.MarshalOptions = protojson.MarshalOptions{
 		UseProtoNames:   true,
 		EmitUnpopulated: true,
 	}
-	kratosjson.UnmarshalOptions = protojson.UnmarshalOptions{
+	kratosprotojson.UnmarshalOptions = protojson.UnmarshalOptions{
 		DiscardUnknown: true,
 	}
+	encoding.RegisterCodec(jsonCodec{
+		Codec: encoding.GetCodec(kratosprotojson.Name),
+	})
 }

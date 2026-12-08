@@ -29,6 +29,7 @@ generate-models:
 generate-mocks: mock
 
 mock:
+	$(GO) tool mockgen -source=internal/infra/s3.go -exclude_interfaces=ObjectStorage -destination=internal/infra/s3_mock_gen_test.go -package=infra
 	$(GO) run ./tools/mockgen -all -source ./internal/...
 	$(GO) tool mockgen -destination=internal/testutil/mock_transport/mock_gen.go -package=mock_transport github.com/go-kratos/kratos/v3/transport Transporter,Header
 	$(GO) tool mockgen -destination=internal/testutil/mock_io/mock_gen.go -package=mock_io io Reader,Writer

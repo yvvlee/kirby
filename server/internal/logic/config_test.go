@@ -38,7 +38,7 @@ func TestUpdateValueUsesCanonicalTransactionLockOrder(t *testing.T) {
 		},
 	}
 
-	container := newTestContainer(t)
+	container := wireTestContainer(t)
 
 	container.injectProjectLock()
 	configs.configure(t, container.ConfigLogic.configs.(*mock_repository.MockConfigRepository))
@@ -81,7 +81,7 @@ func TestMetadataUpdateNeverOverwritesConfigValue(t *testing.T) {
 		},
 	}
 
-	container := newTestContainer(t)
+	container := wireTestContainer(t)
 
 	container.injectProjectLock()
 	configs.configure(t, container.ConfigLogic.configs.(*mock_repository.MockConfigRepository))
@@ -111,10 +111,12 @@ func TestUpdateValueRevalidatesConcurrentEnumChangeInsideTransaction(t *testing.
 	fieldType := &commonv1.Field_Type{Kind: &commonv1.Field_Type_EnumKey{EnumKey: "Status"}}
 	typeJSON, err := converter.EncodeFieldType(fieldType)
 	require.NoError(t, err)
-	valuesJSON, err := converter.EncodeOptions([]*commonv1.SelectOption{{
-		Label: "Disabled",
-		Value: "DISABLED",
-	}})
+	valuesJSON, err := converter.EncodeOptions([]*commonv1.SelectOption{
+		{
+			Label: "Disabled",
+			Value: "DISABLED",
+		},
+	})
 	require.NoError(t, err)
 	order := make([]string, 0)
 	configs := &configRepositoryFixture{
@@ -132,19 +134,21 @@ func TestUpdateValueRevalidatesConcurrentEnumChangeInsideTransaction(t *testing.
 	}
 	enums := &configEnumRepositoryFixture{
 		order: &order,
-		items: []model.ConfigEnum{{
-			Meta: model.Meta{
-				ID:      8,
-				Version: 4,
+		items: []model.ConfigEnum{
+			{
+				Meta: model.Meta{
+					ID:      8,
+					Version: 4,
+				},
+				ConfigID:   7,
+				Key:        "Status",
+				Name:       "Status",
+				ValuesJSON: valuesJSON,
 			},
-			ConfigID:   7,
-			Key:        "Status",
-			Name:       "Status",
-			ValuesJSON: valuesJSON,
-		}},
+		},
 	}
 
-	container := newTestContainer(t)
+	container := wireTestContainer(t)
 
 	container.injectProjectLock()
 	configs.configure(t, container.ConfigLogic.configs.(*mock_repository.MockConfigRepository))
@@ -171,7 +175,7 @@ func TestWriteOnlyRoleCanCreateEmptyConfigButCannotReceiveUpdatedConfig(t *testi
 	order := make([]string, 0)
 	configs := &configRepositoryFixture{order: &order}
 
-	container := newTestContainer(t)
+	container := wireTestContainer(t)
 
 	container.injectProjectLock()
 	configs.configure(t, container.ConfigLogic.configs.(*mock_repository.MockConfigRepository))
@@ -234,7 +238,7 @@ func TestDeleteRejectsConfigWithAnySnapshot(t *testing.T) {
 		},
 	}
 
-	container := newTestContainer(t)
+	container := wireTestContainer(t)
 
 	container.injectProjectLock()
 	configs.configure(t, container.ConfigLogic.configs.(*mock_repository.MockConfigRepository))
@@ -296,7 +300,12 @@ func (state *configEnumRepositoryFixture) configure(t *testing.T, m *mock_reposi
 	t.Helper()
 
 	state.MockConfigEnumRepository = m
-	m.EXPECT().List(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, int64, repository.ConfigEnumFilter, repository.PageRequest) (repository.PageResult[model.ConfigEnum], error) {
+	m.EXPECT().List(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(
+		context.Context,
+		int64,
+		repository.ConfigEnumFilter,
+		repository.PageRequest,
+	) (repository.PageResult[model.ConfigEnum], error) {
 		return repository.PageResult[model.ConfigEnum]{}, nil
 	}).AnyTimes()
 	m.EXPECT().ListForConfig(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, int64, int64) ([]model.ConfigEnum, error) {
@@ -328,7 +337,11 @@ func (state *configWriteOnlyAuthorizerFixture) configure(t *testing.T, m *mock_p
 	t.Helper()
 
 	state.MockAuthorizer = m
-	m.EXPECT().Require(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, _, _ int64, required ...string) error {
+	m.EXPECT().Require(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(
+		_ context.Context,
+		_, _ int64,
+		required ...string,
+	) error {
 		for _, key := range required {
 			if key != permission.ConfigWrite {
 				return permission.ErrForbidden
@@ -351,7 +364,12 @@ func (state *configRepositoryFixture) configure(t *testing.T, m *mock_repository
 		clone := *state.item
 		return &clone, nil
 	}).AnyTimes()
-	m.EXPECT().List(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, int64, repository.ConfigFilter, repository.PageRequest) (repository.PageResult[model.Config], error) {
+	m.EXPECT().List(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(
+		context.Context,
+		int64,
+		repository.ConfigFilter,
+		repository.PageRequest,
+	) (repository.PageResult[model.Config], error) {
 		return repository.PageResult[model.Config]{}, nil
 	}).AnyTimes()
 	m.EXPECT().Update(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, item *model.Config) (int64, error) {
@@ -375,7 +393,12 @@ func (state *configStructureRepositoryFixture) configure(t *testing.T, m *mock_r
 	t.Helper()
 
 	state.MockStructureRepository = m
-	m.EXPECT().List(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, int64, repository.StructureFilter, repository.PageRequest) (repository.PageResult[model.Structure], error) {
+	m.EXPECT().List(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(
+		context.Context,
+		int64,
+		repository.StructureFilter,
+		repository.PageRequest,
+	) (repository.PageResult[model.Structure], error) {
 		return repository.PageResult[model.Structure]{}, nil
 	}).AnyTimes()
 	m.EXPECT().ListForConfig(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, int64, int64) ([]model.Structure, error) {
@@ -390,7 +413,11 @@ func (state *configSnapshotRepositoryFixture) configure(t *testing.T, m *mock_re
 	t.Helper()
 
 	state.MockSnapshotRepository = m
-	m.EXPECT().FindReleasedForConfig(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, int64, int64) (*model.Snapshot, error) {
+	m.EXPECT().FindReleasedForConfig(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(
+		context.Context,
+		int64,
+		int64,
+	) (*model.Snapshot, error) {
 		return nil, nil
 	}).AnyTimes()
 	m.EXPECT().FindAnyForConfig(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, int64, int64) (*model.Snapshot, error) {

@@ -12,7 +12,7 @@ import (
 
 func TestRuntimeCacheDeletionPreservesOtherScopesAndGenerations(t *testing.T) {
 	ctx := context.Background()
-	container := newTestContainer(t)
+	container := wireTestContainer(t)
 	container.injectCache(cachetest.New(t))
 	content := container.RuntimeLogic
 

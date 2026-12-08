@@ -69,7 +69,7 @@ func assertForeignChildCRUDRejected(t *testing.T, foreignProject bool) {
 		},
 	}
 
-	container1 := newTestContainer(t)
+	container1 := wireTestContainer(t)
 
 	structures.configure(t, container1.StructureLogic.structures.(*mock_repository.MockStructureRepository))
 	configs.configure(t, container1.StructureLogic.configs.(*mock_repository.MockConfigRepository))
@@ -78,7 +78,7 @@ func assertForeignChildCRUDRejected(t *testing.T, foreignProject bool) {
 	container1.injectDirectTransactions()
 	structureLogic := container1.StructureLogic
 
-	container2 := newTestContainer(t)
+	container2 := wireTestContainer(t)
 
 	enums.configure(t, container2.EnumLogic.enums.(*mock_repository.MockConfigEnumRepository))
 	configs.configure(t, container2.EnumLogic.configs.(*mock_repository.MockConfigRepository))
@@ -129,7 +129,7 @@ func TestStructureUpdateRejectsStaleVersionBeforeMutation(t *testing.T) {
 			},
 		},
 	}
-	container := newTestContainer(t)
+	container := wireTestContainer(t)
 
 	structures.configure(t, container.StructureLogic.structures.(*mock_repository.MockStructureRepository))
 	configs.configure(t, container.StructureLogic.configs.(*mock_repository.MockConfigRepository))

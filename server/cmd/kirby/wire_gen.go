@@ -12,7 +12,6 @@ import (
 	"github.com/yvvlee/kirby/server/internal/auth"
 	"github.com/yvvlee/kirby/server/internal/conf"
 	"github.com/yvvlee/kirby/server/internal/infra"
-	"github.com/yvvlee/kirby/server/internal/infra/object"
 	"github.com/yvvlee/kirby/server/internal/logic"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
@@ -27,12 +26,13 @@ func wireServer(ctx context.Context, webRoot string, version server.ApplicationV
 	if err != nil {
 		return nil, nil, err
 	}
+	databaseConfig := &config.Database
 	logger, err := infra.NewLogger(config)
 	if err != nil {
 		cleanup()
 		return nil, nil, err
 	}
-	db, cleanup2, err := infra.NewDB(ctx, config, logger)
+	db, cleanup2, err := infra.NewDB(ctx, databaseConfig, logger)
 	if err != nil {
 		cleanup()
 		return nil, nil, err
@@ -42,13 +42,15 @@ func wireServer(ctx context.Context, webRoot string, version server.ApplicationV
 	applicationSettingsRepositoryImpl := repository.NewApplicationSettingsRepository(db)
 	projectRepositoryImpl := repository.NewProjectRepository(db)
 	projectInvitationService := service.NewProjectInvitationService(projectInvitationRepositoryImpl, projectMemberRepositoryImpl, applicationSettingsRepositoryImpl, db, projectRepositoryImpl)
-	redis, cleanup3, err := infra.NewRedis(ctx, config, logger)
+	redisConfig := &config.Redis
+	redis, cleanup3, err := infra.NewRedis(ctx, redisConfig, logger)
 	if err != nil {
 		cleanup2()
 		cleanup()
 		return nil, nil, err
 	}
-	s3Storage, err := object.NewS3Storage(ctx, config)
+	objectStorageConfig := &config.ObjectStorage
+	s3Storage, err := infra.NewS3Storage(ctx, objectStorageConfig)
 	if err != nil {
 		cleanup3()
 		cleanup2()
@@ -213,12 +215,13 @@ func wireAdminPasswordReset(ctx context.Context) (*adminPasswordReset, func(), e
 	if err != nil {
 		return nil, nil, err
 	}
+	databaseConfig := &config.Database
 	logger, err := infra.NewLogger(config)
 	if err != nil {
 		cleanup()
 		return nil, nil, err
 	}
-	db, cleanup2, err := infra.NewDB(ctx, config, logger)
+	db, cleanup2, err := infra.NewDB(ctx, databaseConfig, logger)
 	if err != nil {
 		cleanup()
 		return nil, nil, err

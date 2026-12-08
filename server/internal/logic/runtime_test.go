@@ -106,7 +106,7 @@ func newRuntimeLogic(t *testing.T, manager *credential.Manager, state *runtimeSt
 	t.Helper()
 	store := state.tx
 
-	container := newTestContainer(t)
+	container := wireTestContainer(t)
 
 	(&stateRepositoryFixture{state: state}).configure(t, container.RuntimeLogic.repository.(*mock_repository.MockProjectAPIKeyRepository))
 	container.RuntimeLogic.credentials = manager
@@ -171,7 +171,7 @@ func TestRuntimeReloadsContentAfterCacheDeletion(t *testing.T) {
 	logicLayer := newRuntimeLogic(t, manager, state, contentCache)
 	_, err := logicLayer.Read(context.Background(), full, "feature")
 	require.NoError(t, err)
-	container := newTestContainer(t)
+	container := wireTestContainer(t)
 	container.injectCache(contentCache)
 	require.NoError(t, (container.RuntimeLogic).deletePublishedConfigVersion(context.Background(), state.config.ID, "feature", 1))
 
@@ -293,7 +293,11 @@ func (state *runtimeConfigsFixture) configure(t *testing.T, m *mock_repository.M
 	t.Helper()
 
 	state.MockConfigRepository = m
-	m.EXPECT().FindRuntimeConfig(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, environmentID, projectID int64, key string) (*model.Config, error) {
+	m.EXPECT().FindRuntimeConfig(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(
+		_ context.Context,
+		environmentID, projectID int64,
+		key string,
+	) (*model.Config, error) {
 		state.state.configReads++
 		if environmentID != state.state.config.EnvironmentID || projectID != state.state.config.ProjectID || key != state.state.config.Key {
 			return nil, nil

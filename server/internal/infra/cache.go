@@ -31,8 +31,7 @@ type Cache interface {
 // Parameters: ctx controls the connectivity check; cfg configures Redis; logger records cleanup failures.
 // Returns: the configured Redis client, its cleanup function, or an initialization error.
 // Throws: an error for invalid settings or failed Redis connectivity.
-func NewRedis(ctx context.Context, config *conf.Config, logger *slog.Logger) (*Redis, func(), error) {
-	cfg := config.Redis
+func NewRedis(ctx context.Context, cfg *conf.RedisConfig, logger *slog.Logger) (*Redis, func(), error) {
 	if cfg.Address == "" {
 		return nil, nil, fmt.Errorf("redis address is required")
 	}

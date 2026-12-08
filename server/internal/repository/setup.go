@@ -41,6 +41,6 @@ func NewSetupRepository(db *infra.DB) *SetupRepositoryImpl {
 // Returns: the locked installation state, nil when absent, or a database error.
 // Throws: none.
 func (r *SetupRepositoryImpl) Lock(ctx context.Context) (*model.ApplicationSecrets, error) {
-	state, _, err := r.Engine().Query[*model.ApplicationSecrets]().ID(1).Suffix("FOR UPDATE").Get(ctx)
+	state, err := r.Engine().Query[*model.ApplicationSecrets]().ID(1).Suffix("FOR UPDATE").Get(ctx)
 	return state, WrapDatabaseError(err)
 }

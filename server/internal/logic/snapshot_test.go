@@ -50,21 +50,23 @@ func TestCreateRejectsInvalidDraftThenSucceedsAfterValueRepair(t *testing.T) {
 	}
 	structures := &snapshotStructureRepositoryFixture{
 		order: &order,
-		items: []model.Structure{{
-			Meta: model.Meta{
-				ID:      8,
-				Version: 1,
+		items: []model.Structure{
+			{
+				Meta: model.Meta{
+					ID:      8,
+					Version: 1,
+				},
+				ConfigID:   7,
+				Key:        "User",
+				Name:       "User",
+				FieldsJSON: fieldsJSON,
 			},
-			ConfigID:   7,
-			Key:        "User",
-			Name:       "User",
-			FieldsJSON: fieldsJSON,
-		}},
+		},
 	}
 	snapshots := &snapshotRepositoryFixture{order: &order}
 	audits := &snapshotAuditRepositoryFixture{order: &order}
 
-	container := newTestContainer(t)
+	container := wireTestContainer(t)
 
 	configs.configure(t, container.SnapshotLogic.configs.(*mock_repository.MockConfigRepository))
 	structures.configure(t, container.SnapshotLogic.structures.(*mock_repository.MockStructureRepository))
@@ -139,7 +141,7 @@ func TestLoadRejectsSnapshotFromDifferentConfigBeforeWriting(t *testing.T) {
 		},
 	}
 
-	container := newTestContainer(t)
+	container := wireTestContainer(t)
 
 	configs.configure(t, container.SnapshotLogic.configs.(*mock_repository.MockConfigRepository))
 	(&snapshotStructureRepositoryFixture{order: &order}).configure(t, container.SnapshotLogic.structures.(*mock_repository.MockStructureRepository))
@@ -150,7 +152,12 @@ func TestLoadRejectsSnapshotFromDifferentConfigBeforeWriting(t *testing.T) {
 	container.injectDirectTransactions()
 	logicLayer := container.SnapshotLogic
 
-	_, err := logicLayer.Load(context.Background(), &entity.LoadSnapshotParam{Actor: permission.Actor{UserID: 9}, EnvironmentID: 1, ConfigID: 7, SnapshotID: 11})
+	_, err := logicLayer.Load(context.Background(), &entity.LoadSnapshotParam{
+		Actor:         permission.Actor{UserID: 9},
+		EnvironmentID: 1,
+		ConfigID:      7,
+		SnapshotID:    11,
+	})
 	assert.ErrorIs(t, err, repository.ErrNotFound)
 	assert.Equal(t, []string{"snapshot.find"}, order)
 }
@@ -158,7 +165,7 @@ func TestLoadRejectsSnapshotFromDifferentConfigBeforeWriting(t *testing.T) {
 func TestWriteOnlyRoleCannotLoadSnapshotContent(t *testing.T) {
 	order := make([]string, 0)
 
-	container := newTestContainer(t)
+	container := wireTestContainer(t)
 
 	(&snapshotConfigRepositoryFixture{order: &order}).configure(t, container.SnapshotLogic.configs.(*mock_repository.MockConfigRepository))
 	(&snapshotStructureRepositoryFixture{order: &order}).configure(t, container.SnapshotLogic.structures.(*mock_repository.MockStructureRepository))
@@ -169,7 +176,12 @@ func TestWriteOnlyRoleCannotLoadSnapshotContent(t *testing.T) {
 	container.injectDirectTransactions()
 	logicLayer := container.SnapshotLogic
 
-	_, err := logicLayer.Load(context.Background(), &entity.LoadSnapshotParam{Actor: permission.Actor{UserID: 9}, EnvironmentID: 1, ConfigID: 7, SnapshotID: 11})
+	_, err := logicLayer.Load(context.Background(), &entity.LoadSnapshotParam{
+		Actor:         permission.Actor{UserID: 9},
+		EnvironmentID: 1,
+		ConfigID:      7,
+		SnapshotID:    11,
+	})
 	assert.ErrorIs(t, err, permission.ErrForbidden)
 	assert.Empty(t, order)
 }
@@ -188,7 +200,7 @@ func TestDeleteRejectsCurrentSnapshot(t *testing.T) {
 		TagsJSON:  "[]",
 	}
 
-	container := newTestContainer(t)
+	container := wireTestContainer(t)
 
 	(&snapshotConfigRepositoryFixture{
 		order: &order,
@@ -261,7 +273,7 @@ func TestLoadAutoSavesValidDraftWhenCurrentSnapshotIsMissing(t *testing.T) {
 	}
 	audits := &snapshotAuditRepositoryFixture{order: &order}
 
-	container := newTestContainer(t)
+	container := wireTestContainer(t)
 
 	(&snapshotConfigRepositoryFixture{
 		order: &order,
@@ -275,7 +287,12 @@ func TestLoadAutoSavesValidDraftWhenCurrentSnapshotIsMissing(t *testing.T) {
 	container.injectDirectTransactions()
 	logicLayer := container.SnapshotLogic
 
-	_, err = logicLayer.Load(context.Background(), &entity.LoadSnapshotParam{Actor: permission.Actor{UserID: 9}, EnvironmentID: 1, ConfigID: 7, SnapshotID: 11})
+	_, err = logicLayer.Load(context.Background(), &entity.LoadSnapshotParam{
+		Actor:         permission.Actor{UserID: 9},
+		EnvironmentID: 1,
+		ConfigID:      7,
+		SnapshotID:    11,
+	})
 	require.NoError(t, err)
 	require.Len(t, snapshots.createdItems, 1)
 	autoSaved, err := entity.DecodeConfigSnapshot(snapshots.createdItems[0].Content)
@@ -360,7 +377,11 @@ func (state *snapshotWriteOnlyAuthorizerFixture) configure(t *testing.T, m *mock
 	t.Helper()
 
 	state.MockAuthorizer = m
-	m.EXPECT().Require(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, _, _ int64, required ...string) error {
+	m.EXPECT().Require(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(
+		_ context.Context,
+		_, _ int64,
+		required ...string,
+	) error {
 		allowed := map[string]struct{}{
 			permission.SnapshotWrite: {}, permission.ConfigWrite: {}, permission.StructureWrite: {}, permission.EnumWrite: {},
 		}
@@ -439,10 +460,19 @@ func (state *snapshotRepositoryFixture) configure(t *testing.T, m *mock_reposito
 		clone := *state.item
 		return &clone, nil
 	}).AnyTimes()
-	m.EXPECT().List(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, int64, repository.SnapshotFilter, repository.PageRequest) (repository.PageResult[model.Snapshot], error) {
+	m.EXPECT().List(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(
+		context.Context,
+		int64,
+		repository.SnapshotFilter,
+		repository.PageRequest,
+	) (repository.PageResult[model.Snapshot], error) {
 		return repository.PageResult[model.Snapshot]{}, nil
 	}).AnyTimes()
-	m.EXPECT().FindReleasedForConfig(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, int64, int64) (*model.Snapshot, error) {
+	m.EXPECT().FindReleasedForConfig(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(
+		context.Context,
+		int64,
+		int64,
+	) (*model.Snapshot, error) {
 		return nil, nil
 	}).AnyTimes()
 	m.EXPECT().FindCurrentForConfig(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, int64, int64) (*model.Snapshot, error) {
@@ -464,7 +494,12 @@ func (state *snapshotRepositoryFixture) configure(t *testing.T, m *mock_reposito
 		clone := *state.item
 		return &clone, nil
 	}).AnyTimes()
-	m.EXPECT().ClearCurrent(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, int64, int64, int64) (int64, error) {
+	m.EXPECT().ClearCurrent(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(
+		context.Context,
+		int64,
+		int64,
+		int64,
+	) (int64, error) {
 		return 1, nil
 	}).AnyTimes()
 	m.EXPECT().Update(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, item *model.Snapshot) (int64, error) {

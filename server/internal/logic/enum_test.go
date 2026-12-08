@@ -22,10 +22,12 @@ func TestUpdateAllowsEnumFirstValueSecondEvolution(t *testing.T) {
 	fieldType := &commonv1.Field_Type{Kind: &commonv1.Field_Type_EnumKey{EnumKey: "Status"}}
 	typeJSON, err := converter.EncodeFieldType(fieldType)
 	require.NoError(t, err)
-	oldValues, err := converter.EncodeOptions([]*commonv1.SelectOption{{
-		Label: "Active",
-		Value: "ACTIVE",
-	}})
+	oldValues, err := converter.EncodeOptions([]*commonv1.SelectOption{
+		{
+			Label: "Active",
+			Value: "ACTIVE",
+		},
+	})
 	require.NoError(t, err)
 	order := make([]string, 0)
 	enums := &enumRepositoryFixture{
@@ -55,7 +57,7 @@ func TestUpdateAllowsEnumFirstValueSecondEvolution(t *testing.T) {
 		},
 	}
 
-	container := newTestContainer(t)
+	container := wireTestContainer(t)
 
 	enums.configure(t, container.EnumLogic.enums.(*mock_repository.MockConfigEnumRepository))
 	configs.configure(t, container.EnumLogic.configs.(*mock_repository.MockConfigRepository))
@@ -72,10 +74,12 @@ func TestUpdateAllowsEnumFirstValueSecondEvolution(t *testing.T) {
 		Key:           "Status",
 		Name:          "Status",
 		Description:   "",
-		Values: []*commonv1.SelectOption{{
-			Label: "Disabled",
-			Value: "DISABLED",
-		}},
+		Values: []*commonv1.SelectOption{
+			{
+				Label: "Disabled",
+				Value: "DISABLED",
+			},
+		},
 		Version: 2,
 	})
 	require.NoError(t, err, "enum changes must be possible before the draft value is repaired")
@@ -153,7 +157,12 @@ func (state *enumRepositoryFixture) configure(t *testing.T, m *mock_repository.M
 		clone := *state.item
 		return &clone, nil
 	}).AnyTimes()
-	m.EXPECT().List(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, int64, repository.ConfigEnumFilter, repository.PageRequest) (repository.PageResult[model.ConfigEnum], error) {
+	m.EXPECT().List(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(
+		context.Context,
+		int64,
+		repository.ConfigEnumFilter,
+		repository.PageRequest,
+	) (repository.PageResult[model.ConfigEnum], error) {
 		return repository.PageResult[model.ConfigEnum]{}, nil
 	}).AnyTimes()
 	m.EXPECT().ListForConfig(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, int64, int64) ([]model.ConfigEnum, error) {

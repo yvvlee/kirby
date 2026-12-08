@@ -54,7 +54,7 @@ func TestSetupStatusPropagatesDatabaseFailure(t *testing.T) {
 	failure := errors.New("database unavailable")
 	repo := &setupTestRepositoryFixture{statusErr: failure}
 
-	container := newTestContainer(t)
+	container := wireTestContainer(t)
 
 	repo.configure(t, container.SetupLogic.repo.(*mock_repository.MockSetupRepository))
 	container.injectHasher(setupTestPasswordHasher(t))
@@ -79,7 +79,7 @@ func TestSetupCreatesAdminWithHashedPasswordInsideTransaction(t *testing.T) {
 		return fn(txctx)
 	})
 
-	container := newTestContainer(t)
+	container := wireTestContainer(t)
 
 	repo.configure(t, container.SetupLogic.repo.(*mock_repository.MockSetupRepository))
 	container.injectHasher(hasher)
@@ -113,7 +113,7 @@ func TestSetupStopsBeforeTransactionWhenHashFails(t *testing.T) {
 		return nil
 	})
 
-	container := newTestContainer(t)
+	container := wireTestContainer(t)
 
 	repo.configure(t, container.SetupLogic.repo.(*mock_repository.MockSetupRepository))
 	container.injectHasher(setupTestPasswordHasher(t))
@@ -122,7 +122,7 @@ func TestSetupStopsBeforeTransactionWhenHashFails(t *testing.T) {
 	(&setupTestUsersFixture{state: repo}).configure(t, container.SetupLogic.users.(*mock_repository.MockUserRepository))
 	setup := container.SetupLogic
 
-	setup = newTestContainer(t).SetupLogic
+	setup = wireTestContainer(t).SetupLogic
 	(&setupTestHasherFixture{err: failure}).configure(t, setup.passwords.(*mock_password.MockHasher))
 	if err := setup.CreateInitialAdmin(context.Background(), "owner", "Owner", "initial-password", "owner@example.com"); !errors.Is(err, failure) {
 		t.Fatalf("hash error = %v", err)
@@ -136,7 +136,7 @@ func TestSetupPropagatesTransactionAndAlreadyInitializedErrors(t *testing.T) {
 	failure := errors.New("transaction commit failed")
 	repo := &setupTestRepositoryFixture{}
 
-	container := newTestContainer(t)
+	container := wireTestContainer(t)
 
 	repo.configure(t, container.SetupLogic.repo.(*mock_repository.MockSetupRepository))
 	container.injectHasher(setupTestPasswordHasher(t))
@@ -157,7 +157,7 @@ func TestSetupPropagatesTransactionAndAlreadyInitializedErrors(t *testing.T) {
 		t.Fatal("repository called after transaction start failed")
 	}
 	repo.createErr = repository.ErrAlreadyInitialized
-	container = newTestContainer(t)
+	container = wireTestContainer(t)
 	setup = container.SetupLogic
 	repo.configure(t, setup.repo.(*mock_repository.MockSetupRepository))
 	container.injectHasher(setupTestPasswordHasher(t))

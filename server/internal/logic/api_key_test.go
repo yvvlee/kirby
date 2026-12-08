@@ -43,7 +43,7 @@ func newLogicForTest(t *testing.T, repository *repositoryFixture, authorizer *ap
 	manager, err := credential.New("01234567890123456789012345678901")
 	require.NoError(t, err)
 
-	container := newTestContainer(t)
+	container := wireTestContainer(t)
 
 	container.injectProjectLock()
 	repository.configure(t, container.APIKeyLogic.repository.(*mock_repository.MockProjectAPIKeyRepository))
@@ -161,7 +161,11 @@ func (state *apiKeyAuthorizerFixture) configure(t *testing.T, m *mock_permission
 	t.Helper()
 
 	state.MockAuthorizer = m
-	m.EXPECT().Require(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, _, _ int64, required ...string) error {
+	m.EXPECT().Require(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(
+		_ context.Context,
+		_, _ int64,
+		required ...string,
+	) error {
 		state.seen = append(state.seen, required...)
 		for _, key := range required {
 			if !state.allowed[key] {
@@ -190,7 +194,12 @@ func (state *repositoryFixture) configure(t *testing.T, m *mock_repository.MockP
 		}
 		return []model.ProjectAPIKey{*state.item}, nil
 	}).AnyTimes()
-	m.EXPECT().FindByID(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, int64, int64, int64) (*model.ProjectAPIKey, error) {
+	m.EXPECT().FindByID(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(
+		context.Context,
+		int64,
+		int64,
+		int64,
+	) (*model.ProjectAPIKey, error) {
 		if state.item == nil {
 			return nil, errors.New("missing test key")
 		}
@@ -198,7 +207,12 @@ func (state *repositoryFixture) configure(t *testing.T, m *mock_repository.MockP
 		state.findHash = append([]byte(nil), clone.SecretHash...)
 		return &clone, nil
 	}).AnyTimes()
-	m.EXPECT().LockByID(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, int64, int64, int64) (*model.ProjectAPIKey, error) {
+	m.EXPECT().LockByID(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(
+		context.Context,
+		int64,
+		int64,
+		int64,
+	) (*model.ProjectAPIKey, error) {
 		clone := *state.item
 		return &clone, nil
 	}).AnyTimes()

@@ -34,7 +34,7 @@ func NewEnvironmentPermissionRepository(db *infra.DB) *EnvironmentPermissionRepo
 // Returns: the requested result or a persistence or authorization error.
 // Throws: none; failures are returned.
 func (r *EnvironmentPermissionRepositoryImpl) List(ctx context.Context, environmentID int64) ([]model.EnvironmentPermissionGrant, error) {
-	f := new(model.EnvironmentPermissionGrant).LormCols()
+	f := model.EnvironmentPermissionGrant_Cols()
 	items, err := r.Engine().Query[*model.EnvironmentPermissionGrant]().Where(builder.Eq{f.EnvironmentID(): environmentID}).Asc(f.ID()).Find(ctx)
 	if err != nil {
 		return nil, WrapDatabaseError(err)

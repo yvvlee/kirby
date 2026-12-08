@@ -227,89 +227,97 @@ func (m *Environment) LormModelDescriptor() *lorm.ModelDescriptor {
 	return _lorm_file_identity_2de96e48_Environment_model_descriptor
 }
 
-func (m *Environment) LormCols() *Environment_Fields {
-	return default_Environment_Fields
+// Environment_Cols returns the shared default column accessors.
+// Parameters: none.
+// Returns: column accessors; WithAlias creates an independent copy.
+// Throws: none.
+func Environment_Cols() *lormFields_Environment {
+	return default_lormFields_Environment
 }
 
-var default_Environment_Fields = new(Environment_Fields)
+func (m *Environment) LormCols() *lormFields_Environment {
+	return Environment_Cols()
+}
 
-type Environment_Fields struct {
+var default_lormFields_Environment = new(lormFields_Environment)
+
+type lormFields_Environment struct {
 	alias string
 }
 
-func (f *Environment_Fields) WithAlias(alias string) *Environment_Fields {
-	o := new(Environment_Fields)
+func (f *lormFields_Environment) WithAlias(alias string) *lormFields_Environment {
+	o := new(lormFields_Environment)
 	o.alias = alias
 	return o
 }
-func (f *Environment_Fields) ID() string {
+func (f *lormFields_Environment) ID() string {
 	if f.alias == "" {
 		return "id"
 	}
 	return f.alias + ".id"
 }
-func (f *Environment_Fields) CreatedBy() string {
+func (f *lormFields_Environment) CreatedBy() string {
 	if f.alias == "" {
 		return "created_by"
 	}
 	return f.alias + ".created_by"
 }
-func (f *Environment_Fields) UpdatedBy() string {
+func (f *lormFields_Environment) UpdatedBy() string {
 	if f.alias == "" {
 		return "updated_by"
 	}
 	return f.alias + ".updated_by"
 }
-func (f *Environment_Fields) CreatedAt() string {
+func (f *lormFields_Environment) CreatedAt() string {
 	if f.alias == "" {
 		return "created_at"
 	}
 	return f.alias + ".created_at"
 }
-func (f *Environment_Fields) UpdatedAt() string {
+func (f *lormFields_Environment) UpdatedAt() string {
 	if f.alias == "" {
 		return "updated_at"
 	}
 	return f.alias + ".updated_at"
 }
-func (f *Environment_Fields) Version() string {
+func (f *lormFields_Environment) Version() string {
 	if f.alias == "" {
 		return "version"
 	}
 	return f.alias + ".version"
 }
-func (f *Environment_Fields) ProjectID() string {
+func (f *lormFields_Environment) ProjectID() string {
 	if f.alias == "" {
 		return "project_id"
 	}
 	return f.alias + ".project_id"
 }
-func (f *Environment_Fields) Key() string {
+func (f *lormFields_Environment) Key() string {
 	if f.alias == "" {
 		return "key"
 	}
 	return f.alias + ".key"
 }
-func (f *Environment_Fields) Name() string {
+func (f *lormFields_Environment) Name() string {
 	if f.alias == "" {
 		return "name"
 	}
 	return f.alias + ".name"
 }
-func (f *Environment_Fields) Description() string {
+func (f *lormFields_Environment) Description() string {
 	if f.alias == "" {
 		return "description"
 	}
 	return f.alias + ".description"
 }
-func (f *Environment_Fields) Enabled() string {
+func (f *lormFields_Environment) Enabled() string {
 	if f.alias == "" {
 		return "enabled"
 	}
 	return f.alias + ".enabled"
 }
 
-func (f *Environment_Fields) All() []string {
+func (f *lormFields_Environment) All() []string {
 	return []string{
 		f.ID(),
 		f.CreatedBy(),
@@ -498,65 +506,73 @@ func (m *ApplicationSettings) LormModelDescriptor() *lorm.ModelDescriptor {
 	return _lorm_file_identity_2de96e48_ApplicationSettings_model_descriptor
 }
 
-func (m *ApplicationSettings) LormCols() *ApplicationSettings_Fields {
-	return default_ApplicationSettings_Fields
+// ApplicationSettings_Cols returns the shared default column accessors.
+// Parameters: none.
+// Returns: column accessors; WithAlias creates an independent copy.
+// Throws: none.
+func ApplicationSettings_Cols() *lormFields_ApplicationSettings {
+	return default_lormFields_ApplicationSettings
 }
 
-var default_ApplicationSettings_Fields = new(ApplicationSettings_Fields)
+func (m *ApplicationSettings) LormCols() *lormFields_ApplicationSettings {
+	return ApplicationSettings_Cols()
+}
 
-type ApplicationSettings_Fields struct {
+var default_lormFields_ApplicationSettings = new(lormFields_ApplicationSettings)
+
+type lormFields_ApplicationSettings struct {
 	alias string
 }
 
-func (f *ApplicationSettings_Fields) WithAlias(alias string) *ApplicationSettings_Fields {
-	o := new(ApplicationSettings_Fields)
+func (f *lormFields_ApplicationSettings) WithAlias(alias string) *lormFields_ApplicationSettings {
+	o := new(lormFields_ApplicationSettings)
 	o.alias = alias
 	return o
 }
-func (f *ApplicationSettings_Fields) ID() string {
+func (f *lormFields_ApplicationSettings) ID() string {
 	if f.alias == "" {
 		return "id"
 	}
 	return f.alias + ".id"
 }
-func (f *ApplicationSettings_Fields) CreatedBy() string {
+func (f *lormFields_ApplicationSettings) CreatedBy() string {
 	if f.alias == "" {
 		return "created_by"
 	}
 	return f.alias + ".created_by"
 }
-func (f *ApplicationSettings_Fields) UpdatedBy() string {
+func (f *lormFields_ApplicationSettings) UpdatedBy() string {
 	if f.alias == "" {
 		return "updated_by"
 	}
 	return f.alias + ".updated_by"
 }
-func (f *ApplicationSettings_Fields) CreatedAt() string {
+func (f *lormFields_ApplicationSettings) CreatedAt() string {
 	if f.alias == "" {
 		return "created_at"
 	}
 	return f.alias + ".created_at"
 }
-func (f *ApplicationSettings_Fields) UpdatedAt() string {
+func (f *lormFields_ApplicationSettings) UpdatedAt() string {
 	if f.alias == "" {
 		return "updated_at"
 	}
 	return f.alias + ".updated_at"
 }
-func (f *ApplicationSettings_Fields) Version() string {
+func (f *lormFields_ApplicationSettings) Version() string {
 	if f.alias == "" {
 		return "version"
 	}
 	return f.alias + ".version"
 }
-func (f *ApplicationSettings_Fields) AllowSelfRegistration() string {
+func (f *lormFields_ApplicationSettings) AllowSelfRegistration() string {
 	if f.alias == "" {
 		return "allow_self_registration"
 	}
 	return f.alias + ".allow_self_registration"
 }
 
-func (f *ApplicationSettings_Fields) All() []string {
+func (f *lormFields_ApplicationSettings) All() []string {
 	return []string{
 		f.ID(),
 		f.CreatedBy(),
@@ -839,107 +855,115 @@ func (m *User) LormModelDescriptor() *lorm.ModelDescriptor {
 	return _lorm_file_identity_2de96e48_User_model_descriptor
 }
 
-func (m *User) LormCols() *User_Fields {
-	return default_User_Fields
+// User_Cols returns the shared default column accessors.
+// Parameters: none.
+// Returns: column accessors; WithAlias creates an independent copy.
+// Throws: none.
+func User_Cols() *lormFields_User {
+	return default_lormFields_User
 }
 
-var default_User_Fields = new(User_Fields)
+func (m *User) LormCols() *lormFields_User {
+	return User_Cols()
+}
 
-type User_Fields struct {
+var default_lormFields_User = new(lormFields_User)
+
+type lormFields_User struct {
 	alias string
 }
 
-func (f *User_Fields) WithAlias(alias string) *User_Fields {
-	o := new(User_Fields)
+func (f *lormFields_User) WithAlias(alias string) *lormFields_User {
+	o := new(lormFields_User)
 	o.alias = alias
 	return o
 }
-func (f *User_Fields) ID() string {
+func (f *lormFields_User) ID() string {
 	if f.alias == "" {
 		return "id"
 	}
 	return f.alias + ".id"
 }
-func (f *User_Fields) CreatedBy() string {
+func (f *lormFields_User) CreatedBy() string {
 	if f.alias == "" {
 		return "created_by"
 	}
 	return f.alias + ".created_by"
 }
-func (f *User_Fields) UpdatedBy() string {
+func (f *lormFields_User) UpdatedBy() string {
 	if f.alias == "" {
 		return "updated_by"
 	}
 	return f.alias + ".updated_by"
 }
-func (f *User_Fields) CreatedAt() string {
+func (f *lormFields_User) CreatedAt() string {
 	if f.alias == "" {
 		return "created_at"
 	}
 	return f.alias + ".created_at"
 }
-func (f *User_Fields) UpdatedAt() string {
+func (f *lormFields_User) UpdatedAt() string {
 	if f.alias == "" {
 		return "updated_at"
 	}
 	return f.alias + ".updated_at"
 }
-func (f *User_Fields) Version() string {
+func (f *lormFields_User) Version() string {
 	if f.alias == "" {
 		return "version"
 	}
 	return f.alias + ".version"
 }
-func (f *User_Fields) Username() string {
+func (f *lormFields_User) Username() string {
 	if f.alias == "" {
 		return "username"
 	}
 	return f.alias + ".username"
 }
-func (f *User_Fields) Email() string {
+func (f *lormFields_User) Email() string {
 	if f.alias == "" {
 		return "email"
 	}
 	return f.alias + ".email"
 }
-func (f *User_Fields) Nickname() string {
+func (f *lormFields_User) Nickname() string {
 	if f.alias == "" {
 		return "nickname"
 	}
 	return f.alias + ".nickname"
 }
-func (f *User_Fields) PasswordHash() string {
+func (f *lormFields_User) PasswordHash() string {
 	if f.alias == "" {
 		return "password_hash"
 	}
 	return f.alias + ".password_hash"
 }
-func (f *User_Fields) Enabled() string {
+func (f *lormFields_User) Enabled() string {
 	if f.alias == "" {
 		return "enabled"
 	}
 	return f.alias + ".enabled"
 }
-func (f *User_Fields) IsSystemAdmin() string {
+func (f *lormFields_User) IsSystemAdmin() string {
 	if f.alias == "" {
 		return "is_system_admin"
 	}
 	return f.alias + ".is_system_admin"
 }
-func (f *User_Fields) MustChangePassword() string {
+func (f *lormFields_User) MustChangePassword() string {
 	if f.alias == "" {
 		return "must_change_password"
 	}
 	return f.alias + ".must_change_password"
 }
-func (f *User_Fields) LastLoginAt() string {
+func (f *lormFields_User) LastLoginAt() string {
 	if f.alias == "" {
 		return "last_login_at"
 	}
 	return f.alias + ".last_login_at"
 }
 
-func (f *User_Fields) All() []string {
+func (f *lormFields_User) All() []string {
 	return []string{
 		f.ID(),
 		f.CreatedBy(),
@@ -1207,83 +1231,91 @@ func (m *RefreshToken) LormModelDescriptor() *lorm.ModelDescriptor {
 	return _lorm_file_identity_2de96e48_RefreshToken_model_descriptor
 }
 
-func (m *RefreshToken) LormCols() *RefreshToken_Fields {
-	return default_RefreshToken_Fields
+// RefreshToken_Cols returns the shared default column accessors.
+// Parameters: none.
+// Returns: column accessors; WithAlias creates an independent copy.
+// Throws: none.
+func RefreshToken_Cols() *lormFields_RefreshToken {
+	return default_lormFields_RefreshToken
 }
 
-var default_RefreshToken_Fields = new(RefreshToken_Fields)
+func (m *RefreshToken) LormCols() *lormFields_RefreshToken {
+	return RefreshToken_Cols()
+}
 
-type RefreshToken_Fields struct {
+var default_lormFields_RefreshToken = new(lormFields_RefreshToken)
+
+type lormFields_RefreshToken struct {
 	alias string
 }
 
-func (f *RefreshToken_Fields) WithAlias(alias string) *RefreshToken_Fields {
-	o := new(RefreshToken_Fields)
+func (f *lormFields_RefreshToken) WithAlias(alias string) *lormFields_RefreshToken {
+	o := new(lormFields_RefreshToken)
 	o.alias = alias
 	return o
 }
-func (f *RefreshToken_Fields) ID() string {
+func (f *lormFields_RefreshToken) ID() string {
 	if f.alias == "" {
 		return "id"
 	}
 	return f.alias + ".id"
 }
-func (f *RefreshToken_Fields) CreatedAt() string {
+func (f *lormFields_RefreshToken) CreatedAt() string {
 	if f.alias == "" {
 		return "created_at"
 	}
 	return f.alias + ".created_at"
 }
-func (f *RefreshToken_Fields) UpdatedAt() string {
+func (f *lormFields_RefreshToken) UpdatedAt() string {
 	if f.alias == "" {
 		return "updated_at"
 	}
 	return f.alias + ".updated_at"
 }
-func (f *RefreshToken_Fields) UserID() string {
+func (f *lormFields_RefreshToken) UserID() string {
 	if f.alias == "" {
 		return "user_id"
 	}
 	return f.alias + ".user_id"
 }
-func (f *RefreshToken_Fields) SessionID() string {
+func (f *lormFields_RefreshToken) SessionID() string {
 	if f.alias == "" {
 		return "session_id"
 	}
 	return f.alias + ".session_id"
 }
-func (f *RefreshToken_Fields) TokenHash() string {
+func (f *lormFields_RefreshToken) TokenHash() string {
 	if f.alias == "" {
 		return "token_hash"
 	}
 	return f.alias + ".token_hash"
 }
-func (f *RefreshToken_Fields) ExpiresAt() string {
+func (f *lormFields_RefreshToken) ExpiresAt() string {
 	if f.alias == "" {
 		return "expires_at"
 	}
 	return f.alias + ".expires_at"
 }
-func (f *RefreshToken_Fields) LastUsedAt() string {
+func (f *lormFields_RefreshToken) LastUsedAt() string {
 	if f.alias == "" {
 		return "last_used_at"
 	}
 	return f.alias + ".last_used_at"
 }
-func (f *RefreshToken_Fields) RevokedAt() string {
+func (f *lormFields_RefreshToken) RevokedAt() string {
 	if f.alias == "" {
 		return "revoked_at"
 	}
 	return f.alias + ".revoked_at"
 }
-func (f *RefreshToken_Fields) ReplacedByID() string {
+func (f *lormFields_RefreshToken) ReplacedByID() string {
 	if f.alias == "" {
 		return "replaced_by_id"
 	}
 	return f.alias + ".replaced_by_id"
 }
 
-func (f *RefreshToken_Fields) All() []string {
+func (f *lormFields_RefreshToken) All() []string {
 	return []string{
 		f.ID(),
 		f.CreatedAt(),

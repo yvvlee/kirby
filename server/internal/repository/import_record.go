@@ -37,17 +37,14 @@ func NewImportRecordRepository(db *infra.DB) *ImportRecordRepositoryImpl {
 // Returns: the matching record, nil when absent, or a database error.
 // Throws: none; errors are returned.
 func (r *ImportRecordRepositoryImpl) FindByRequest(ctx context.Context, userID, environmentID int64, key string) (*model.ImportRecord, error) {
-	fields := new(model.ImportRecord).LormCols()
-	record, found, err := r.Engine().Query[*model.ImportRecord]().Where(builder.Eq{
+	fields := model.ImportRecord_Cols()
+	record, err := r.Engine().Query[*model.ImportRecord]().Where(builder.Eq{
 		fields.UserID():              userID,
 		fields.TargetEnvironmentID(): environmentID,
 		fields.IdempotencyKey():      key,
 	}).Get(ctx)
 	if err != nil {
 		return nil, WrapDatabaseError(err)
-	}
-	if !found {
-		return nil, nil
 	}
 	return record, nil
 }

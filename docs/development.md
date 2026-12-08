@@ -105,7 +105,7 @@ go run ./tools/mockgen -source ./internal/repository
 
 `internal/logic/suite.go` defines the single shared `TestContainer`.
 `wire.go` selects mock provider sets, whose interface bindings assemble the
-logic dependency graph. Tests call `newTestContainer(t)`, select a logic instance,
+logic dependency graph. Tests call `wireTestContainer(t)`, select a logic instance,
 and set expectations on its injected dependencies with a generated mock type
 assertion. All logic instances share the same mocks and gomock controller.
 Common cache, password, and transaction behavior belongs in `TestContainer`
@@ -132,7 +132,7 @@ for `mock`. Commit generated mocks and Wire sources; API Go output stays ignored
 
 ## Database models and backend checks
 
-The database layer uses `github.com/yvvlee/lorm v1.1.6`. Models declare `lorm`
+The database layer uses `github.com/yvvlee/lorm v1.1.7`. Models declare `lorm`
 column tags; repositories embed `*lorm.Repository[*model.X]` and receive the
 shared `infra.DB` engine. Regenerate column metadata after changing
 models:
@@ -140,6 +140,10 @@ models:
 ```sh
 make -C server generate-models
 ```
+
+Use `model.X_Cols()` to access generated column names without creating a model
+instance. Query `Get(ctx)` returns `(model, error)`; no matching row returns
+`nil, nil`, so callers that need an existence check compare the model with nil.
 
 Queries must explicitly apply project/environment scope. Mutable updates
 include the expected version and advance it once; deletes remove rows
@@ -198,6 +202,16 @@ npm run test:e2e
 Vite proxies `/api` and the S3 bucket path to `KIRBY_DEV_API_TARGET`.
 The bucket defaults to `kirby`; set `KIRBY_DEV_S3_BUCKET` to match a different
 configured bucket. Kirby forwards storage requests to S3.
+
+The browser always calls the relative `/api` URL. During development, open the
+Vite address and let its proxy forward requests; the proxy preserves the browser's
+Host header so it matches Origin. In production, Kirby serves the built frontend
+and API from the same origin. The backend does not enable CORS or grant cross-origin
+preflight requests. Its same-origin validation remains enabled.
+
+Direct browser uploads to S3 still require the storage provider's CORS policy,
+as described in the deployment guide. The indirect `github.com/rs/cors` Go
+dependency belongs to the Buf code-generation tool, not the Kirby HTTP server.
 
 ## Source boundary
 
@@ -262,10 +276,13 @@ Go module proxy and buf.build. Buf does not generate dependencies into api/.
 
 ## Kratos v3 and logging
 
-Kratos core is pinned to v3.0.0. HTTP/error generators and the official JSON
-compatibility codec use v3.0.0-20261123032133-56cfd65deee9. The codec preserves
-application/json camelCase protobuf field names, default values and string-encoded 64-bit
-integers. Buf maps upstream errors/errors.proto to the v3 Go errors package.
+Kratos core is pinned to v3.0.0. HTTP/error generators use
+v3.0.0-20261123032133-56cfd65deee9. The core `encoding/protojson` codec is also
+registered under `json`, so HTTP clients use `application/json` with protobuf
+JSON semantics for both requests and responses. This preserves proto field names,
+default values and string-encoded 64-bit integers; ordinary Go structs and maps
+are not accepted by this codec. Buf maps upstream errors/errors.proto to the v3
+Go errors package.
 
 Application, framework and lorm logs share a standard slog JSON handler. The
 handler preserves _LEVEL_, _TS_, _MSG_, _CALLER_, _APP_ and _VER_; lorm receives

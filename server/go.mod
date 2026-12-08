@@ -24,7 +24,6 @@ require (
 	github.com/alicebob/miniredis/v2 v2.41.0
 	github.com/bytedance/sonic v1.15.5
 	github.com/envoyproxy/protoc-gen-validate v1.3.3
-	github.com/go-kratos/kratos/contrib/encoding/json/v3 v3.0.0-20261123032133-56cfd65deee9
 	github.com/go-kratos/kratos/v3 v3.0.0
 	github.com/go-sql-driver/mysql v1.11.0
 	github.com/golang-jwt/jwt/v5 v5.4.0
@@ -37,7 +36,7 @@ require (
 	github.com/samber/lo v1.53.0
 	github.com/spf13/cobra v1.10.2
 	github.com/stretchr/testify v1.12.1
-	github.com/yvvlee/lorm v1.1.6
+	github.com/yvvlee/lorm v1.1.7
 	go.uber.org/mock v0.6.0
 	golang.org/x/crypto v0.60.0
 	google.golang.org/genproto/googleapis/api v0.0.0-20261202194610-22e8acf14972

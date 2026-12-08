@@ -12,7 +12,7 @@ import (
 func TestProjectOwnerRequirement(t *testing.T) {
 	for _, role := range []string{"MAINTAINER", "MEMBER", "GUEST", "UNKNOWN"} {
 		t.Run(role, func(t *testing.T) {
-			container1 := newTestContainer(t)
+			container1 := wireTestContainer(t)
 
 			(&memberRejectRepoFixture{
 				actor: role,
@@ -24,7 +24,7 @@ func TestProjectOwnerRequirement(t *testing.T) {
 			}
 		})
 	}
-	container2 := newTestContainer(t)
+	container2 := wireTestContainer(t)
 
 	(&memberRejectRepoFixture{
 		actor: "OWNER",

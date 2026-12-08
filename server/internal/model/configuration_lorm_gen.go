@@ -203,77 +203,85 @@ func (m *Project) LormModelDescriptor() *lorm.ModelDescriptor {
 	return _lorm_file_configuration_bbc90acc_Project_model_descriptor
 }
 
-func (m *Project) LormCols() *Project_Fields {
-	return default_Project_Fields
+// Project_Cols returns the shared default column accessors.
+// Parameters: none.
+// Returns: column accessors; WithAlias creates an independent copy.
+// Throws: none.
+func Project_Cols() *lormFields_Project {
+	return default_lormFields_Project
 }
 
-var default_Project_Fields = new(Project_Fields)
+func (m *Project) LormCols() *lormFields_Project {
+	return Project_Cols()
+}
 
-type Project_Fields struct {
+var default_lormFields_Project = new(lormFields_Project)
+
+type lormFields_Project struct {
 	alias string
 }
 
-func (f *Project_Fields) WithAlias(alias string) *Project_Fields {
-	o := new(Project_Fields)
+func (f *lormFields_Project) WithAlias(alias string) *lormFields_Project {
+	o := new(lormFields_Project)
 	o.alias = alias
 	return o
 }
-func (f *Project_Fields) ID() string {
+func (f *lormFields_Project) ID() string {
 	if f.alias == "" {
 		return "id"
 	}
 	return f.alias + ".id"
 }
-func (f *Project_Fields) CreatedBy() string {
+func (f *lormFields_Project) CreatedBy() string {
 	if f.alias == "" {
 		return "created_by"
 	}
 	return f.alias + ".created_by"
 }
-func (f *Project_Fields) UpdatedBy() string {
+func (f *lormFields_Project) UpdatedBy() string {
 	if f.alias == "" {
 		return "updated_by"
 	}
 	return f.alias + ".updated_by"
 }
-func (f *Project_Fields) CreatedAt() string {
+func (f *lormFields_Project) CreatedAt() string {
 	if f.alias == "" {
 		return "created_at"
 	}
 	return f.alias + ".created_at"
 }
-func (f *Project_Fields) UpdatedAt() string {
+func (f *lormFields_Project) UpdatedAt() string {
 	if f.alias == "" {
 		return "updated_at"
 	}
 	return f.alias + ".updated_at"
 }
-func (f *Project_Fields) Version() string {
+func (f *lormFields_Project) Version() string {
 	if f.alias == "" {
 		return "version"
 	}
 	return f.alias + ".version"
 }
-func (f *Project_Fields) Key() string {
+func (f *lormFields_Project) Key() string {
 	if f.alias == "" {
 		return "key"
 	}
 	return f.alias + ".key"
 }
-func (f *Project_Fields) Name() string {
+func (f *lormFields_Project) Name() string {
 	if f.alias == "" {
 		return "name"
 	}
 	return f.alias + ".name"
 }
-func (f *Project_Fields) Description() string {
+func (f *lormFields_Project) Description() string {
 	if f.alias == "" {
 		return "description"
 	}
 	return f.alias + ".description"
 }
 
-func (f *Project_Fields) All() []string {
+func (f *lormFields_Project) All() []string {
 	return []string{
 		f.ID(),
 		f.CreatedBy(),
@@ -534,89 +542,97 @@ func (m *ProjectAPIKey) LormModelDescriptor() *lorm.ModelDescriptor {
 	return _lorm_file_configuration_bbc90acc_ProjectAPIKey_model_descriptor
 }
 
-func (m *ProjectAPIKey) LormCols() *ProjectAPIKey_Fields {
-	return default_ProjectAPIKey_Fields
+// ProjectAPIKey_Cols returns the shared default column accessors.
+// Parameters: none.
+// Returns: column accessors; WithAlias creates an independent copy.
+// Throws: none.
+func ProjectAPIKey_Cols() *lormFields_ProjectAPIKey {
+	return default_lormFields_ProjectAPIKey
 }
 
-var default_ProjectAPIKey_Fields = new(ProjectAPIKey_Fields)
+func (m *ProjectAPIKey) LormCols() *lormFields_ProjectAPIKey {
+	return ProjectAPIKey_Cols()
+}
 
-type ProjectAPIKey_Fields struct {
+var default_lormFields_ProjectAPIKey = new(lormFields_ProjectAPIKey)
+
+type lormFields_ProjectAPIKey struct {
 	alias string
 }
 
-func (f *ProjectAPIKey_Fields) WithAlias(alias string) *ProjectAPIKey_Fields {
-	o := new(ProjectAPIKey_Fields)
+func (f *lormFields_ProjectAPIKey) WithAlias(alias string) *lormFields_ProjectAPIKey {
+	o := new(lormFields_ProjectAPIKey)
 	o.alias = alias
 	return o
 }
-func (f *ProjectAPIKey_Fields) EnvironmentID() string {
+func (f *lormFields_ProjectAPIKey) EnvironmentID() string {
 	if f.alias == "" {
 		return "environment_id"
 	}
 	return f.alias + ".environment_id"
 }
-func (f *ProjectAPIKey_Fields) ID() string {
+func (f *lormFields_ProjectAPIKey) ID() string {
 	if f.alias == "" {
 		return "id"
 	}
 	return f.alias + ".id"
 }
-func (f *ProjectAPIKey_Fields) CreatedAt() string {
+func (f *lormFields_ProjectAPIKey) CreatedAt() string {
 	if f.alias == "" {
 		return "created_at"
 	}
 	return f.alias + ".created_at"
 }
-func (f *ProjectAPIKey_Fields) UpdatedAt() string {
+func (f *lormFields_ProjectAPIKey) UpdatedAt() string {
 	if f.alias == "" {
 		return "updated_at"
 	}
 	return f.alias + ".updated_at"
 }
-func (f *ProjectAPIKey_Fields) ProjectID() string {
+func (f *lormFields_ProjectAPIKey) ProjectID() string {
 	if f.alias == "" {
 		return "project_id"
 	}
 	return f.alias + ".project_id"
 }
-func (f *ProjectAPIKey_Fields) Name() string {
+func (f *lormFields_ProjectAPIKey) Name() string {
 	if f.alias == "" {
 		return "name"
 	}
 	return f.alias + ".name"
 }
-func (f *ProjectAPIKey_Fields) SecretHash() string {
+func (f *lormFields_ProjectAPIKey) SecretHash() string {
 	if f.alias == "" {
 		return "secret_hash"
 	}
 	return f.alias + ".secret_hash"
 }
-func (f *ProjectAPIKey_Fields) SecretSuffix() string {
+func (f *lormFields_ProjectAPIKey) SecretSuffix() string {
 	if f.alias == "" {
 		return "secret_suffix"
 	}
 	return f.alias + ".secret_suffix"
 }
-func (f *ProjectAPIKey_Fields) CreatedBy() string {
+func (f *lormFields_ProjectAPIKey) CreatedBy() string {
 	if f.alias == "" {
 		return "created_by"
 	}
 	return f.alias + ".created_by"
 }
-func (f *ProjectAPIKey_Fields) LastUsedAt() string {
+func (f *lormFields_ProjectAPIKey) LastUsedAt() string {
 	if f.alias == "" {
 		return "last_used_at"
 	}
 	return f.alias + ".last_used_at"
 }
-func (f *ProjectAPIKey_Fields) RevokedAt() string {
+func (f *lormFields_ProjectAPIKey) RevokedAt() string {
 	if f.alias == "" {
 		return "revoked_at"
 	}
 	return f.alias + ".revoked_at"
 }
 
-func (f *ProjectAPIKey_Fields) All() []string {
+func (f *lormFields_ProjectAPIKey) All() []string {
 	return []string{
 		f.EnvironmentID(),
 		f.ID(),
@@ -889,107 +905,115 @@ func (m *Config) LormModelDescriptor() *lorm.ModelDescriptor {
 	return _lorm_file_configuration_bbc90acc_Config_model_descriptor
 }
 
-func (m *Config) LormCols() *Config_Fields {
-	return default_Config_Fields
+// Config_Cols returns the shared default column accessors.
+// Parameters: none.
+// Returns: column accessors; WithAlias creates an independent copy.
+// Throws: none.
+func Config_Cols() *lormFields_Config {
+	return default_lormFields_Config
 }
 
-var default_Config_Fields = new(Config_Fields)
+func (m *Config) LormCols() *lormFields_Config {
+	return Config_Cols()
+}
 
-type Config_Fields struct {
+var default_lormFields_Config = new(lormFields_Config)
+
+type lormFields_Config struct {
 	alias string
 }
 
-func (f *Config_Fields) WithAlias(alias string) *Config_Fields {
-	o := new(Config_Fields)
+func (f *lormFields_Config) WithAlias(alias string) *lormFields_Config {
+	o := new(lormFields_Config)
 	o.alias = alias
 	return o
 }
-func (f *Config_Fields) EnvironmentID() string {
+func (f *lormFields_Config) EnvironmentID() string {
 	if f.alias == "" {
 		return "environment_id"
 	}
 	return f.alias + ".environment_id"
 }
-func (f *Config_Fields) ID() string {
+func (f *lormFields_Config) ID() string {
 	if f.alias == "" {
 		return "id"
 	}
 	return f.alias + ".id"
 }
-func (f *Config_Fields) CreatedBy() string {
+func (f *lormFields_Config) CreatedBy() string {
 	if f.alias == "" {
 		return "created_by"
 	}
 	return f.alias + ".created_by"
 }
-func (f *Config_Fields) UpdatedBy() string {
+func (f *lormFields_Config) UpdatedBy() string {
 	if f.alias == "" {
 		return "updated_by"
 	}
 	return f.alias + ".updated_by"
 }
-func (f *Config_Fields) CreatedAt() string {
+func (f *lormFields_Config) CreatedAt() string {
 	if f.alias == "" {
 		return "created_at"
 	}
 	return f.alias + ".created_at"
 }
-func (f *Config_Fields) UpdatedAt() string {
+func (f *lormFields_Config) UpdatedAt() string {
 	if f.alias == "" {
 		return "updated_at"
 	}
 	return f.alias + ".updated_at"
 }
-func (f *Config_Fields) Version() string {
+func (f *lormFields_Config) Version() string {
 	if f.alias == "" {
 		return "version"
 	}
 	return f.alias + ".version"
 }
-func (f *Config_Fields) ProjectID() string {
+func (f *lormFields_Config) ProjectID() string {
 	if f.alias == "" {
 		return "project_id"
 	}
 	return f.alias + ".project_id"
 }
-func (f *Config_Fields) Key() string {
+func (f *lormFields_Config) Key() string {
 	if f.alias == "" {
 		return "key"
 	}
 	return f.alias + ".key"
 }
-func (f *Config_Fields) Description() string {
+func (f *lormFields_Config) Description() string {
 	if f.alias == "" {
 		return "description"
 	}
 	return f.alias + ".description"
 }
-func (f *Config_Fields) IsArray() string {
+func (f *lormFields_Config) IsArray() string {
 	if f.alias == "" {
 		return "is_array"
 	}
 	return f.alias + ".is_array"
 }
-func (f *Config_Fields) TypeJSON() string {
+func (f *lormFields_Config) TypeJSON() string {
 	if f.alias == "" {
 		return "type_json"
 	}
 	return f.alias + ".type_json"
 }
-func (f *Config_Fields) Value() string {
+func (f *lormFields_Config) Value() string {
 	if f.alias == "" {
 		return "value"
 	}
 	return f.alias + ".value"
 }
-func (f *Config_Fields) RuntimeVersion() string {
+func (f *lormFields_Config) RuntimeVersion() string {
 	if f.alias == "" {
 		return "runtime_version"
 	}
 	return f.alias + ".runtime_version"
 }
 
-func (f *Config_Fields) All() []string {
+func (f *lormFields_Config) All() []string {
 	return []string{
 		f.EnvironmentID(),
 		f.ID(),
@@ -1229,89 +1253,97 @@ func (m *Structure) LormModelDescriptor() *lorm.ModelDescriptor {
 	return _lorm_file_configuration_bbc90acc_Structure_model_descriptor
 }
 
-func (m *Structure) LormCols() *Structure_Fields {
-	return default_Structure_Fields
+// Structure_Cols returns the shared default column accessors.
+// Parameters: none.
+// Returns: column accessors; WithAlias creates an independent copy.
+// Throws: none.
+func Structure_Cols() *lormFields_Structure {
+	return default_lormFields_Structure
 }
 
-var default_Structure_Fields = new(Structure_Fields)
+func (m *Structure) LormCols() *lormFields_Structure {
+	return Structure_Cols()
+}
 
-type Structure_Fields struct {
+var default_lormFields_Structure = new(lormFields_Structure)
+
+type lormFields_Structure struct {
 	alias string
 }
 
-func (f *Structure_Fields) WithAlias(alias string) *Structure_Fields {
-	o := new(Structure_Fields)
+func (f *lormFields_Structure) WithAlias(alias string) *lormFields_Structure {
+	o := new(lormFields_Structure)
 	o.alias = alias
 	return o
 }
-func (f *Structure_Fields) ID() string {
+func (f *lormFields_Structure) ID() string {
 	if f.alias == "" {
 		return "id"
 	}
 	return f.alias + ".id"
 }
-func (f *Structure_Fields) CreatedBy() string {
+func (f *lormFields_Structure) CreatedBy() string {
 	if f.alias == "" {
 		return "created_by"
 	}
 	return f.alias + ".created_by"
 }
-func (f *Structure_Fields) UpdatedBy() string {
+func (f *lormFields_Structure) UpdatedBy() string {
 	if f.alias == "" {
 		return "updated_by"
 	}
 	return f.alias + ".updated_by"
 }
-func (f *Structure_Fields) CreatedAt() string {
+func (f *lormFields_Structure) CreatedAt() string {
 	if f.alias == "" {
 		return "created_at"
 	}
 	return f.alias + ".created_at"
 }
-func (f *Structure_Fields) UpdatedAt() string {
+func (f *lormFields_Structure) UpdatedAt() string {
 	if f.alias == "" {
 		return "updated_at"
 	}
 	return f.alias + ".updated_at"
 }
-func (f *Structure_Fields) Version() string {
+func (f *lormFields_Structure) Version() string {
 	if f.alias == "" {
 		return "version"
 	}
 	return f.alias + ".version"
 }
-func (f *Structure_Fields) ConfigID() string {
+func (f *lormFields_Structure) ConfigID() string {
 	if f.alias == "" {
 		return "config_id"
 	}
 	return f.alias + ".config_id"
 }
-func (f *Structure_Fields) Key() string {
+func (f *lormFields_Structure) Key() string {
 	if f.alias == "" {
 		return "key"
 	}
 	return f.alias + ".key"
 }
-func (f *Structure_Fields) Name() string {
+func (f *lormFields_Structure) Name() string {
 	if f.alias == "" {
 		return "name"
 	}
 	return f.alias + ".name"
 }
-func (f *Structure_Fields) Description() string {
+func (f *lormFields_Structure) Description() string {
 	if f.alias == "" {
 		return "description"
 	}
 	return f.alias + ".description"
 }
-func (f *Structure_Fields) FieldsJSON() string {
+func (f *lormFields_Structure) FieldsJSON() string {
 	if f.alias == "" {
 		return "fields_json"
 	}
 	return f.alias + ".fields_json"
 }
 
-func (f *Structure_Fields) All() []string {
+func (f *lormFields_Structure) All() []string {
 	return []string{
 		f.ID(),
 		f.CreatedBy(),
@@ -1548,89 +1580,97 @@ func (m *ConfigEnum) LormModelDescriptor() *lorm.ModelDescriptor {
 	return _lorm_file_configuration_bbc90acc_ConfigEnum_model_descriptor
 }
 
-func (m *ConfigEnum) LormCols() *ConfigEnum_Fields {
-	return default_ConfigEnum_Fields
+// ConfigEnum_Cols returns the shared default column accessors.
+// Parameters: none.
+// Returns: column accessors; WithAlias creates an independent copy.
+// Throws: none.
+func ConfigEnum_Cols() *lormFields_ConfigEnum {
+	return default_lormFields_ConfigEnum
 }
 
-var default_ConfigEnum_Fields = new(ConfigEnum_Fields)
+func (m *ConfigEnum) LormCols() *lormFields_ConfigEnum {
+	return ConfigEnum_Cols()
+}
 
-type ConfigEnum_Fields struct {
+var default_lormFields_ConfigEnum = new(lormFields_ConfigEnum)
+
+type lormFields_ConfigEnum struct {
 	alias string
 }
 
-func (f *ConfigEnum_Fields) WithAlias(alias string) *ConfigEnum_Fields {
-	o := new(ConfigEnum_Fields)
+func (f *lormFields_ConfigEnum) WithAlias(alias string) *lormFields_ConfigEnum {
+	o := new(lormFields_ConfigEnum)
 	o.alias = alias
 	return o
 }
-func (f *ConfigEnum_Fields) ID() string {
+func (f *lormFields_ConfigEnum) ID() string {
 	if f.alias == "" {
 		return "id"
 	}
 	return f.alias + ".id"
 }
-func (f *ConfigEnum_Fields) CreatedBy() string {
+func (f *lormFields_ConfigEnum) CreatedBy() string {
 	if f.alias == "" {
 		return "created_by"
 	}
 	return f.alias + ".created_by"
 }
-func (f *ConfigEnum_Fields) UpdatedBy() string {
+func (f *lormFields_ConfigEnum) UpdatedBy() string {
 	if f.alias == "" {
 		return "updated_by"
 	}
 	return f.alias + ".updated_by"
 }
-func (f *ConfigEnum_Fields) CreatedAt() string {
+func (f *lormFields_ConfigEnum) CreatedAt() string {
 	if f.alias == "" {
 		return "created_at"
 	}
 	return f.alias + ".created_at"
 }
-func (f *ConfigEnum_Fields) UpdatedAt() string {
+func (f *lormFields_ConfigEnum) UpdatedAt() string {
 	if f.alias == "" {
 		return "updated_at"
 	}
 	return f.alias + ".updated_at"
 }
-func (f *ConfigEnum_Fields) Version() string {
+func (f *lormFields_ConfigEnum) Version() string {
 	if f.alias == "" {
 		return "version"
 	}
 	return f.alias + ".version"
 }
-func (f *ConfigEnum_Fields) ConfigID() string {
+func (f *lormFields_ConfigEnum) ConfigID() string {
 	if f.alias == "" {
 		return "config_id"
 	}
 	return f.alias + ".config_id"
 }
-func (f *ConfigEnum_Fields) Key() string {
+func (f *lormFields_ConfigEnum) Key() string {
 	if f.alias == "" {
 		return "key"
 	}
 	return f.alias + ".key"
 }
-func (f *ConfigEnum_Fields) Name() string {
+func (f *lormFields_ConfigEnum) Name() string {
 	if f.alias == "" {
 		return "name"
 	}
 	return f.alias + ".name"
 }
-func (f *ConfigEnum_Fields) Description() string {
+func (f *lormFields_ConfigEnum) Description() string {
 	if f.alias == "" {
 		return "description"
 	}
 	return f.alias + ".description"
 }
-func (f *ConfigEnum_Fields) ValuesJSON() string {
+func (f *lormFields_ConfigEnum) ValuesJSON() string {
 	if f.alias == "" {
 		return "values_json"
 	}
 	return f.alias + ".values_json"
 }
 
-func (f *ConfigEnum_Fields) All() []string {
+func (f *lormFields_ConfigEnum) All() []string {
 	return []string{
 		f.ID(),
 		f.CreatedBy(),
@@ -1955,119 +1995,127 @@ func (m *Snapshot) LormModelDescriptor() *lorm.ModelDescriptor {
 	return _lorm_file_configuration_bbc90acc_Snapshot_model_descriptor
 }
 
-func (m *Snapshot) LormCols() *Snapshot_Fields {
-	return default_Snapshot_Fields
+// Snapshot_Cols returns the shared default column accessors.
+// Parameters: none.
+// Returns: column accessors; WithAlias creates an independent copy.
+// Throws: none.
+func Snapshot_Cols() *lormFields_Snapshot {
+	return default_lormFields_Snapshot
 }
 
-var default_Snapshot_Fields = new(Snapshot_Fields)
+func (m *Snapshot) LormCols() *lormFields_Snapshot {
+	return Snapshot_Cols()
+}
 
-type Snapshot_Fields struct {
+var default_lormFields_Snapshot = new(lormFields_Snapshot)
+
+type lormFields_Snapshot struct {
 	alias string
 }
 
-func (f *Snapshot_Fields) WithAlias(alias string) *Snapshot_Fields {
-	o := new(Snapshot_Fields)
+func (f *lormFields_Snapshot) WithAlias(alias string) *lormFields_Snapshot {
+	o := new(lormFields_Snapshot)
 	o.alias = alias
 	return o
 }
-func (f *Snapshot_Fields) ID() string {
+func (f *lormFields_Snapshot) ID() string {
 	if f.alias == "" {
 		return "id"
 	}
 	return f.alias + ".id"
 }
-func (f *Snapshot_Fields) CreatedBy() string {
+func (f *lormFields_Snapshot) CreatedBy() string {
 	if f.alias == "" {
 		return "created_by"
 	}
 	return f.alias + ".created_by"
 }
-func (f *Snapshot_Fields) UpdatedBy() string {
+func (f *lormFields_Snapshot) UpdatedBy() string {
 	if f.alias == "" {
 		return "updated_by"
 	}
 	return f.alias + ".updated_by"
 }
-func (f *Snapshot_Fields) CreatedAt() string {
+func (f *lormFields_Snapshot) CreatedAt() string {
 	if f.alias == "" {
 		return "created_at"
 	}
 	return f.alias + ".created_at"
 }
-func (f *Snapshot_Fields) UpdatedAt() string {
+func (f *lormFields_Snapshot) UpdatedAt() string {
 	if f.alias == "" {
 		return "updated_at"
 	}
 	return f.alias + ".updated_at"
 }
-func (f *Snapshot_Fields) Version() string {
+func (f *lormFields_Snapshot) Version() string {
 	if f.alias == "" {
 		return "version"
 	}
 	return f.alias + ".version"
 }
-func (f *Snapshot_Fields) ProjectID() string {
+func (f *lormFields_Snapshot) ProjectID() string {
 	if f.alias == "" {
 		return "project_id"
 	}
 	return f.alias + ".project_id"
 }
-func (f *Snapshot_Fields) ConfigID() string {
+func (f *lormFields_Snapshot) ConfigID() string {
 	if f.alias == "" {
 		return "config_id"
 	}
 	return f.alias + ".config_id"
 }
-func (f *Snapshot_Fields) ConfigKey() string {
+func (f *lormFields_Snapshot) ConfigKey() string {
 	if f.alias == "" {
 		return "config_key"
 	}
 	return f.alias + ".config_key"
 }
-func (f *Snapshot_Fields) Description() string {
+func (f *lormFields_Snapshot) Description() string {
 	if f.alias == "" {
 		return "description"
 	}
 	return f.alias + ".description"
 }
-func (f *Snapshot_Fields) Content() string {
+func (f *lormFields_Snapshot) Content() string {
 	if f.alias == "" {
 		return "content"
 	}
 	return f.alias + ".content"
 }
-func (f *Snapshot_Fields) Status() string {
+func (f *lormFields_Snapshot) Status() string {
 	if f.alias == "" {
 		return "status"
 	}
 	return f.alias + ".status"
 }
-func (f *Snapshot_Fields) TagsJSON() string {
+func (f *lormFields_Snapshot) TagsJSON() string {
 	if f.alias == "" {
 		return "tags_json"
 	}
 	return f.alias + ".tags_json"
 }
-func (f *Snapshot_Fields) IsUsing() string {
+func (f *lormFields_Snapshot) IsUsing() string {
 	if f.alias == "" {
 		return "is_using"
 	}
 	return f.alias + ".is_using"
 }
-func (f *Snapshot_Fields) PublishedAt() string {
+func (f *lormFields_Snapshot) PublishedAt() string {
 	if f.alias == "" {
 		return "published_at"
 	}
 	return f.alias + ".published_at"
 }
-func (f *Snapshot_Fields) PublishedBy() string {
+func (f *lormFields_Snapshot) PublishedBy() string {
 	if f.alias == "" {
 		return "published_by"
 	}
 	return f.alias + ".published_by"
 }
 
-func (f *Snapshot_Fields) All() []string {
+func (f *lormFields_Snapshot) All() []string {
 	return []string{
 		f.ID(),
 		f.CreatedBy(),

@@ -62,7 +62,7 @@ func exportSnapshot(t *testing.T) *model.Snapshot {
 func TestExportRequiresAllSourceReadPermissionsAndRebuildsTree(t *testing.T) {
 	permissions := &permissionFixture{}
 
-	container := newTestContainer(t)
+	container := wireTestContainer(t)
 
 	(&snapshotFixture{item: exportSnapshot(t)}).configure(t, container.ExportLogic.snapshots.(*mock_repository.MockSnapshotRepository))
 	permissions.configure(t, container.ExportLogic.permissions.(*mock_permission.MockAuthorizer))
@@ -74,7 +74,13 @@ func TestExportRequiresAllSourceReadPermissionsAndRebuildsTree(t *testing.T) {
 		SnapshotID:          12,
 	})
 	require.NoError(t, err)
-	assert.Equal(t, []string{permission.SnapshotExport, permission.SnapshotRead, permission.ConfigRead, permission.StructureRead, permission.EnumRead}, permissions.required)
+	assert.Equal(t, []string{
+		permission.SnapshotExport,
+		permission.SnapshotRead,
+		permission.ConfigRead,
+		permission.StructureRead,
+		permission.EnumRead,
+	}, permissions.required)
 	decoded, err := entity.DecodeConfigSnapshot(result.Content)
 	require.NoError(t, err)
 	assert.Equal(t, "feature", decoded.Tree.Value.Key)
@@ -90,7 +96,7 @@ func TestValidateSnapshotRejectsMismatchedEmbeddedScope(t *testing.T) {
 func TestExportStopsBeforeReadingWhenPermissionIsDenied(t *testing.T) {
 	permissions := &permissionFixture{err: permission.ErrForbidden}
 
-	container := newTestContainer(t)
+	container := wireTestContainer(t)
 
 	(&snapshotFixture{item: exportSnapshot(t)}).configure(t, container.ExportLogic.snapshots.(*mock_repository.MockSnapshotRepository))
 	permissions.configure(t, container.ExportLogic.permissions.(*mock_permission.MockAuthorizer))
@@ -122,7 +128,11 @@ func (state *permissionFixture) configure(t *testing.T, m *mock_permission.MockA
 	t.Helper()
 
 	state.MockAuthorizer = m
-	m.EXPECT().Require(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, _, _ int64, required ...string) error {
+	m.EXPECT().Require(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(
+		_ context.Context,
+		_, _ int64,
+		required ...string,
+	) error {
 		state.required = append(state.required, required...)
 		return state.err
 	}).AnyTimes()

@@ -13,14 +13,14 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/yvvlee/kirby/server/internal/entity"
-	"github.com/yvvlee/kirby/server/internal/infra/object"
+	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
 )
 
 const (
 	PermissionAssetWrite = "asset:write"
-	DefaultMaxSize       = object.MaxUploadSize
+	DefaultMaxSize       = infra.MaxUploadSize
 )
 
 var (
@@ -76,13 +76,13 @@ func DefaultPolicy() Policy {
 			".ppt":  {"application/vnd.ms-powerpoint"},
 			".pptx": {"application/vnd.openxmlformats-officedocument.presentationml.presentation"},
 		},
-		UploadLifetime: object.DefaultUploadTTL,
+		UploadLifetime: infra.DefaultUploadTTL,
 	}
 }
 
 // AssetLogic coordinates authorization, project ownership, policy, and storage.
 type AssetLogic struct {
-	storage    object.ObjectStorage
+	storage    infra.ObjectStorage
 	authorizer permission.Authorizer
 	projects   repository.ProjectRepository
 	policy     Policy
@@ -94,7 +94,7 @@ type AssetLogic struct {
 // Returns: upload logic with the fixed server policy and cryptographic object IDs.
 // Throws: an error if the built-in upload policy is inconsistent.
 func NewAssetLogic(
-	storage object.ObjectStorage,
+	storage infra.ObjectStorage,
 	authorizer permission.Authorizer,
 	projects repository.ProjectRepository,
 ) (*AssetLogic, error) {
@@ -105,7 +105,7 @@ func NewAssetLogic(
 }
 
 func newLogic(
-	storage object.ObjectStorage,
+	storage infra.ObjectStorage,
 	authorizer permission.Authorizer,
 	projects repository.ProjectRepository,
 	policy Policy,
@@ -127,7 +127,7 @@ func newLogic(
 // Parameters: ctx carries the caller; param describes the requested project upload.
 // Returns: a scoped ticket with its expiration and upload requirements.
 // Throws: invalid input, forbidden access, missing project, or wrapped dependency errors.
-func (l *AssetLogic) Presign(ctx context.Context, param *entity.PresignAssetParam) (*object.UploadTicket, error) {
+func (l *AssetLogic) Presign(ctx context.Context, param *entity.PresignAssetParam) (*infra.UploadTicket, error) {
 	extension, contentType, err := l.validateUpload(param.Filename, param.ContentType, param.Size)
 	if err != nil {
 		return nil, err
@@ -139,11 +139,11 @@ func (l *AssetLogic) Presign(ctx context.Context, param *entity.PresignAssetPara
 	if err != nil {
 		return nil, fmt.Errorf("%w: generate object ID: %w", ErrDependency, err)
 	}
-	key, err := object.BuildObjectKey(param.EnvironmentID, param.ProjectID, objectID, extension)
+	key, err := infra.BuildObjectKey(param.EnvironmentID, param.ProjectID, objectID, extension)
 	if err != nil {
 		return nil, fmt.Errorf("%w: generated object key is invalid: %w", ErrDependency, err)
 	}
-	ticket, err := l.storage.PresignUpload(ctx, object.PresignUploadInput{
+	ticket, err := l.storage.PresignUpload(ctx, infra.PresignUploadInput{
 		Key:         key,
 		ContentType: contentType,
 		Size:        param.Size,
@@ -159,8 +159,8 @@ func (l *AssetLogic) Presign(ctx context.Context, param *entity.PresignAssetPara
 // Parameters: ctx carries the caller; environmentID and projectID identify ownership; key identifies the upload.
 // Returns: validated metadata for the published object.
 // Throws: ownership, permission, integrity, conflict, missing-object, or wrapped dependency errors.
-func (l *AssetLogic) Complete(ctx context.Context, environmentID, projectID int64, key string) (*object.Metadata, error) {
-	scope, err := object.ParseObjectKey(key)
+func (l *AssetLogic) Complete(ctx context.Context, environmentID, projectID int64, key string) (*infra.Metadata, error) {
+	scope, err := infra.ParseObjectKey(key)
 	if err != nil {
 		return nil, fmt.Errorf("%w: object key is invalid", ErrInvalidInput)
 	}
@@ -180,28 +180,28 @@ func (l *AssetLogic) Complete(ctx context.Context, environmentID, projectID int6
 	return metadata, nil
 }
 
-func (l *AssetLogic) completeObject(ctx context.Context, key string) (*object.Metadata, error) {
+func (l *AssetLogic) completeObject(ctx context.Context, key string) (*infra.Metadata, error) {
 	metadata, err := l.storage.CompleteUpload(ctx, key)
 	if err == nil {
 		return metadata, nil
 	}
 	switch {
-	case errors.Is(err, object.ErrObjectNotFound):
+	case errors.Is(err, infra.ErrObjectNotFound):
 		return nil, fmt.Errorf("%w: %w", ErrAssetNotFound, err)
-	case errors.Is(err, object.ErrObjectIntegrity):
+	case errors.Is(err, infra.ErrObjectIntegrity):
 		if deleteErr := l.storage.DeleteIncomplete(ctx, key); deleteErr != nil {
 			return nil, fmt.Errorf("%w: remove invalid object: %w", ErrDependency, errors.Join(err, deleteErr))
 		}
 		return nil, fmt.Errorf("%w: stored metadata differs from upload declaration: %w", ErrAssetIntegrity, err)
-	case errors.Is(err, object.ErrObjectConflict):
+	case errors.Is(err, infra.ErrObjectConflict):
 		return nil, fmt.Errorf("%w: %w", ErrAssetConflict, err)
 	default:
 		return nil, fmt.Errorf("%w: inspect uploaded object: %w", ErrDependency, err)
 	}
 }
 
-func (l *AssetLogic) validatePublication(ctx context.Context, scope object.ObjectScope, metadata *object.Metadata) error {
-	publishedScope, err := object.ParseObjectKey(metadata.Key)
+func (l *AssetLogic) validatePublication(ctx context.Context, scope infra.ObjectScope, metadata *infra.Metadata) error {
+	publishedScope, err := infra.ParseObjectKey(metadata.Key)
 	if err != nil || publishedScope.Temporary ||
 		publishedScope.EnvironmentID != scope.EnvironmentID || publishedScope.ProjectID != scope.ProjectID ||
 		publishedScope.Extension != scope.Extension {
@@ -271,7 +271,7 @@ func (l *AssetLogic) validateUpload(filename, contentType string, size uint64) (
 	return "", "", fmt.Errorf("%w: MIME type does not match file extension", ErrInvalidInput)
 }
 
-func (l *AssetLogic) validateCompleted(extension string, metadata *object.Metadata) error {
+func (l *AssetLogic) validateCompleted(extension string, metadata *infra.Metadata) error {
 	if metadata.Size == 0 || metadata.Size > l.policy.MaxSize {
 		return fmt.Errorf("%w: completed asset size is invalid", ErrAssetIntegrity)
 	}

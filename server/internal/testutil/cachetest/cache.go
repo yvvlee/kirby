@@ -22,7 +22,7 @@ import (
 func New(t testing.TB) infra.Cache {
 	t.Helper()
 	server := miniredis.RunT(t)
-	store, cleanup, err := infra.NewRedis(context.Background(), conf.RedisConfig{
+	store, cleanup, err := infra.NewRedis(context.Background(), &conf.RedisConfig{
 		Address:   server.Addr(),
 		KeyPrefix: "test:",
 	}, slog.New(slog.NewTextHandler(io.Discard, nil)))

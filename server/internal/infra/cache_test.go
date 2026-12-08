@@ -18,7 +18,7 @@ import (
 func TestRedisUsesConfiguredPrefix(t *testing.T) {
 	server := miniredis.RunT(t)
 	ctx := context.Background()
-	store, cleanup, err := NewRedis(ctx, conf.RedisConfig{
+	store, cleanup, err := NewRedis(ctx, &conf.RedisConfig{
 		Address:   server.Addr(),
 		KeyPrefix: "kirby:",
 	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
@@ -34,7 +34,7 @@ func TestRedisUsesConfiguredPrefix(t *testing.T) {
 func TestRedisIncrementIsAtomicAndKeepsFirstTTL(t *testing.T) {
 	server := miniredis.RunT(t)
 	ctx := context.Background()
-	store, cleanup, err := NewRedis(ctx, conf.RedisConfig{
+	store, cleanup, err := NewRedis(ctx, &conf.RedisConfig{
 		Address:   server.Addr(),
 		KeyPrefix: "kirby:",
 	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
@@ -63,7 +63,7 @@ func TestRedisIncrementIsAtomicUnderConcurrency(t *testing.T) {
 	const workers = 100
 	server := miniredis.RunT(t)
 	ctx := context.Background()
-	store, cleanup, err := NewRedis(ctx, conf.RedisConfig{
+	store, cleanup, err := NewRedis(ctx, &conf.RedisConfig{
 		Address:   server.Addr(),
 		KeyPrefix: "kirby:",
 	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
@@ -101,7 +101,7 @@ func TestRedisIncrementIsAtomicUnderConcurrency(t *testing.T) {
 
 func TestIncrementRequiresPositiveTTL(t *testing.T) {
 	server := miniredis.RunT(t)
-	store, cleanup, err := NewRedis(context.Background(), conf.RedisConfig{
+	store, cleanup, err := NewRedis(context.Background(), &conf.RedisConfig{
 		Address:   server.Addr(),
 		KeyPrefix: "test:",
 	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
@@ -114,7 +114,7 @@ func TestIncrementRequiresPositiveTTL(t *testing.T) {
 func TestRedisValuesExpireAndDelete(t *testing.T) {
 	server := miniredis.RunT(t)
 	ctx := context.Background()
-	store, cleanup, err := NewRedis(ctx, conf.RedisConfig{
+	store, cleanup, err := NewRedis(ctx, &conf.RedisConfig{
 		Address:   server.Addr(),
 		KeyPrefix: "test:",
 	}, slog.New(slog.NewTextHandler(io.Discard, nil)))

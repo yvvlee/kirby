@@ -54,7 +54,7 @@ func NewConfigRepository(db *infra.DB) *ConfigRepositoryImpl {
 // Returns: the live row, or nil when the ID is missing, deleted, or outside the environment.
 // Throws: none.
 func (r *ConfigRepositoryImpl) FindByID(ctx context.Context, environmentID, configID int64) (*model.Config, error) {
-	config, has, err := r.scope().
+	config, err := r.scope().
 		Where(builder.Eq{
 			"e.id": environmentID,
 			"c.id": configID,
@@ -62,9 +62,6 @@ func (r *ConfigRepositoryImpl) FindByID(ctx context.Context, environmentID, conf
 		Get(ctx)
 	if err != nil {
 		return nil, WrapDatabaseError(err)
-	}
-	if !has {
-		return nil, nil
 	}
 	return config, nil
 }
@@ -93,7 +90,7 @@ func (r *ConfigRepositoryImpl) List(ctx context.Context, environmentID int64, fi
 // Returns: the locked live row, or nil for a missing or inaccessible resource; requires the caller’s transaction.
 // Throws: none.
 func (r *ConfigRepositoryImpl) LockByID(ctx context.Context, environmentID, configID int64) (*model.Config, error) {
-	config, has, err := r.scope().
+	config, err := r.scope().
 		Where(builder.Eq{
 			"e.id": environmentID,
 			"c.id": configID,
@@ -101,9 +98,6 @@ func (r *ConfigRepositoryImpl) LockByID(ctx context.Context, environmentID, conf
 		Suffix("FOR UPDATE").Get(ctx)
 	if err != nil {
 		return nil, WrapDatabaseError(err)
-	}
-	if !has {
-		return nil, nil
 	}
 	return config, nil
 }
@@ -123,7 +117,7 @@ func (r *ConfigRepositoryImpl) scope() *lorm.SelectStmt[*model.Config] {
 // Returns: rowsAffected after advancing the runtime generation and UTC update time while retaining the edit version; ErrNoRowsAffected at the integer limit.
 // Throws: none.
 func (r *ConfigRepositoryImpl) IncrementRuntimeVersion(ctx context.Context, environmentID, configID int64) (rowsAffected int64, err error) {
-	fields := new(model.Config).LormCols()
+	fields := model.Config_Cols()
 	rowsAffected, err = r.Engine().Update[*model.Config]().ID(configID).
 		Where(builder.Eq{fields.EnvironmentID(): environmentID}).
 		Where(builder.Lt("runtime_version", int64(math.MaxInt64))).
@@ -156,17 +150,14 @@ func (r *ConfigRepositoryImpl) ListForProject(ctx context.Context, projectID int
 // Returns: the locked configuration, nil when absent, or a database error.
 // Throws: none; failures are returned as errors.
 func (r *ConfigRepositoryImpl) FindRuntimeConfig(ctx context.Context, environmentID, projectID int64, configKey string) (*model.Config, error) {
-	fields := new(model.Config).LormCols()
-	config, found, err := r.Engine().Query[*model.Config]().Where(builder.Eq{
+	fields := model.Config_Cols()
+	config, err := r.Engine().Query[*model.Config]().Where(builder.Eq{
 		fields.ProjectID():     projectID,
 		fields.Key():           configKey,
 		fields.EnvironmentID(): environmentID,
 	}).Suffix("FOR UPDATE").Get(ctx)
 	if err != nil {
 		return nil, WrapDatabaseError(err)
-	}
-	if !found {
-		return nil, nil
 	}
 	return config, nil
 }

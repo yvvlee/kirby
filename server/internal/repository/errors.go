@@ -16,7 +16,7 @@ var (
 )
 
 // Missing reports an operation that requires an unavailable resource.
-// Read queries must return nil or found=false instead.
+// Read queries must return a nil model without an error instead.
 // Parameters: resource identifies the inaccessible resource.
 // Returns: an error wrapping ErrNotFound.
 // Throws: none.

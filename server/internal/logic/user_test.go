@@ -5,13 +5,14 @@ import (
 	"errors"
 	"testing"
 
+	"go.uber.org/mock/gomock"
+
 	"github.com/yvvlee/kirby/server/internal/auth/password/mock_password"
 	"github.com/yvvlee/kirby/server/internal/entity"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/permission/mock_permission"
 	"github.com/yvvlee/kirby/server/internal/repository/mock_repository"
-	"go.uber.org/mock/gomock"
 )
 
 type userRepositoryFixture struct {
@@ -36,7 +37,7 @@ func TestCreateHashesPasswordAndWritesAudit(t *testing.T) {
 	users := new(userRepositoryFixture)
 	hasher := &passwordHasherFixture{hash: "$argon2id$hash"}
 
-	container := newTestContainer(t)
+	container := wireTestContainer(t)
 
 	(&accountAuditFixture{user: users}).configure(t, container.UserLogic.audits.(*mock_repository.MockAuditLogRepository))
 	users.configure(t, container.UserLogic.users.(*mock_repository.MockUserRepository))
@@ -70,7 +71,7 @@ func TestOrdinaryUserCannotCreateGlobalUser(t *testing.T) {
 	users := new(userRepositoryFixture)
 	hasher := &passwordHasherFixture{hash: "hash"}
 
-	container := newTestContainer(t)
+	container := wireTestContainer(t)
 
 	(&accountAuditFixture{user: users}).configure(t, container.UserLogic.audits.(*mock_repository.MockAuditLogRepository))
 	users.configure(t, container.UserLogic.users.(*mock_repository.MockUserRepository))

@@ -65,7 +65,7 @@ func newAuthTestLogic(t *testing.T, users *authTestUsersFixture, refresh *authTe
 	})
 	require.NoError(t, err)
 
-	container := newTestContainer(t)
+	container := wireTestContainer(t)
 	container.AuthLogic.refreshTTL = time.Duration(cfg.JWT.RefreshTTL) * time.Millisecond
 
 	users.configure(t, container.AuthLogic.users.(*mock_repository.MockUserRepository))
@@ -138,7 +138,7 @@ type authFailingCacheFixture struct {
 
 func TestAuthLoginPreservesRateLimitStorageCause(t *testing.T) {
 	failure := errors.New("rate limit storage unavailable")
-	logic := newTestContainer(t).AuthLogic
+	logic := wireTestContainer(t).AuthLogic
 	(&authFailingCacheFixture{failure: failure}).configure(t, logic.cache.(*mock_infra.MockCache))
 	_, err := logic.Login(context.Background(), "alice", "plain password", "192.0.2.1")
 	require.ErrorIs(t, err, ErrAuthUnavailable)
@@ -183,7 +183,12 @@ func (state *authTestRefreshTokensFixture) configure(t *testing.T, m *mock_repos
 		}
 		return state.created, state.rotateErr
 	}).AnyTimes()
-	m.EXPECT().RevokeSession(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, _ int64, _ string, now time.Time) (int64, error) {
+	m.EXPECT().RevokeSession(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(
+		_ context.Context,
+		_ int64,
+		_ string,
+		now time.Time,
+	) (int64, error) {
 		state.revokedAt = now
 		return 1, state.revokeErr
 	}).AnyTimes()
@@ -204,7 +209,11 @@ func (state *authTestUsersFixture) configure(t *testing.T, m *mock_repository.Mo
 		user := *state.user
 		return &user, nil
 	}).AnyTimes()
-	m.EXPECT().UpdatePasswordHash(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, _ int64, previous, next string) (rowsAffected int64, err error) {
+	m.EXPECT().UpdatePasswordHash(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(
+		_ context.Context,
+		_ int64,
+		previous, next string,
+	) (rowsAffected int64, err error) {
 		state.previousHash, state.nextHash = previous, next
 		return
 	}).AnyTimes()

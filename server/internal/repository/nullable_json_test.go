@@ -27,9 +27,9 @@ func TestAuditDetailsReadNullableJSONObjectAsRawText(t *testing.T) {
 		engine, mock := newSmokeEngine(t)
 		mock.ExpectQuery("SELECT .* FROM `audit_logs` WHERE .* LIMIT 1").
 			WillReturnRows(smokeModelRows(t, &model.AuditLog{ID: 17, DetailsJSON: rawJSONPointer(rawJSON)}))
-		audit, found, err := engine.Query[*model.AuditLog]().ID(17).Get(context.Background())
+		audit, err := engine.Query[*model.AuditLog]().ID(17).Get(context.Background())
 		require.NoError(t, err)
-		require.True(t, found)
+		require.NotNil(t, audit)
 		assertRawJSONValue(t, audit.DetailsJSON, rawJSON)
 		require.NoError(t, mock.ExpectationsWereMet())
 	}

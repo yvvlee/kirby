@@ -46,7 +46,7 @@ func NewRefreshTokenRepository(db *infra.DB) *RefreshTokenRepositoryImpl {
 // Returns: the token, nil when absent, or a database error.
 // Throws: none.
 func (r *RefreshTokenRepositoryImpl) LockByHash(ctx context.Context, hash []byte) (*model.RefreshToken, error) {
-	item, _, err := r.Engine().Query[*model.RefreshToken]().Where(builder.Eq{"token_hash": hash}).Suffix("FOR UPDATE").Get(ctx)
+	item, err := r.Engine().Query[*model.RefreshToken]().Where(builder.Eq{"token_hash": hash}).Suffix("FOR UPDATE").Get(ctx)
 	return item, WrapDatabaseError(err)
 }
 

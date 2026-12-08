@@ -59,16 +59,13 @@ func (r *ProjectAPIKeyRepositoryImpl) List(ctx context.Context, environmentID, p
 // Returns: the credential, nil for missing or foreign resources, or a database error.
 // Throws: none; failures are returned as errors.
 func (r *ProjectAPIKeyRepositoryImpl) FindByID(ctx context.Context, environmentID, projectID, keyID int64) (*model.ProjectAPIKey, error) {
-	key, found, err := r.scope().Where(builder.Eq{
+	key, err := r.scope().Where(builder.Eq{
 		"e.id": environmentID,
 		"p.id": projectID,
 		"k.id": keyID,
 	}).Get(ctx)
 	if err != nil {
 		return nil, WrapDatabaseError(err)
-	}
-	if !found {
-		return nil, nil
 	}
 	return key, nil
 }
@@ -79,16 +76,13 @@ func (r *ProjectAPIKeyRepositoryImpl) FindByID(ctx context.Context, environmentI
 // Returns: the locked credential, nil when absent, or a database error.
 // Throws: none; failures are returned as errors.
 func (r *ProjectAPIKeyRepositoryImpl) LockByID(ctx context.Context, environmentID, projectID, keyID int64) (*model.ProjectAPIKey, error) {
-	key, found, err := r.scope().Where(builder.Eq{
+	key, err := r.scope().Where(builder.Eq{
 		"e.id": environmentID,
 		"p.id": projectID,
 		"k.id": keyID,
 	}).Suffix("FOR UPDATE").Get(ctx)
 	if err != nil {
 		return nil, WrapDatabaseError(err)
-	}
-	if !found {
-		return nil, nil
 	}
 	return key, nil
 }
@@ -99,13 +93,10 @@ func (r *ProjectAPIKeyRepositoryImpl) LockByID(ctx context.Context, environmentI
 // Returns: the locked credential, nil when absent, or a database error.
 // Throws: none; failures are returned as errors.
 func (r *ProjectAPIKeyRepositoryImpl) LockRuntimeCredential(ctx context.Context, secretHash []byte) (*model.ProjectAPIKey, error) {
-	key, found, err := r.Engine().Query[*model.ProjectAPIKey]().
-		Where(builder.Eq{new(model.ProjectAPIKey).LormCols().SecretHash(): secretHash}).Suffix("FOR UPDATE").Get(ctx)
+	key, err := r.Engine().Query[*model.ProjectAPIKey]().
+		Where(builder.Eq{model.ProjectAPIKey_Cols().SecretHash(): secretHash}).Suffix("FOR UPDATE").Get(ctx)
 	if err != nil {
 		return nil, WrapDatabaseError(err)
-	}
-	if !found {
-		return nil, nil
 	}
 	return key, nil
 }
@@ -117,7 +108,7 @@ func (r *ProjectAPIKeyRepositoryImpl) LockRuntimeCredential(ctx context.Context,
 // Throws: none; failures are returned as errors.
 func (r *ProjectAPIKeyRepositoryImpl) MarkUsed(ctx context.Context, secretHash []byte, usedAt time.Time) (rowsAffected int64, err error) {
 	usedAt = usedAt.UTC()
-	fields := new(model.ProjectAPIKey).LormCols()
+	fields := model.ProjectAPIKey_Cols()
 	rowsAffected, err = r.Engine().Update[*model.ProjectAPIKey]().Where(builder.And{
 		builder.Eq{
 			fields.SecretHash(): secretHash,

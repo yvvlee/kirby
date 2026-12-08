@@ -5,12 +5,13 @@ import (
 	"errors"
 	"testing"
 
+	"go.uber.org/mock/gomock"
+
 	"github.com/yvvlee/kirby/server/internal/entity"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/permission/mock_permission"
 	"github.com/yvvlee/kirby/server/internal/repository/mock_repository"
-	"go.uber.org/mock/gomock"
 )
 
 type environmentRepositoryFixture struct {
@@ -41,7 +42,7 @@ func TestListUsesMembershipForOrdinaryUsersAndSystemAdmins(t *testing.T) {
 	users := &environmentUsersFixture{assigned: assigned}
 	authorizer := &environmentAuthorizerFixture{allowed: map[int64]bool{}}
 
-	container := newTestContainer(t)
+	container := wireTestContainer(t)
 
 	(&environmentAuditFixture{}).configure(t, container.EnvironmentLogic.audits.(*mock_repository.MockAuditLogRepository))
 	(&environmentGrantsFixture{}).configure(t, container.EnvironmentLogic.grants.(*mock_repository.MockEnvironmentPermissionRepository))
@@ -67,7 +68,7 @@ func TestListUsesMembershipForOrdinaryUsersAndSystemAdmins(t *testing.T) {
 func TestEnvironmentManagementRequiresProjectOwner(t *testing.T) {
 	for _, role := range []string{"MAINTAINER", "MEMBER", "GUEST", "UNKNOWN"} {
 		t.Run(role, func(t *testing.T) {
-			container2 := newTestContainer(t)
+			container2 := wireTestContainer(t)
 
 			(&memberRejectRepoFixture{
 				actor: role,
@@ -83,7 +84,7 @@ func TestEnvironmentManagementRequiresProjectOwner(t *testing.T) {
 			}
 		})
 	}
-	container3 := newTestContainer(t)
+	container3 := wireTestContainer(t)
 
 	(&memberRejectRepoFixture{actor: "OWNER"}).configure(t, container3.EnvironmentLogic.projectMembers.(*mock_repository.MockProjectMemberRepository))
 	l := container3.EnvironmentLogic
@@ -116,7 +117,11 @@ func (state *environmentAuthorizerFixture) configure(t *testing.T, m *mock_permi
 	m.EXPECT().Resolve(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, int64, int64) ([]string, bool, error) {
 		return []string{permission.ProjectRead}, false, nil
 	}).AnyTimes()
-	m.EXPECT().Require(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, _, environmentID int64, _ ...string) error {
+	m.EXPECT().Require(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(
+		_ context.Context,
+		_, environmentID int64,
+		_ ...string,
+	) error {
 		if state.allowed[environmentID] {
 			return nil
 		}

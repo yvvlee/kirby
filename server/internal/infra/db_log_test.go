@@ -41,11 +41,11 @@ func TestDatabaseLogsRetainFailuresWithoutCredentialArguments(t *testing.T) {
 	for _, line := range bytes.Split(bytes.TrimSpace(output.Bytes()), []byte("\n")) {
 		var record map[string]any
 		require.NoError(t, json.Unmarshal(line, &record))
-		require.Contains(t, record, "_MSG_")
-		require.Contains(t, record, "_LEVEL_")
-		require.Contains(t, record, "_TS_")
-		require.Contains(t, record, "_CALLER_")
-		require.NotContains(t, record, "msg")
+		require.Contains(t, record, "msg")
+		require.Contains(t, record, "level")
+		require.Contains(t, record, "time")
+		require.Contains(t, record, "source")
+
 	}
 	require.NoError(t, mock.ExpectationsWereMet())
 }

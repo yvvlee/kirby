@@ -10,11 +10,12 @@ import (
 	"testing"
 
 	"github.com/go-sql-driver/mysql"
+	"go.uber.org/mock/gomock"
+
 	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/infra/mock_infra"
 	"github.com/yvvlee/kirby/server/internal/permission/mock_permission"
 	"github.com/yvvlee/kirby/server/internal/repository/mock_repository"
-	"go.uber.org/mock/gomock"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -110,27 +111,35 @@ func sourceContent(t *testing.T) string {
 			Type:        structureType,
 			Value:       `{"status":"ACTIVE"}`,
 		},
-		Structures: []*commonv1.Structure{{
-			Id:       101,
-			ConfigID: 10,
-			Key:      "Profile",
-			Name:     "Profile",
-			Fields: []*commonv1.Field{{
-				Key:  "status",
-				Name: "Status",
-				Type: enumType,
-			}},
-		}},
-		Enums: []*commonv1.ConfigEnum{{
-			Id:       201,
-			ConfigID: 10,
-			Key:      "Status",
-			Name:     "Status",
-			Values: []*commonv1.SelectOption{{
-				Label: "Active",
-				Value: "ACTIVE",
-			}},
-		}},
+		Structures: []*commonv1.Structure{
+			{
+				Id:       101,
+				ConfigID: 10,
+				Key:      "Profile",
+				Name:     "Profile",
+				Fields: []*commonv1.Field{
+					{
+						Key:  "status",
+						Name: "Status",
+						Type: enumType,
+					},
+				},
+			},
+		},
+		Enums: []*commonv1.ConfigEnum{
+			{
+				Id:       201,
+				ConfigID: 10,
+				Key:      "Status",
+				Name:     "Status",
+				Values: []*commonv1.SelectOption{
+					{
+						Label: "Active",
+						Value: "ACTIVE",
+					},
+				},
+			},
+		},
 		Tree: &commonv1.TreeNode{
 			Value: &commonv1.Field{
 				Key:  "feature",
@@ -263,7 +272,7 @@ func newImporter(t *testing.T, state *importState, permissions *statePermissions
 	t.Helper()
 	store := state.tx
 
-	container := newTestContainer(t)
+	container := wireTestContainer(t)
 
 	(&stateImportsFixture{state: state}).configure(t, container.ImportLogic.imports.(*mock_repository.MockImportRecordRepository))
 	(&stateProjectsFixture{state: state}).configure(t, container.ImportLogic.projects.(*mock_repository.MockProjectRepository))
@@ -433,11 +442,13 @@ func TestReplaceRequiresExplicitTargetAndPreservesTargetKey(t *testing.T) {
 	assert.Equal(t, int64(4), state.configs[50].Version)
 	state.mu.Unlock()
 	cache.mu.Lock()
-	assert.Equal(t, []importCleanupCall{{
-		projectID: 50,
-		version:   7,
-		key:       "existingFeature",
-	}}, cache.calls)
+	assert.Equal(t, []importCleanupCall{
+		{
+			projectID: 50,
+			version:   7,
+			key:       "existingFeature",
+		},
+	}, cache.calls)
 	cache.mu.Unlock()
 
 	request.TargetConfigID = nil
@@ -516,7 +527,10 @@ func (state *stateProjectsFixture) configure(t *testing.T, m *mock_repository.Mo
 	t.Helper()
 
 	state.MockProjectRepository = m
-	m.EXPECT().LockByID(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, environmentID, projectID int64) (*model.Project, error) {
+	m.EXPECT().LockByID(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(
+		_ context.Context,
+		environmentID, projectID int64,
+	) (*model.Project, error) {
 		item, ok := state.state.projects[projectID]
 		if !ok || item.EnvironmentID != environmentID {
 			return nil, nil
@@ -540,7 +554,11 @@ func (state *stateImportsFixture) configure(t *testing.T, m *mock_repository.Moc
 		state.state.records[key] = clone
 		return 1, nil
 	}).AnyTimes()
-	m.EXPECT().FindByRequest(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, userID, environmentID int64, key string) (*model.ImportRecord, error) {
+	m.EXPECT().FindByRequest(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(
+		_ context.Context,
+		userID, environmentID int64,
+		key string,
+	) (*model.ImportRecord, error) {
 		state.state.mu.Lock()
 		defer state.state.mu.Unlock()
 		record, found := state.state.records[fmt.Sprintf("%d:%d:%s", userID, environmentID, key)]
@@ -558,7 +576,11 @@ func (state *stateStructuresFixture) configure(t *testing.T, m *mock_repository.
 	t.Helper()
 
 	state.MockStructureRepository = m
-	m.EXPECT().ListForConfig(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, _ int64, configID int64) ([]model.Structure, error) {
+	m.EXPECT().ListForConfig(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(
+		_ context.Context,
+		_ int64,
+		configID int64,
+	) ([]model.Structure, error) {
 		return state.state.structures[configID], nil
 	}).AnyTimes()
 	m.EXPECT().Insert(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, item *model.Structure) (int64, error) {
@@ -591,7 +613,12 @@ func (state *statePermissionsFixture) configure(t *testing.T, m *mock_permission
 	t.Helper()
 
 	state.MockAuthorizer = m
-	m.EXPECT().Require(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, _ int64, environmentID int64, required ...string) error {
+	m.EXPECT().Require(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(
+		_ context.Context,
+		_ int64,
+		environmentID int64,
+		required ...string,
+	) error {
 		state.mu.Lock()
 		defer state.mu.Unlock()
 		for _, key := range required {
@@ -607,7 +634,10 @@ func (state *stateSnapshotsFixture) configure(t *testing.T, m *mock_repository.M
 	t.Helper()
 
 	state.MockSnapshotRepository = m
-	m.EXPECT().FindByID(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, environmentID, snapshotID int64) (*model.Snapshot, error) {
+	m.EXPECT().FindByID(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(
+		_ context.Context,
+		environmentID, snapshotID int64,
+	) (*model.Snapshot, error) {
 		state.state.mu.Lock()
 		defer state.state.mu.Unlock()
 		item, ok := state.state.snapshots[snapshotID]
@@ -616,7 +646,10 @@ func (state *stateSnapshotsFixture) configure(t *testing.T, m *mock_repository.M
 		}
 		return &item, nil
 	}).AnyTimes()
-	m.EXPECT().LockByID(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, environmentID, snapshotID int64) (*model.Snapshot, error) {
+	m.EXPECT().LockByID(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(
+		_ context.Context,
+		environmentID, snapshotID int64,
+	) (*model.Snapshot, error) {
 		item, ok := state.state.snapshots[snapshotID]
 		if !ok || state.state.snapshotEnv[snapshotID] != environmentID {
 			return nil, nil
@@ -631,7 +664,10 @@ func (state *stateSnapshotsFixture) configure(t *testing.T, m *mock_repository.M
 		state.state.snapshotEnv[item.ID] = state.state.projects[item.ProjectID].EnvironmentID
 		return 1, nil
 	}).AnyTimes()
-	m.EXPECT().ClearCurrent(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, configID, exceptID, _ int64) (int64, error) {
+	m.EXPECT().ClearCurrent(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(
+		_ context.Context,
+		configID, exceptID, _ int64,
+	) (int64, error) {
 		for id, item := range state.state.snapshots {
 			if item.ConfigID == configID && id != exceptID && item.IsUsing {
 				item.IsUsing = false
@@ -667,7 +703,10 @@ func (state *stateConfigsFixture) configure(t *testing.T, m *mock_repository.Moc
 		state.state.configs[item.ID] = *item
 		return 1, nil
 	}).AnyTimes()
-	m.EXPECT().LockByID(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, environmentID, configID int64) (*model.Config, error) {
+	m.EXPECT().LockByID(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(
+		_ context.Context,
+		environmentID, configID int64,
+	) (*model.Config, error) {
 		item, ok := state.state.configs[configID]
 		project, projectOK := state.state.projects[item.ProjectID]
 		if !ok || !projectOK || project.EnvironmentID != environmentID {
@@ -689,7 +728,11 @@ func (state *stateEnumsFixture) configure(t *testing.T, m *mock_repository.MockC
 	t.Helper()
 
 	state.MockConfigEnumRepository = m
-	m.EXPECT().ListForConfig(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, _ int64, configID int64) ([]model.ConfigEnum, error) {
+	m.EXPECT().ListForConfig(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(
+		_ context.Context,
+		_ int64,
+		configID int64,
+	) ([]model.ConfigEnum, error) {
 		return state.state.enums[configID], nil
 	}).AnyTimes()
 	m.EXPECT().Insert(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, item *model.ConfigEnum) (int64, error) {

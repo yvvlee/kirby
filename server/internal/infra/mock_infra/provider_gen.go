@@ -10,5 +10,6 @@ import (
 // ProviderSet binds generated mocks to the source package interfaces.
 var ProviderSet = wire.NewSet(
 	NewMockCache, wire.Bind(new(source.Cache), new(*MockCache)),
+	NewMockObjectStorage, wire.Bind(new(source.ObjectStorage), new(*MockObjectStorage)),
 	NewMockTransactor, wire.Bind(new(source.Transactor), new(*MockTransactor)),
 )

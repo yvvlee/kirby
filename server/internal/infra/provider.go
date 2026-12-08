@@ -2,8 +2,6 @@ package infra
 
 import (
 	"github.com/google/wire"
-
-	"github.com/yvvlee/kirby/server/internal/infra/object"
 )
 
 // ProviderSet provides shared infrastructure dependencies. Each provider owns
@@ -14,5 +12,5 @@ var ProviderSet = wire.NewSet(
 	NewRedis, wire.Bind(new(Cache), new(*Redis)),
 
 	ProvideApplicationSecrets,
-	object.NewS3Storage, wire.Bind(new(object.ObjectStorage), new(*object.S3Storage)),
+	NewS3Storage, wire.Bind(new(ObjectStorage), new(*S3Storage)),
 )

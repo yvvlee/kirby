@@ -267,89 +267,97 @@ func (m *ProjectInvitation) LormModelDescriptor() *lorm.ModelDescriptor {
 	return _lorm_file_project_invitation_ed0b2379_ProjectInvitation_model_descriptor
 }
 
-func (m *ProjectInvitation) LormCols() *ProjectInvitation_Fields {
-	return default_ProjectInvitation_Fields
+// ProjectInvitation_Cols returns the shared default column accessors.
+// Parameters: none.
+// Returns: column accessors; WithAlias creates an independent copy.
+// Throws: none.
+func ProjectInvitation_Cols() *lormFields_ProjectInvitation {
+	return default_lormFields_ProjectInvitation
 }
 
-var default_ProjectInvitation_Fields = new(ProjectInvitation_Fields)
+func (m *ProjectInvitation) LormCols() *lormFields_ProjectInvitation {
+	return ProjectInvitation_Cols()
+}
 
-type ProjectInvitation_Fields struct {
+var default_lormFields_ProjectInvitation = new(lormFields_ProjectInvitation)
+
+type lormFields_ProjectInvitation struct {
 	alias string
 }
 
-func (f *ProjectInvitation_Fields) WithAlias(alias string) *ProjectInvitation_Fields {
-	o := new(ProjectInvitation_Fields)
+func (f *lormFields_ProjectInvitation) WithAlias(alias string) *lormFields_ProjectInvitation {
+	o := new(lormFields_ProjectInvitation)
 	o.alias = alias
 	return o
 }
-func (f *ProjectInvitation_Fields) ID() string {
+func (f *lormFields_ProjectInvitation) ID() string {
 	if f.alias == "" {
 		return "id"
 	}
 	return f.alias + ".id"
 }
-func (f *ProjectInvitation_Fields) CreatedAt() string {
+func (f *lormFields_ProjectInvitation) CreatedAt() string {
 	if f.alias == "" {
 		return "created_at"
 	}
 	return f.alias + ".created_at"
 }
-func (f *ProjectInvitation_Fields) UpdatedAt() string {
+func (f *lormFields_ProjectInvitation) UpdatedAt() string {
 	if f.alias == "" {
 		return "updated_at"
 	}
 	return f.alias + ".updated_at"
 }
-func (f *ProjectInvitation_Fields) ProjectID() string {
+func (f *lormFields_ProjectInvitation) ProjectID() string {
 	if f.alias == "" {
 		return "project_id"
 	}
 	return f.alias + ".project_id"
 }
-func (f *ProjectInvitation_Fields) Role() string {
+func (f *lormFields_ProjectInvitation) Role() string {
 	if f.alias == "" {
 		return "role"
 	}
 	return f.alias + ".role"
 }
-func (f *ProjectInvitation_Fields) TokenHash() string {
+func (f *lormFields_ProjectInvitation) TokenHash() string {
 	if f.alias == "" {
 		return "token_hash"
 	}
 	return f.alias + ".token_hash"
 }
-func (f *ProjectInvitation_Fields) CreatedBy() string {
+func (f *lormFields_ProjectInvitation) CreatedBy() string {
 	if f.alias == "" {
 		return "created_by"
 	}
 	return f.alias + ".created_by"
 }
-func (f *ProjectInvitation_Fields) ExpiresAt() string {
+func (f *lormFields_ProjectInvitation) ExpiresAt() string {
 	if f.alias == "" {
 		return "expires_at"
 	}
 	return f.alias + ".expires_at"
 }
-func (f *ProjectInvitation_Fields) AcceptedBy() string {
+func (f *lormFields_ProjectInvitation) AcceptedBy() string {
 	if f.alias == "" {
 		return "accepted_by"
 	}
 	return f.alias + ".accepted_by"
 }
-func (f *ProjectInvitation_Fields) AcceptedAt() string {
+func (f *lormFields_ProjectInvitation) AcceptedAt() string {
 	if f.alias == "" {
 		return "accepted_at"
 	}
 	return f.alias + ".accepted_at"
 }
-func (f *ProjectInvitation_Fields) RevokedAt() string {
+func (f *lormFields_ProjectInvitation) RevokedAt() string {
 	if f.alias == "" {
 		return "revoked_at"
 	}
 	return f.alias + ".revoked_at"
 }
 
-func (f *ProjectInvitation_Fields) All() []string {
+func (f *lormFields_ProjectInvitation) All() []string {
 	return []string{
 		f.ID(),
 		f.CreatedAt(),

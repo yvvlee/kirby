@@ -62,16 +62,16 @@ func (r *PermissionRepositoryImpl) Identity(ctx context.Context, userID, environ
 	if environmentID <= 0 {
 		return identity, nil
 	}
-	environment, found, err := r.Engine().Query[*model.Environment]().ID(environmentID).Get(ctx)
+	environment, err := r.Engine().Query[*model.Environment]().ID(environmentID).Get(ctx)
 	if err != nil {
 		return PermissionIdentity{}, WrapDatabaseError(err)
 	}
-	if found {
+	if environment != nil {
 		identity.EnvironmentID = environment.ID
 		identity.EnvironmentVersion = environment.Version
 		identity.EnvironmentEnabled = environment.Enabled
 	}
-	member, memberFound, err := r.Engine().Query[*model.ProjectMember]().From("project_members pm").Select("pm.*").
+	member, err := r.Engine().Query[*model.ProjectMember]().From("project_members pm").Select("pm.*").
 		InnerJoin("environments e ON e.project_id = pm.project_id").
 		Where(builder.Eq{
 			"pm.user_id": userID,
@@ -80,8 +80,8 @@ func (r *PermissionRepositoryImpl) Identity(ctx context.Context, userID, environ
 	if err != nil {
 		return PermissionIdentity{}, WrapDatabaseError(err)
 	}
-	identity.EnvironmentMember = memberFound
-	if memberFound {
+	identity.EnvironmentMember = member != nil
+	if member != nil {
 		identity.ProjectRole = member.Role
 	}
 	return identity, nil
@@ -101,16 +101,13 @@ func (r *PermissionRepositoryImpl) SystemAdmin(ctx context.Context, userID int64
 }
 
 func (r *PermissionRepositoryImpl) enabledUser(ctx context.Context, userID int64) (*model.User, error) {
-	fields := new(model.User).LormCols()
-	user, found, err := r.Engine().Query[*model.User]().ID(userID).
+	fields := model.User_Cols()
+	user, err := r.Engine().Query[*model.User]().ID(userID).
 		Where(builder.Eq{
 			fields.Enabled(): true,
 		}).Get(ctx)
 	if err != nil {
 		return nil, WrapDatabaseError(err)
-	}
-	if !found {
-		return nil, nil
 	}
 	return user, nil
 }

@@ -32,8 +32,8 @@ type Transactor interface {
 // Parameters: ctx controls startup; cfg contains validated settings; logger records database events.
 // Returns: the shared DB, its cleanup function, or an initialization error.
 // Throws: none.
-func NewDB(ctx context.Context, cfg *conf.Config, logger *slog.Logger) (*DB, func(), error) {
-	engine, err := OpenEngine(ctx, cfg.Database, logger)
+func NewDB(ctx context.Context, cfg *conf.DatabaseConfig, logger *slog.Logger) (*DB, func(), error) {
+	engine, err := OpenEngine(ctx, *cfg, logger)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -10,10 +10,10 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/yvvlee/kirby/server/internal/auth/api_key"
 	"github.com/yvvlee/kirby/server/internal/auth/jwt"
+	"github.com/yvvlee/kirby/server/internal/auth/password"
 	"github.com/yvvlee/kirby/server/internal/auth/password/mock_password"
 	"github.com/yvvlee/kirby/server/internal/conf"
 	"github.com/yvvlee/kirby/server/internal/infra/mock_infra"
-	"github.com/yvvlee/kirby/server/internal/infra/object/mock_object"
 	"github.com/yvvlee/kirby/server/internal/permission/mock_permission"
 	"github.com/yvvlee/kirby/server/internal/repository/mock_repository"
 	"go.uber.org/mock/gomock"
@@ -25,7 +25,7 @@ import (
 
 // Injectors from suite.go:
 
-func wireTestContainer(t *testing.T) (*TestContainer, error) {
+func buildTestContainer(t *testing.T) (*TestContainer, error) {
 	controller := suiteController(t)
 	mockProjectRepository := mock_repository.NewMockProjectRepository(controller)
 	mockProjectAPIKeyRepository := mock_repository.NewMockProjectAPIKeyRepository(controller)
@@ -37,7 +37,7 @@ func wireTestContainer(t *testing.T) (*TestContainer, error) {
 	mockUserRepository := mock_repository.NewMockUserRepository(controller)
 	mockRefreshTokenRepository := mock_repository.NewMockRefreshTokenRepository(controller)
 	accountChanges := NewAccountChanges(mockUserRepository, mockRefreshTokenRepository, mockTransactor)
-	mockObjectStorage := mock_object.NewMockObjectStorage(controller)
+	mockObjectStorage := mock_infra.NewMockObjectStorage(controller)
 	assetLogic, err := NewAssetLogic(mockObjectStorage, mockAuthorizer, mockProjectRepository)
 	if err != nil {
 		return nil, err
@@ -45,10 +45,11 @@ func wireTestContainer(t *testing.T) (*TestContainer, error) {
 	config := suiteConfig()
 	mockCache := mock_infra.NewMockCache(controller)
 	mockHasher := mock_password.NewMockHasher(controller)
+	hasher := suiteHasher(mockHasher)
 	jwtManager := suiteTokens(t)
 	mockApplicationSettingsRepository := mock_repository.NewMockApplicationSettingsRepository(controller)
 	mockEnvironmentRepository := mock_repository.NewMockEnvironmentRepository(controller)
-	authLogic, err := NewAuthLogic(config, mockUserRepository, mockRefreshTokenRepository, mockCache, mockTransactor, mockHasher, jwtManager, mockApplicationSettingsRepository, mockEnvironmentRepository)
+	authLogic, err := NewAuthLogic(config, mockUserRepository, mockRefreshTokenRepository, mockCache, mockTransactor, hasher, jwtManager, mockApplicationSettingsRepository, mockEnvironmentRepository)
 	if err != nil {
 		return nil, err
 	}
@@ -72,10 +73,10 @@ func wireTestContainer(t *testing.T) (*TestContainer, error) {
 	projectMemberLogic := NewProjectMemberLogic(mockProjectMemberRepository, mockUserRepository, mockTransactor, mockProjectRepository)
 	publishLogic := NewPublishLogic(mockConfigRepository, mockStructureRepository, mockConfigEnumRepository, mockSnapshotRepository, mockAuthorizer, mockAuditLogRepository, mockTransactor, runtimeLogic, logger)
 	mockSetupRepository := mock_repository.NewMockSetupRepository(controller)
-	setupLogic := NewSetupLogic(mockSetupRepository, mockHasher, mockTransactor, mockUserRepository)
+	setupLogic := NewSetupLogic(mockSetupRepository, hasher, mockTransactor, mockUserRepository)
 	snapshotLogic := NewSnapshotLogic(mockConfigRepository, mockStructureRepository, mockConfigEnumRepository, mockSnapshotRepository, mockAuthorizer, mockAuditLogRepository, mockTransactor)
 	structureLogic := NewStructureLogic(mockStructureRepository, mockConfigRepository, mockConfigEnumRepository, mockAuthorizer, mockAuditLogRepository, mockTransactor)
-	userLogic := NewUserLogic(mockAuditLogRepository, mockUserRepository, mockAuthorizer, mockHasher, mockTransactor, accountChanges)
+	userLogic := NewUserLogic(mockAuditLogRepository, mockUserRepository, mockAuthorizer, hasher, mockTransactor, accountChanges)
 	systemSettingsLogic := NewSystemSettingsLogic(mockApplicationSettingsRepository, mockAuthorizer)
 	testContainer := &TestContainer{
 		Controller:                 controller,
@@ -163,3 +164,16 @@ func suiteCredentials(t *testing.T) *apikey.Manager {
 }
 
 func suiteController(t *testing.T) *gomock.Controller { return gomock.NewController(t) }
+
+func wireTestContainer(t *testing.T) *TestContainer {
+	t.Helper()
+	container, err := buildTestContainer(t)
+	require.NoError(t, err)
+	return container
+}
+
+func suiteHasher(mock *mock_password.MockHasher) password.Hasher {
+
+	mock.EXPECT().Hash("kirby-dummy-password-that-is-never-valid").Return("test-dummy-hash", nil).Times(1)
+	return mock
+}

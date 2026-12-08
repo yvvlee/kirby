@@ -50,7 +50,7 @@ func NewEnvironmentRepository(db *infra.DB) *EnvironmentRepositoryImpl {
 // Returns: environments ordered by ID, or a database error.
 // Throws: none; failures are returned as errors.
 func (r *EnvironmentRepositoryImpl) List(ctx context.Context) ([]model.Environment, error) {
-	fields := new(model.Environment).LormCols()
+	fields := model.Environment_Cols()
 	environments, err := r.Engine().Query[*model.Environment]().
 		Asc(fields.ID()).Find(ctx)
 	if err != nil {
@@ -66,7 +66,7 @@ var _ EnvironmentRepository = (*EnvironmentRepositoryImpl)(nil)
 // Returns: the locked model, nil when absent, or a database error.
 // Throws: none; errors are returned.
 func (r *EnvironmentRepositoryImpl) LockByID(ctx context.Context, id int64) (*model.Environment, error) {
-	item, _, err := r.Engine().Query[*model.Environment]().ID(id).Suffix("FOR UPDATE").Get(ctx)
+	item, err := r.Engine().Query[*model.Environment]().ID(id).Suffix("FOR UPDATE").Get(ctx)
 	return item, WrapDatabaseError(err)
 }
 

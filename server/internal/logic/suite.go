@@ -14,10 +14,10 @@ import (
 
 	credential "github.com/yvvlee/kirby/server/internal/auth/api_key"
 	authjwt "github.com/yvvlee/kirby/server/internal/auth/jwt"
+	"github.com/yvvlee/kirby/server/internal/auth/password"
 	"github.com/yvvlee/kirby/server/internal/auth/password/mock_password"
 	"github.com/yvvlee/kirby/server/internal/conf"
 	"github.com/yvvlee/kirby/server/internal/infra/mock_infra"
-	"github.com/yvvlee/kirby/server/internal/infra/object/mock_object"
 	"github.com/yvvlee/kirby/server/internal/permission/mock_permission"
 	"github.com/yvvlee/kirby/server/internal/repository/mock_repository"
 )
@@ -82,13 +82,13 @@ func suiteCredentials(t *testing.T) *credential.Manager {
 
 func suiteController(t *testing.T) *gomock.Controller { return gomock.NewController(t) }
 
-func wireTestContainer(t *testing.T) (*TestContainer, error) {
+func buildTestContainer(t *testing.T) (*TestContainer, error) {
 	panic(wire.Build(
 		mock_repository.ProviderSet,
 		mock_permission.ProviderSet,
 		mock_infra.ProviderSet,
-		mock_object.ProviderSet,
-		mock_password.ProviderSet,
+		mock_password.NewMockHasher,
+		suiteHasher,
 		ProviderSet,
 		suiteController,
 		suiteConfig,
@@ -97,4 +97,17 @@ func wireTestContainer(t *testing.T) (*TestContainer, error) {
 		suiteLogger,
 		wire.Struct(new(TestContainer), "*"),
 	))
+}
+
+func wireTestContainer(t *testing.T) *TestContainer {
+	t.Helper()
+	container, err := buildTestContainer(t)
+	require.NoError(t, err)
+	return container
+}
+
+func suiteHasher(mock *mock_password.MockHasher) password.Hasher {
+	// AuthLogic hashes a dummy password during construction, before test-specific expectations exist.
+	mock.EXPECT().Hash("kirby-dummy-password-that-is-never-valid").Return("test-dummy-hash", nil).Times(1)
+	return mock
 }

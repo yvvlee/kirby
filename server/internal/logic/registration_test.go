@@ -6,10 +6,11 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"go.uber.org/mock/gomock"
+
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/repository"
 	"github.com/yvvlee/kirby/server/internal/repository/mock_repository"
-	"go.uber.org/mock/gomock"
 )
 
 type registrationSettingsFixture struct {
@@ -21,7 +22,7 @@ type registrationSettingsFixture struct {
 }
 
 func TestRegistrationDisabledDoesNotTouchUsersOrHasher(t *testing.T) {
-	container := newTestContainer(t)
+	container := wireTestContainer(t)
 
 	(&registrationSettingsFixture{enabled: false}).configure(t, container.AuthLogic.settings.(*mock_repository.MockApplicationSettingsRepository))
 	l := container.AuthLogic
@@ -32,7 +33,7 @@ func TestRegistrationDisabledDoesNotTouchUsersOrHasher(t *testing.T) {
 func TestRegistrationStatusPropagatesStorageFailure(t *testing.T) {
 	expected := errors.New("database offline")
 
-	container := newTestContainer(t)
+	container := wireTestContainer(t)
 
 	(&registrationSettingsFixture{err: expected}).configure(t, container.SystemSettingsLogic.repo.(*mock_repository.MockApplicationSettingsRepository))
 	l := container.SystemSettingsLogic
@@ -41,7 +42,7 @@ func TestRegistrationStatusPropagatesStorageFailure(t *testing.T) {
 	require.ErrorIs(t, err, expected)
 }
 func TestRegistrationStatusReportsEnabledFlag(t *testing.T) {
-	container := newTestContainer(t)
+	container := wireTestContainer(t)
 
 	(&registrationSettingsFixture{enabled: true}).configure(t, container.SystemSettingsLogic.repo.(*mock_repository.MockApplicationSettingsRepository))
 	l := container.SystemSettingsLogic
@@ -53,7 +54,7 @@ func TestRegistrationStatusReportsEnabledFlag(t *testing.T) {
 
 func TestRegistrationReportsSettingsStorageFailure(t *testing.T) {
 	failure := errors.New("database offline")
-	container := newTestContainer(t)
+	container := wireTestContainer(t)
 
 	(&registrationSettingsFixture{err: failure}).configure(t, container.AuthLogic.settings.(*mock_repository.MockApplicationSettingsRepository))
 	l := container.AuthLogic
@@ -68,14 +69,14 @@ func TestMissingSettingsFailsInsteadOfEnablingRegistration(t *testing.T) {
 		missing: true,
 	}
 
-	container5 := newTestContainer(t)
+	container5 := wireTestContainer(t)
 
 	settings.configure(t, container5.SystemSettingsLogic.repo.(*mock_repository.MockApplicationSettingsRepository))
 	status := container5.SystemSettingsLogic
 
 	_, err := status.RegistrationStatus(context.Background())
 	require.ErrorIs(t, err, repository.ErrNotFound)
-	container6 := newTestContainer(t)
+	container6 := wireTestContainer(t)
 
 	settings.configure(t, container6.AuthLogic.settings.(*mock_repository.MockApplicationSettingsRepository))
 	auth := container6.AuthLogic

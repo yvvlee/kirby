@@ -58,7 +58,7 @@ func NewSnapshotRepository(db *infra.DB) *SnapshotRepositoryImpl {
 // Returns: the live row, or nil when the ID is missing, deleted, or outside the environment.
 // Throws: none.
 func (r *SnapshotRepositoryImpl) FindByID(ctx context.Context, environmentID, snapshotID int64) (*model.Snapshot, error) {
-	snapshot, has, err := r.scope().
+	snapshot, err := r.scope().
 		Where(builder.Eq{
 			"e.id": environmentID,
 			"s.id": snapshotID,
@@ -66,9 +66,6 @@ func (r *SnapshotRepositoryImpl) FindByID(ctx context.Context, environmentID, sn
 		Get(ctx)
 	if err != nil {
 		return nil, WrapDatabaseError(err)
-	}
-	if !has {
-		return nil, nil
 	}
 	return snapshot, nil
 }
@@ -134,12 +131,9 @@ func (r *SnapshotRepositoryImpl) findForConfig(ctx context.Context, environmentI
 	if cond != nil {
 		db = db.Where(cond)
 	}
-	snapshot, has, err := db.OrderBy("s.id DESC").Get(ctx)
+	snapshot, err := db.OrderBy("s.id DESC").Get(ctx)
 	if err != nil {
 		return nil, WrapDatabaseError(err)
-	}
-	if !has {
-		return nil, nil
 	}
 	return snapshot, nil
 }
@@ -167,7 +161,7 @@ func (r *SnapshotRepositoryImpl) ListReleasedConfigIDs(ctx context.Context, envi
 // Returns: the locked live row, or nil for a missing or inaccessible resource; requires the caller’s transaction.
 // Throws: none.
 func (r *SnapshotRepositoryImpl) LockByID(ctx context.Context, environmentID, snapshotID int64) (*model.Snapshot, error) {
-	snapshot, has, err := r.scope().
+	snapshot, err := r.scope().
 		Where(builder.Eq{
 			"e.id": environmentID,
 			"s.id": snapshotID,
@@ -175,9 +169,6 @@ func (r *SnapshotRepositoryImpl) LockByID(ctx context.Context, environmentID, sn
 		Suffix("FOR UPDATE").Get(ctx)
 	if err != nil {
 		return nil, WrapDatabaseError(err)
-	}
-	if !has {
-		return nil, nil
 	}
 	return snapshot, nil
 }
@@ -214,17 +205,14 @@ func (r *SnapshotRepositoryImpl) ClearCurrent(ctx context.Context, configID, exc
 // Returns: the latest released snapshot, nil when absent, or a database error.
 // Throws: none; failures are returned as errors.
 func (r *SnapshotRepositoryImpl) FindReleasedSnapshot(ctx context.Context, projectID, configID int64) (*model.Snapshot, error) {
-	fields := new(model.Snapshot).LormCols()
-	snapshot, found, err := r.Engine().Query[*model.Snapshot]().Where(builder.Eq{
+	fields := model.Snapshot_Cols()
+	snapshot, err := r.Engine().Query[*model.Snapshot]().Where(builder.Eq{
 		fields.ProjectID(): projectID,
 		fields.ConfigID():  configID,
 		fields.Status():    model.SnapshotStatusReleased,
 	}).Desc(fields.ID()).Suffix("FOR UPDATE").Get(ctx)
 	if err != nil {
 		return nil, WrapDatabaseError(err)
-	}
-	if !found {
-		return nil, nil
 	}
 	return snapshot, nil
 }

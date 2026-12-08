@@ -6,7 +6,6 @@ import (
 	authjwt "github.com/yvvlee/kirby/server/internal/auth/jwt"
 	"github.com/yvvlee/kirby/server/internal/conf"
 	"github.com/yvvlee/kirby/server/internal/infra"
-	"github.com/yvvlee/kirby/server/internal/infra/object"
 	"github.com/yvvlee/kirby/server/internal/repository"
 	"github.com/yvvlee/kirby/server/internal/service"
 )
@@ -17,7 +16,7 @@ type Dependencies struct {
 	Config             *conf.Config
 	Logger             *slog.Logger
 	Cache              infra.Cache
-	Object             object.ObjectStorage
+	Object             infra.ObjectStorage
 	Tokens             *authjwt.Manager
 	Users              repository.UserRepository
 

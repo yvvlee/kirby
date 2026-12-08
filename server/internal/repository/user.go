@@ -56,7 +56,7 @@ func NewUserRepository(db *infra.DB) *UserRepositoryImpl {
 // Returns: active users; ErrUserListLimit when more than 1000 users exist, or the database error.
 // Throws: none; failures are returned as errors.
 func (r *UserRepositoryImpl) ListManagedUsers(ctx context.Context) ([]model.User, error) {
-	fields := new(model.User).LormCols()
+	fields := model.User_Cols()
 	users, err := r.Engine().Query[*model.User]().
 		Asc(fields.ID()).Limit(managedUserListLimit + 1).Find(ctx)
 	if err != nil {
@@ -74,16 +74,13 @@ func (r *UserRepositoryImpl) ListManagedUsers(ctx context.Context) ([]model.User
 // Returns: the operation result or an error when authorization or persistence fails.
 // Throws: none; errors are returned.
 func (r *UserRepositoryImpl) FindByIdentifier(ctx context.Context, identifier string) (*model.User, error) {
-	fields := new(model.User).LormCols()
-	user, found, err := r.Engine().Query[*model.User]().Where(builder.Or{
+	fields := model.User_Cols()
+	user, err := r.Engine().Query[*model.User]().Where(builder.Or{
 		builder.Eq{fields.Username(): identifier},
 		builder.Eq{fields.Email(): identifier},
 	}).Get(ctx)
 	if err != nil {
 		return nil, WrapDatabaseError(err)
-	}
-	if !found {
-		return nil, nil
 	}
 	return user, nil
 }
@@ -94,7 +91,7 @@ func (r *UserRepositoryImpl) FindByIdentifier(ctx context.Context, identifier st
 // Returns: rowsAffected after one enabled account changes, ErrUserVersionConflict, or a database error.
 // Throws: none; failures are returned as errors.
 func (r *UserRepositoryImpl) UpdatePasswordHash(ctx context.Context, userID int64, previousHash, nextHash string) (rowsAffected int64, err error) {
-	fields := new(model.User).LormCols()
+	fields := model.User_Cols()
 	rowsAffected, err = r.Engine().Update[*model.User]().ID(userID).
 		Where(builder.Eq{
 			fields.PasswordHash(): previousHash,
@@ -123,7 +120,7 @@ var _ UserRepository = (*UserRepositoryImpl)(nil)
 // Returns: the locked account, nil when absent, or a database error.
 // Throws: none.
 func (r *UserRepositoryImpl) LockByID(ctx context.Context, userID int64) (*model.User, error) {
-	user, _, err := r.Engine().Query[*model.User]().ID(userID).Suffix("FOR UPDATE").Get(ctx)
+	user, err := r.Engine().Query[*model.User]().ID(userID).Suffix("FOR UPDATE").Get(ctx)
 	return user, WrapDatabaseError(err)
 }
 
@@ -132,7 +129,7 @@ func (r *UserRepositoryImpl) LockByID(ctx context.Context, userID int64) (*model
 // Returns: the locked account, nil when absent, or a database error.
 // Throws: none.
 func (r *UserRepositoryImpl) LockByUsername(ctx context.Context, username string) (*model.User, error) {
-	user, _, err := r.Engine().Query[*model.User]().Where(builder.Eq{"username": username}).Suffix("FOR UPDATE").Get(ctx)
+	user, err := r.Engine().Query[*model.User]().Where(builder.Eq{"username": username}).Suffix("FOR UPDATE").Get(ctx)
 	return user, WrapDatabaseError(err)
 }
 

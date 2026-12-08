@@ -22,10 +22,15 @@ func TestDeleteProjectOwnerOnly(t *testing.T) {
 
 func testDeleteProjectRole(t *testing.T, role string) {
 	t.Helper()
-	container := newTestContainer(t)
+	container := wireTestContainer(t)
 	deps := container.ProjectLogic
 	deps.projects.(*mock_repository.MockProjectRepository).EXPECT().LockByID(gomock.Any(), gomock.Any(), int64(9)).Return(&model.Project{}, nil)
-	deps.transactions.(*mock_infra.MockTransactor).EXPECT().TX(gomock.Any(), gomock.Any()).DoAndReturn(func(ctx context.Context, operation func(context.Context) error) error { return operation(ctx) })
+	deps.transactions.(*mock_infra.MockTransactor).EXPECT().TX(gomock.Any(), gomock.Any()).DoAndReturn(func(
+		ctx context.Context,
+		operation func(context.Context) error,
+	) error {
+		return operation(ctx)
+	})
 	var member *model.ProjectMember
 	if role != "" {
 		member = &model.ProjectMember{Role: role}

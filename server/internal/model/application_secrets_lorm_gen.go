@@ -94,53 +94,61 @@ func (m *ApplicationSecrets) LormModelDescriptor() *lorm.ModelDescriptor {
 	return _lorm_file_application_secrets_f98c7d86_ApplicationSecrets_model_descriptor
 }
 
-func (m *ApplicationSecrets) LormCols() *ApplicationSecrets_Fields {
-	return default_ApplicationSecrets_Fields
+// ApplicationSecrets_Cols returns the shared default column accessors.
+// Parameters: none.
+// Returns: column accessors; WithAlias creates an independent copy.
+// Throws: none.
+func ApplicationSecrets_Cols() *lormFields_ApplicationSecrets {
+	return default_lormFields_ApplicationSecrets
 }
 
-var default_ApplicationSecrets_Fields = new(ApplicationSecrets_Fields)
+func (m *ApplicationSecrets) LormCols() *lormFields_ApplicationSecrets {
+	return ApplicationSecrets_Cols()
+}
 
-type ApplicationSecrets_Fields struct {
+var default_lormFields_ApplicationSecrets = new(lormFields_ApplicationSecrets)
+
+type lormFields_ApplicationSecrets struct {
 	alias string
 }
 
-func (f *ApplicationSecrets_Fields) WithAlias(alias string) *ApplicationSecrets_Fields {
-	o := new(ApplicationSecrets_Fields)
+func (f *lormFields_ApplicationSecrets) WithAlias(alias string) *lormFields_ApplicationSecrets {
+	o := new(lormFields_ApplicationSecrets)
 	o.alias = alias
 	return o
 }
-func (f *ApplicationSecrets_Fields) ID() string {
+func (f *lormFields_ApplicationSecrets) ID() string {
 	if f.alias == "" {
 		return "id"
 	}
 	return f.alias + ".id"
 }
-func (f *ApplicationSecrets_Fields) JWTKeyID() string {
+func (f *lormFields_ApplicationSecrets) JWTKeyID() string {
 	if f.alias == "" {
 		return "jwt_key_id"
 	}
 	return f.alias + ".jwt_key_id"
 }
-func (f *ApplicationSecrets_Fields) JWTSigningKey() string {
+func (f *lormFields_ApplicationSecrets) JWTSigningKey() string {
 	if f.alias == "" {
 		return "jwt_signing_key"
 	}
 	return f.alias + ".jwt_signing_key"
 }
-func (f *ApplicationSecrets_Fields) APIKeyPepper() string {
+func (f *lormFields_ApplicationSecrets) APIKeyPepper() string {
 	if f.alias == "" {
 		return "api_key_pepper"
 	}
 	return f.alias + ".api_key_pepper"
 }
-func (f *ApplicationSecrets_Fields) AdminInitialized() string {
+func (f *lormFields_ApplicationSecrets) AdminInitialized() string {
 	if f.alias == "" {
 		return "admin_initialized"
 	}
 	return f.alias + ".admin_initialized"
 }
 
-func (f *ApplicationSecrets_Fields) All() []string {
+func (f *lormFields_ApplicationSecrets) All() []string {
 	return []string{
 		f.ID(),
 		f.JWTKeyID(),

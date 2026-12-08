@@ -11,11 +11,12 @@ import (
 	"testing"
 	"time"
 
+	"go.uber.org/mock/gomock"
+
 	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/infra/mock_infra"
 	"github.com/yvvlee/kirby/server/internal/permission/mock_permission"
 	"github.com/yvvlee/kirby/server/internal/repository/mock_repository"
-	"go.uber.org/mock/gomock"
 
 	"github.com/yvvlee/kirby/server/internal/conf"
 
@@ -215,7 +216,7 @@ func publishNewTestLogic(t *testing.T, state *publishState, authorizer *testAuth
 	t.Helper()
 	store := state.tx
 
-	container := newTestContainer(t)
+	container := wireTestContainer(t)
 
 	(&stateConfigRepositoryFixture{state: state}).configure(t, container.PublishLogic.configs.(*mock_repository.MockConfigRepository))
 	(&stateStructureRepositoryFixture{state: state}).configure(t, container.PublishLogic.structures.(*mock_repository.MockStructureRepository))
@@ -591,7 +592,10 @@ func (state *stateStructureRepositoryFixture) configure(t *testing.T, m *mock_re
 	t.Helper()
 
 	state.MockStructureRepository = m
-	m.EXPECT().ListForConfig(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, environmentID, configID int64) ([]model.Structure, error) {
+	m.EXPECT().ListForConfig(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(
+		_ context.Context,
+		environmentID, configID int64,
+	) ([]model.Structure, error) {
 		state.state.lockOrder = append(state.state.lockOrder, "structures")
 		if environmentID != state.state.environmentID || configID != state.state.config.ID {
 			return nil, repository.Missing("config")
@@ -603,7 +607,12 @@ func (state *testAuthorizerFixture) configure(t *testing.T, m *mock_permission.M
 	t.Helper()
 
 	state.MockAuthorizer = m
-	m.EXPECT().Require(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, _ int64, _ int64, keys ...string) error {
+	m.EXPECT().Require(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(
+		_ context.Context,
+		_ int64,
+		_ int64,
+		keys ...string,
+	) error {
 		state.mu.Lock()
 		state.calls = append(state.calls, append([]string(nil), keys...))
 		state.mu.Unlock()
@@ -614,7 +623,10 @@ func (state *stateEnumRepositoryFixture) configure(t *testing.T, m *mock_reposit
 	t.Helper()
 
 	state.MockConfigEnumRepository = m
-	m.EXPECT().ListForConfig(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, environmentID, configID int64) ([]model.ConfigEnum, error) {
+	m.EXPECT().ListForConfig(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(
+		_ context.Context,
+		environmentID, configID int64,
+	) ([]model.ConfigEnum, error) {
 		state.state.lockOrder = append(state.state.lockOrder, "enums")
 		if environmentID != state.state.environmentID || configID != state.state.config.ID {
 			return nil, repository.Missing("config")
@@ -662,7 +674,10 @@ func (state *stateSnapshotReaderFixture) configure(t *testing.T, m *mock_reposit
 	t.Helper()
 
 	state.MockSnapshotRepository = m
-	m.EXPECT().FindByID(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, environmentID, snapshotID int64) (*model.Snapshot, error) {
+	m.EXPECT().FindByID(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(
+		_ context.Context,
+		environmentID, snapshotID int64,
+	) (*model.Snapshot, error) {
 		state.state.mu.Lock()
 		defer state.state.mu.Unlock()
 		if environmentID != state.state.environmentID {
@@ -674,7 +689,10 @@ func (state *stateSnapshotReaderFixture) configure(t *testing.T, m *mock_reposit
 		}
 		return &snapshot, nil
 	}).AnyTimes()
-	m.EXPECT().LockForConfig(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, environmentID, configID int64) ([]model.Snapshot, error) {
+	m.EXPECT().LockForConfig(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(
+		_ context.Context,
+		environmentID, configID int64,
+	) ([]model.Snapshot, error) {
 		state.state.lockOrder = append(state.state.lockOrder, "snapshots")
 		if environmentID != state.state.environmentID || configID != state.state.config.ID {
 			return nil, repository.Missing("config")
@@ -706,7 +724,10 @@ func (state *stateConfigRepositoryFixture) configure(t *testing.T, m *mock_repos
 	t.Helper()
 
 	state.MockConfigRepository = m
-	m.EXPECT().LockByID(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, environmentID, configID int64) (*model.Config, error) {
+	m.EXPECT().LockByID(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(
+		_ context.Context,
+		environmentID, configID int64,
+	) (*model.Config, error) {
 		state.state.lockOrder = append(state.state.lockOrder, "config")
 		if environmentID != state.state.environmentID || configID != state.state.config.ID {
 			return nil, nil
@@ -714,7 +735,10 @@ func (state *stateConfigRepositoryFixture) configure(t *testing.T, m *mock_repos
 		copy := state.state.config
 		return &copy, nil
 	}).AnyTimes()
-	m.EXPECT().IncrementRuntimeVersion(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, environmentID, configID int64) (rowsAffected int64, err error) {
+	m.EXPECT().IncrementRuntimeVersion(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(
+		_ context.Context,
+		environmentID, configID int64,
+	) (rowsAffected int64, err error) {
 		if state.state.failRuntime != nil {
 			err = state.state.failRuntime
 			return

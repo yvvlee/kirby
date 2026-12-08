@@ -23,13 +23,15 @@ func TestLoggerFormatAndCaller(t *testing.T) {
 	logger.ErrorContext(context.Background(), "visible", "error", errors.New("failure"), "request_id", "id")
 	var record map[string]any
 	require.NoError(t, json.Unmarshal(output.Bytes(), &record))
-	require.Equal(t, "error", record["_LEVEL_"])
-	require.Equal(t, "visible", record["_MSG_"])
+	require.Equal(t, "ERROR", record["level"])
+	require.Equal(t, "visible", record["msg"])
 	require.Equal(t, "failure", record["error"])
 	require.Equal(t, "id", record["request_id"])
-	require.Contains(t, record["_CALLER_"], "infra/log_test.go:")
-	require.Contains(t, record, "_TS_")
-	require.NotContains(t, record, "time")
+	source := record["source"].(map[string]any)
+	require.Contains(t, source["file"], "infra/log_test.go")
+	require.Positive(t, source["line"])
+	require.Contains(t, record, "time")
+
 }
 
 func TestLoggerConfigurationBoundary(t *testing.T) {
@@ -53,9 +55,11 @@ func TestFrameworkSharesLogFormat(t *testing.T) {
 	kratoslog.InfoContext(context.Background(), "framework", "operation", "start")
 	var record map[string]any
 	require.NoError(t, json.Unmarshal(output.Bytes(), &record))
-	require.Equal(t, "framework", record["_MSG_"])
-	require.Equal(t, "info", record["_LEVEL_"])
-	require.Contains(t, record["_CALLER_"], "infra/log_test.go:")
+	require.Equal(t, "framework", record["msg"])
+	require.Equal(t, "INFO", record["level"])
+	source := record["source"].(map[string]any)
+	require.Contains(t, source["file"], "infra/log_test.go")
+	require.Positive(t, source["line"])
 }
 
 func TestLoggerContextAndGroups(t *testing.T) {

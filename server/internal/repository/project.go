@@ -58,12 +58,9 @@ func (r *ProjectRepositoryImpl) FindByID(ctx context.Context, environmentID, pro
 	} else {
 		query = r.Engine().Query[*model.Project]().ID(projectID)
 	}
-	project, found, err := query.Get(ctx)
+	project, err := query.Get(ctx)
 	if err != nil {
 		return nil, WrapDatabaseError(err)
-	}
-	if !found {
-		return nil, nil
 	}
 	return project, nil
 }
@@ -102,12 +99,9 @@ func (r *ProjectRepositoryImpl) LockByID(ctx context.Context, environmentID, pro
 			"p.id": projectID,
 		})
 	}
-	project, has, err := query.Suffix("FOR UPDATE").Get(ctx)
+	project, err := query.Suffix("FOR UPDATE").Get(ctx)
 	if err != nil {
 		return nil, WrapDatabaseError(err)
-	}
-	if !has {
-		return nil, nil
 	}
 	return project, nil
 }
@@ -128,7 +122,7 @@ func (r *ProjectRepositoryImpl) scope() *lorm.SelectStmt[*model.Project] {
 // Returns: the locked project, nil when absent, or a database error.
 // Throws: none; failures are returned as errors.
 func (r *ProjectRepositoryImpl) FindRuntimeProject(ctx context.Context, environmentID, projectID int64) (*model.Project, error) {
-	project, found, err := r.Engine().Query[*model.Project]().
+	project, err := r.Engine().Query[*model.Project]().
 		Select("p.*").
 		From("projects p").
 		InnerJoin("environments e ON e.project_id = p.id AND e.enabled = TRUE").
@@ -138,9 +132,6 @@ func (r *ProjectRepositoryImpl) FindRuntimeProject(ctx context.Context, environm
 		}).Suffix("FOR UPDATE").Get(ctx)
 	if err != nil {
 		return nil, WrapDatabaseError(err)
-	}
-	if !found {
-		return nil, nil
 	}
 	return project, nil
 }

@@ -71,9 +71,12 @@ export default defineConfig({
     proxy: {
       [`/${storageBucket}`]: {
         target: apiTarget,
+        changeOrigin: false,
       },
       '/api': {
         target: apiTarget,
+        // Keep the browser Host so the backend's same-origin check matches Origin.
+        changeOrigin: false,
       },
     },
   },

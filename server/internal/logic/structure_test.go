@@ -22,11 +22,13 @@ func TestUpdateAllowsSchemaFirstValueSecondEvolution(t *testing.T) {
 	fieldType := &commonv1.Field_Type{Kind: &commonv1.Field_Type_StructureKey{StructureKey: "User"}}
 	typeJSON, err := converter.EncodeFieldType(fieldType)
 	require.NoError(t, err)
-	oldFields := []*commonv1.Field{{
-		Key:  "name",
-		Name: "Name",
-		Type: baseType(commonv1.Field_STRING),
-	}}
+	oldFields := []*commonv1.Field{
+		{
+			Key:  "name",
+			Name: "Name",
+			Type: baseType(commonv1.Field_STRING),
+		},
+	}
 	fieldsJSON, err := converter.EncodeFields(oldFields)
 	require.NoError(t, err)
 	order := make([]string, 0)
@@ -57,7 +59,7 @@ func TestUpdateAllowsSchemaFirstValueSecondEvolution(t *testing.T) {
 		},
 	}
 
-	container := newTestContainer(t)
+	container := wireTestContainer(t)
 
 	structures.configure(t, container.StructureLogic.structures.(*mock_repository.MockStructureRepository))
 	configs.configure(t, container.StructureLogic.configs.(*mock_repository.MockConfigRepository))
@@ -83,7 +85,16 @@ func TestUpdateAllowsSchemaFirstValueSecondEvolution(t *testing.T) {
 		Version:       2,
 	})
 	require.NoError(t, err, "adding a required field must not force an impossible simultaneous value update")
-	assert.Equal(t, []string{"structure.find", "config.lock", "structure.lock", "enum.lock", "structure.find", "structure.update", "audit", "structure.find"}, order)
+	assert.Equal(t, []string{
+		"structure.find",
+		"config.lock",
+		"structure.lock",
+		"enum.lock",
+		"structure.find",
+		"structure.update",
+		"audit",
+		"structure.find",
+	}, order)
 	order = order[:0]
 	_, err = logicLayer.Update(context.Background(), &entity.UpdateStructureParam{
 		Actor:         permission.Actor{UserID: 9},
@@ -136,7 +147,12 @@ func (state *structureEnumRepositoryFixture) configure(t *testing.T, m *mock_rep
 	t.Helper()
 
 	state.MockConfigEnumRepository = m
-	m.EXPECT().List(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, int64, repository.ConfigEnumFilter, repository.PageRequest) (repository.PageResult[model.ConfigEnum], error) {
+	m.EXPECT().List(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(
+		context.Context,
+		int64,
+		repository.ConfigEnumFilter,
+		repository.PageRequest,
+	) (repository.PageResult[model.ConfigEnum], error) {
 		return repository.PageResult[model.ConfigEnum]{}, nil
 	}).AnyTimes()
 	m.EXPECT().ListForConfig(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, int64, int64) ([]model.ConfigEnum, error) {
@@ -173,7 +189,12 @@ func (state *structureRepositoryFixture) configure(t *testing.T, m *mock_reposit
 		clone := *state.item
 		return &clone, nil
 	}).AnyTimes()
-	m.EXPECT().List(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, int64, repository.StructureFilter, repository.PageRequest) (repository.PageResult[model.Structure], error) {
+	m.EXPECT().List(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(
+		context.Context,
+		int64,
+		repository.StructureFilter,
+		repository.PageRequest,
+	) (repository.PageResult[model.Structure], error) {
 		return repository.PageResult[model.Structure]{}, nil
 	}).AnyTimes()
 	m.EXPECT().ListForConfig(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, int64, int64) ([]model.Structure, error) {
