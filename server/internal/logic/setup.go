@@ -74,9 +74,9 @@ func (l *SetupLogic) CreateInitialAdmin(ctx context.Context, username, nickname,
 }
 
 func (l *SetupLogic) initialize(ctx context.Context, user *model.User) error {
-	state, err := l.repo.Lock(ctx)
+	state, err := l.repo.Lock(ctx, int64(1))
 	if err != nil {
-		return err
+		return repository.WrapDatabaseError(err)
 	}
 	if state == nil {
 		return fmt.Errorf("installation initialization state is missing")

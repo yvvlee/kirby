@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 
-	commonv1 "github.com/yvvlee/kirby/server/api/common"
+	commonv1 "github.com/yvvlee/kirby/server/proto/common"
 )
 
 func TestConfigSnapshotRoundTripsProtobufOneofs(t *testing.T) {

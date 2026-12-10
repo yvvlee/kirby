@@ -1,9 +1,9 @@
 package entity
 
 import (
-	commonv1 "github.com/yvvlee/kirby/server/api/common"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
+	commonv1 "github.com/yvvlee/kirby/server/proto/common"
 )
 
 // CreateConfigParam 创建配置入参

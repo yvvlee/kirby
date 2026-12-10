@@ -6,35 +6,31 @@ import (
 	"encoding/hex"
 	"fmt"
 	"net"
-	"time"
 
 	kratosmiddleware "github.com/go-kratos/kratos/v3/middleware"
 	"github.com/go-kratos/kratos/v3/transport"
 	kratoshttp "github.com/go-kratos/kratos/v3/transport/http"
 
-	errorsv1 "github.com/yvvlee/kirby/server/api/errors"
+	"github.com/yvvlee/kirby/server/internal/httputil"
 	"github.com/yvvlee/kirby/server/internal/infra"
+	errorsv1 "github.com/yvvlee/kirby/server/proto/errors"
 )
 
 type RateIdentity func(context.Context) string
 
-// FixedWindowRateLimit uses the configured cache so limits remain effective across instances.
-//
-// Parameters: store holds shared counters; namespace separates policies; limit and window define the quota; identity selects its subject.
-// Returns: rate-limiting middleware.
-// Throws: returns unavailable on backend failure or too-many-requests when the quota is exhausted.
-func FixedWindowRateLimit(store infra.Cache, namespace string, limit int64, window time.Duration, identity RateIdentity) kratosmiddleware.Middleware {
+// RateLimit enforces a distributed GCRA rate limit through the shared RateLimiter.
+func RateLimit(limiter infra.RateLimiter, namespace string, quota infra.RateLimit, identity RateIdentity) kratosmiddleware.Middleware {
 	return func(next kratosmiddleware.Handler) kratosmiddleware.Handler {
 		return func(ctx context.Context, request any) (any, error) {
-			if namespace == "" || limit <= 0 || window <= 0 {
+			if limiter == nil || namespace == "" || quota.Rate <= 0 || quota.Burst <= 0 || quota.Period <= 0 {
 				return nil, errorsv1.ErrorInternal("rate limiting is unavailable")
 			}
 			key := "rate:" + namespace + ":" + digestIdentity(identity(ctx))
-			count, err := store.Increment(ctx, key, window)
+			result, err := limiter.Allow(ctx, key, quota)
 			if err != nil {
 				return nil, errorsv1.ErrorInternal("rate limiting is unavailable")
 			}
-			if count > limit {
+			if !result.Allowed {
 				return nil, errorsv1.ErrorTooManyRequests("request rate limit exceeded")
 			}
 			return next(ctx, request)
@@ -43,12 +39,25 @@ func FixedWindowRateLimit(store infra.Cache, namespace string, limit int64, wind
 }
 
 // ClientIdentity derives the transport peer used by anonymous rate limits.
-//
-// Parameters: ctx contains the transport request.
-// Returns: the peer host, or an unknown marker when transport metadata is absent.
-// Throws: none.
 func ClientIdentity(ctx context.Context) string {
+	return clientIdentity(ctx, nil)
+}
+
+// ClientIdentityWithResolver returns a RateIdentity that resolves the effective
+// client IP through trusted reverse proxies before falling back to RemoteAddr.
+func ClientIdentityWithResolver(resolver *httputil.ClientIPResolver) RateIdentity {
+	return func(ctx context.Context) string {
+		return clientIdentity(ctx, resolver)
+	}
+}
+
+func clientIdentity(ctx context.Context, resolver *httputil.ClientIPResolver) string {
 	if request, ok := kratoshttp.RequestFromServerContext(ctx); ok {
+		if resolver != nil {
+			if addr, err := resolver.Resolve(request); err == nil {
+				return addr.String()
+			}
+		}
 		host, _, err := net.SplitHostPort(request.RemoteAddr)
 		if err == nil {
 			return host
@@ -59,35 +68,51 @@ func ClientIdentity(ctx context.Context) string {
 }
 
 // AuthorizationIdentity isolates authenticated rate limits by bearer identity.
-//
-// Parameters: ctx contains the transport request.
-// Returns: the authorization value, falling back to the peer identity when absent.
-// Throws: none.
 func AuthorizationIdentity(ctx context.Context) string {
+	return authorizationIdentity(ctx, nil)
+}
+
+// AuthorizationIdentityWithResolver isolates authenticated rate limits by bearer
+// identity and falls back to proxy-aware client IP resolution when absent.
+func AuthorizationIdentityWithResolver(resolver *httputil.ClientIPResolver) RateIdentity {
+	return func(ctx context.Context) string {
+		return authorizationIdentity(ctx, resolver)
+	}
+}
+
+func authorizationIdentity(ctx context.Context, resolver *httputil.ClientIPResolver) string {
 	if serverTransport, ok := transport.FromServerContext(ctx); ok {
 		if value := serverTransport.RequestHeader().Get("Authorization"); value != "" {
 			return value
 		}
 	}
-	return ClientIdentity(ctx)
+	return clientIdentity(ctx, resolver)
 }
 
-// RuntimeIdentity groups runtime requests by a digest of the presented credential.
-//
-// Parameters: ctx contains the transport request.
-// Returns: the credential digest, falling back to the peer identity when absent.
-// Throws: none.
+// RuntimeIdentity groups runtime requests by the presented credential or peer IP.
 func RuntimeIdentity(ctx context.Context) string {
+	return runtimeIdentity(ctx, nil)
+}
+
+// RuntimeIdentityWithResolver groups runtime requests by credential and falls
+// back to proxy-aware client IP resolution when absent.
+func RuntimeIdentityWithResolver(resolver *httputil.ClientIPResolver) RateIdentity {
+	return func(ctx context.Context) string {
+		return runtimeIdentity(ctx, resolver)
+	}
+}
+
+func runtimeIdentity(ctx context.Context, resolver *httputil.ClientIPResolver) string {
 	if serverTransport, ok := transport.FromServerContext(ctx); ok {
-		value := serverTransport.RequestHeader().Get("X-Kirby-API-Key")
+		value := serverTransport.RequestHeader().Get(HTTPHeader)
 		if value == "" {
-			value = serverTransport.RequestHeader().Get("x-kirby-api-key")
+			value = serverTransport.RequestHeader().Get(GRPCMetadata)
 		}
 		if value != "" {
-			return digestIdentity(value)
+			return value
 		}
 	}
-	return ClientIdentity(ctx)
+	return clientIdentity(ctx, resolver)
 }
 
 func digestIdentity(value string) string {

@@ -25,13 +25,14 @@ const anonymousRequest: KirbyRequestOptions = {
  */
 export async function getSetupStatus(): Promise<SetupStatus> {
   const { data } = await client.get<unknown>('/setup/status', anonymousRequest)
-  if (typeof data !== 'object' || data === null || !('initialized' in data)) {
+  if (typeof data !== 'object' || data === null || Array.isArray(data)) {
     throw localizedError('初始化状态响应无效', {}, TypeError)
   }
-  if (typeof data.initialized !== 'boolean') {
+  const initialized = 'initialized' in data ? data.initialized : false
+  if (typeof initialized !== 'boolean') {
     throw localizedError('初始化状态响应无效', {}, TypeError)
   }
-  return { initialized: data.initialized }
+  return { initialized }
 }
 
 /**

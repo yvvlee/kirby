@@ -37,11 +37,22 @@ func TestProjectListScopesCountAndRowsToEnvironment(t *testing.T) {
 // Throws: none; failed SQL expectations fail the test.
 func TestGlobalProjectListRemainsUnscoped(t *testing.T) {
 	engine, mock := newSmokeEngine(t)
-	mock.ExpectQuery("SELECT COUNT\\(1\\) FROM projects AS p WHERE").
-		WithArgs("%%", "%%").
+	mock.ExpectQuery("^SELECT COUNT\\(1\\) FROM projects AS p$").
 		WillReturnRows(sqlmock.NewRows([]string{"total"}).AddRow(0))
 
 	page, err := NewProjectRepository(engine).List(context.Background(), 0, "", PageRequest{})
+	require.NoError(t, err)
+	require.Empty(t, page.Items)
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestProjectListEscapesLikeWildcards(t *testing.T) {
+	engine, mock := newSmokeEngine(t)
+	mock.ExpectQuery("SELECT COUNT\\(1\\) FROM projects AS p WHERE").
+		WithArgs(`%100\%\_a\\b%`, `%100\%\_a\\b%`).
+		WillReturnRows(sqlmock.NewRows([]string{"total"}).AddRow(0))
+
+	page, err := NewProjectRepository(engine).List(context.Background(), 0, `100%_a\b`, PageRequest{})
 	require.NoError(t, err)
 	require.Empty(t, page.Items)
 	require.NoError(t, mock.ExpectationsWereMet())
@@ -53,9 +64,9 @@ func TestGlobalProjectListRemainsUnscoped(t *testing.T) {
 // Throws: none; failed SQL expectations fail the test.
 func TestProjectListUsesOneBasedPages(t *testing.T) {
 	engine, mock := newSmokeEngine(t)
-	mock.ExpectQuery("SELECT COUNT").WithArgs(int64(23), "%%", "%%").
+	mock.ExpectQuery("SELECT COUNT").WithArgs(int64(23)).
 		WillReturnRows(sqlmock.NewRows([]string{"total"}).AddRow(25))
-	mock.ExpectQuery("SELECT .*LIMIT 10 OFFSET 10").WithArgs(int64(23), "%%", "%%").
+	mock.ExpectQuery("SELECT .*LIMIT 10 OFFSET 10").WithArgs(int64(23)).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "key", "name"}).AddRow(7, "Target", "Target Project"))
 
 	page, err := NewProjectRepository(engine).List(context.Background(), 23, "", PageRequest{
@@ -75,7 +86,7 @@ func TestProjectListUsesOneBasedPages(t *testing.T) {
 // Throws: none; failed SQL expectations fail the test.
 func TestProjectListPastLastPageKeepsTotal(t *testing.T) {
 	engine, mock := newSmokeEngine(t)
-	mock.ExpectQuery("SELECT COUNT").WithArgs(int64(23), "%%", "%%").
+	mock.ExpectQuery("SELECT COUNT").WithArgs(int64(23)).
 		WillReturnRows(sqlmock.NewRows([]string{"total"}).AddRow(10))
 
 	page, err := NewProjectRepository(engine).List(context.Background(), 23, "", PageRequest{

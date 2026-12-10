@@ -8,6 +8,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // AppConfig 应用基本配置
@@ -25,6 +26,7 @@ type Config struct {
 	Redis         RedisConfig         `json:"redis"`
 	JWT           JWTConfig           `json:"jwt"`
 	Security      SecurityConfig      `json:"security"`
+	RateLimit     RateLimitConfig     `json:"rate_limit"`
 	ObjectStorage ObjectStorageConfig `json:"object_storage"`
 	Log           LogConfig           `json:"log"`
 }
@@ -71,6 +73,94 @@ type JWTConfig struct {
 // SecurityConfig identifies proxies trusted to forward client request metadata.
 type SecurityConfig struct {
 	TrustedProxies []string `json:"trusted_proxies"`
+}
+
+// RateLimitRuleConfig configures one rate-limiting quota.
+// Rate is requests per Window (milliseconds); Burst defaults to Rate when zero.
+type RateLimitRuleConfig struct {
+	Rate   int `json:"rate"`
+	Burst  int `json:"burst"`
+	Window int `json:"window"`
+}
+
+// WindowDuration returns the configured window as a time.Duration.
+func (r RateLimitRuleConfig) WindowDuration() time.Duration {
+	return time.Duration(r.Window) * time.Millisecond
+}
+
+// RateLimitConfig configures transport and authentication rate limits.
+// Zero fields fall back to built-in defaults via WithDefaults.
+type RateLimitConfig struct {
+	Admin   RateLimitRuleConfig `json:"admin"`
+	Auth    RateLimitRuleConfig `json:"auth"`
+	Runtime RateLimitRuleConfig `json:"runtime"`
+	Login   RateLimitRuleConfig `json:"login"`
+}
+
+const (
+	defaultAdminRateLimit   = 600
+	defaultAuthRateLimit    = 60
+	defaultRuntimeRateLimit = 1200
+	defaultRateWindowMS     = 60 * 1000
+	defaultLoginRateLimit   = 5
+	defaultLoginWindowMS    = 15 * 60 * 1000
+)
+
+// WithDefaults fills any zero rule fields with safe built-in defaults.
+func (c RateLimitConfig) WithDefaults() RateLimitConfig {
+	c.Admin = applyRateLimitDefault(c.Admin, defaultAdminRateLimit, defaultRateWindowMS)
+	c.Auth = applyRateLimitDefault(c.Auth, defaultAuthRateLimit, defaultRateWindowMS)
+	c.Runtime = applyRateLimitDefault(c.Runtime, defaultRuntimeRateLimit, defaultRateWindowMS)
+	c.Login = applyRateLimitDefault(c.Login, defaultLoginRateLimit, defaultLoginWindowMS)
+	return c
+}
+
+func applyRateLimitDefault(rule RateLimitRuleConfig, defaultRate, defaultWindowMS int) RateLimitRuleConfig {
+	if rule.Rate == 0 {
+		rule.Rate = defaultRate
+	}
+	if rule.Burst == 0 {
+		rule.Burst = rule.Rate
+	}
+	if rule.Window == 0 {
+		rule.Window = defaultWindowMS
+	}
+	return rule
+}
+
+func (c RateLimitConfig) validate() error {
+	for _, item := range []struct {
+		name string
+		rule RateLimitRuleConfig
+	}{
+		{
+			name: "rate_limit.admin",
+			rule: c.Admin,
+		},
+		{
+			name: "rate_limit.auth",
+			rule: c.Auth,
+		},
+		{
+			name: "rate_limit.runtime",
+			rule: c.Runtime,
+		},
+		{
+			name: "rate_limit.login",
+			rule: c.Login,
+		},
+	} {
+		if item.rule.Rate < 0 {
+			return fmt.Errorf("%s.rate cannot be negative", item.name)
+		}
+		if item.rule.Burst < 0 {
+			return fmt.Errorf("%s.burst cannot be negative", item.name)
+		}
+		if item.rule.Window < 0 {
+			return fmt.Errorf("%s.window cannot be negative", item.name)
+		}
+	}
+	return nil
 }
 
 // ObjectStorageConfig configures S3-compatible object storage.
@@ -122,6 +212,9 @@ func (c Config) Validate() error {
 	if err := c.Security.validate(); err != nil {
 		return err
 	}
+	if err := c.RateLimit.validate(); err != nil {
+		return err
+	}
 	if err := c.ObjectStorage.validate(); err != nil {
 		return err
 	}
@@ -163,9 +256,6 @@ func (c RedisConfig) validate() error {
 	}
 	if c.DB < 0 {
 		return fmt.Errorf("redis.db cannot be negative")
-	}
-	if strings.TrimSpace(c.KeyPrefix) == "" {
-		return fmt.Errorf("redis.key_prefix is required")
 	}
 	return nil
 }
@@ -253,9 +343,6 @@ func (c S3Config) Validate() error {
 	if c.AccessKey == "" || c.SecretKey == "" {
 		return fmt.Errorf("object_storage.s3 access_key and secret_key are required")
 	}
-	if c.PublicBaseURL == "" {
-		return nil
-	}
 	return validatePublicBaseURL(c.PublicBaseURL)
 }
 
@@ -278,8 +365,11 @@ func validateEndpoint(name, endpoint string) error {
 
 func validatePublicBaseURL(value string) error {
 	const name = "object_storage.s3.public_base_url"
-	if strings.TrimSpace(value) != value || value == "" || strings.ContainsAny(value, "\\*\r\n\t") {
+	if value == "" {
 		return fmt.Errorf("%s is required", name)
+	}
+	if strings.TrimSpace(value) != value || strings.ContainsAny(value, "\\*\r\n\t") {
+		return fmt.Errorf("%s contains invalid characters", name)
 	}
 	parsed, err := url.Parse(value)
 	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" || parsed.Hostname() == "" {

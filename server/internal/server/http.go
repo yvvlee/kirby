@@ -13,27 +13,28 @@ import (
 	kratoshttp "github.com/go-kratos/kratos/v3/transport/http"
 
 	adminv1 "github.com/yvvlee/kirby/server/api/admin"
-	errorsv1 "github.com/yvvlee/kirby/server/api/errors"
 	runtimev1 "github.com/yvvlee/kirby/server/api/runtime"
-	authsession "github.com/yvvlee/kirby/server/internal/auth/session"
 	"github.com/yvvlee/kirby/server/internal/health"
-	"github.com/yvvlee/kirby/server/internal/i18n"
+	"github.com/yvvlee/kirby/server/internal/httputil"
 	adminmiddleware "github.com/yvvlee/kirby/server/internal/middleware"
+	errorsv1 "github.com/yvvlee/kirby/server/proto/errors"
 )
 
 // NewHTTPServer registers management, setup, runtime, health, and web routes.
-// Parameters: deps supplies services; webHandler serves the browser app; probe reports health.
-// Returns: the configured HTTP transport.
-// Throws: errors for invalid proxy policy or object storage proxy configuration.
 func NewHTTPServer(deps *Dependencies, webHandler http.Handler, probe *health.Probe) (*kratoshttp.Server, error) {
-	origins, err := authsession.NewOriginValidator(deps.Config.Security.TrustedProxies)
-	if err != nil {
-		return nil, err
+	clientIPs := deps.ClientIPs
+	if clientIPs == nil {
+		var err error
+		clientIPs, err = httputil.NewClientIPResolver(deps.Config.Security.TrustedProxies)
+		if err != nil {
+			return nil, err
+		}
 	}
+	limits := deps.Config.RateLimit.WithDefaults()
 	adminAuth := adminmiddleware.AdminAuth(deps.Tokens, deps.Users)
-	adminRate := adminmiddleware.FixedWindowRateLimit(deps.Cache, "admin", adminRateLimit, rateWindow, adminmiddleware.AuthorizationIdentity)
-	authRate := adminmiddleware.FixedWindowRateLimit(deps.Cache, "auth", authRateLimit, rateWindow, adminmiddleware.ClientIdentity)
-	runtimeRate := adminmiddleware.FixedWindowRateLimit(deps.Cache, "runtime", runtimeRateLimit, rateWindow, adminmiddleware.RuntimeIdentity)
+	adminRate := adminmiddleware.RateLimit(deps.RateLimiter, "admin", rateLimitQuota(limits.Admin), adminmiddleware.AuthorizationIdentityWithResolver(clientIPs))
+	authRate := adminmiddleware.RateLimit(deps.RateLimiter, "auth", rateLimitQuota(limits.Auth), adminmiddleware.ClientIdentityWithResolver(clientIPs))
+	runtimeRate := adminmiddleware.RateLimit(deps.RateLimiter, "runtime", rateLimitQuota(limits.Runtime), adminmiddleware.RuntimeIdentityWithResolver(clientIPs))
 
 	adminSelector := selector.Server(adminRate, adminAuth).Match(func(_ context.Context, operation string) bool {
 		return strings.HasPrefix(operation, "/kirby.admin.v1.") && !publicManagementOperation(operation)
@@ -44,37 +45,25 @@ func NewHTTPServer(deps *Dependencies, webHandler http.Handler, probe *health.Pr
 	httpServer := kratoshttp.NewServer(
 		kratoshttp.Address(":"+strconv.Itoa(deps.Config.HTTP.Port)),
 		kratoshttp.Timeout(time.Duration(deps.Config.HTTP.Timeout)*time.Millisecond),
-		kratoshttp.Filter(HTTPBoundary(deps.Logger, deps.Config.ObjectStorage.S3), APIPrefix(), SameOrigin(origins)),
+		kratoshttp.Filter(HTTPBoundary(deps.Logger, deps.Config.ObjectStorage.S3), APIPrefix()),
 		kratoshttp.Middleware(recovery.Recovery(), adminmiddleware.ValidateRequest(), authSelector, adminSelector, runtimeHTTPSelector),
-		kratoshttp.ErrorEncoder(localizedErrorEncoder),
-		kratoshttp.NotFoundHandler(http.HandlerFunc(localizedNotFoundHandler)),
-		kratoshttp.MethodNotAllowedHandler(http.HandlerFunc(localizedMethodNotAllowedHandler)),
+		kratoshttp.NotFoundHandler(http.HandlerFunc(notFoundHandler)),
+		kratoshttp.MethodNotAllowedHandler(http.HandlerFunc(methodNotAllowedHandler)),
 	)
 	registerHTTP(httpServer, deps)
 	health.Register(httpServer, probe)
-	if deps.Config.ObjectStorage.S3.Endpoint != "" {
-		proxy, prefix, err := newObjectStorageProxy(deps.Config.ObjectStorage.S3, deps.Logger)
-		if err != nil {
-			return nil, err
-		}
-		registerObjectStorageProxy(httpServer, prefix, proxy)
-	}
 	registerWebRoutes(httpServer, webHandler)
 
 	return httpServer, nil
 }
 
-func localizedErrorEncoder(writer http.ResponseWriter, request *http.Request, err error) {
-	kratoshttp.DefaultErrorEncoder(writer, request, i18n.LocalizeError(err, i18n.Negotiate(request.Header.Get("Accept-Language"))))
+func notFoundHandler(writer http.ResponseWriter, request *http.Request) {
+	kratoshttp.DefaultErrorEncoder(writer, request, errorsv1.ErrorNotFound("resource not found"))
 }
 
-func localizedNotFoundHandler(writer http.ResponseWriter, request *http.Request) {
-	localizedErrorEncoder(writer, request, errorsv1.ErrorNotFound("resource not found"))
-}
-
-func localizedMethodNotAllowedHandler(writer http.ResponseWriter, request *http.Request) {
+func methodNotAllowedHandler(writer http.ResponseWriter, request *http.Request) {
 	err := kratoserrors.New(http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "method not allowed")
-	localizedErrorEncoder(writer, request, err)
+	kratoshttp.DefaultErrorEncoder(writer, request, err)
 }
 
 func publicManagementOperation(operation string) bool {
@@ -91,13 +80,6 @@ func publicManagementOperation(operation string) bool {
 	default:
 		return false
 	}
-}
-
-func registerObjectStorageProxy(server *kratoshttp.Server, prefix string, handler http.Handler) {
-	// Prefix must be registered first. Kratos uses StrictSlash, so placing the
-	// exact route first would redirect POST /bucket/ to GET /bucket.
-	server.HandlePrefix(prefix+"/", handler)
-	server.Handle(prefix, handler)
 }
 
 func registerHTTP(server *kratoshttp.Server, deps *Dependencies) {
@@ -140,12 +122,12 @@ func webRoute(handler http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// API prefix rewriting must not expose web routes through /api.
 		if isAPIRequest(r) {
-			localizedNotFoundHandler(w, r)
+			notFoundHandler(w, r)
 			return
 		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")
-			localizedMethodNotAllowedHandler(w, r)
+			methodNotAllowedHandler(w, r)
 			return
 		}
 		handler.ServeHTTP(w, r)

@@ -11,6 +11,7 @@ import (
 	"github.com/go-kratos/kratos/v3"
 	"github.com/yvvlee/kirby/server/internal/auth"
 	"github.com/yvvlee/kirby/server/internal/conf"
+	"github.com/yvvlee/kirby/server/internal/httputil"
 	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/logic"
 	"github.com/yvvlee/kirby/server/internal/permission"
@@ -26,33 +27,32 @@ func wireServer(ctx context.Context, webRoot string, version server.ApplicationV
 	if err != nil {
 		return nil, nil, err
 	}
-	databaseConfig := &config.Database
 	logger, err := infra.NewLogger(config)
 	if err != nil {
 		cleanup()
 		return nil, nil, err
 	}
-	db, cleanup2, err := infra.NewDB(ctx, databaseConfig, logger)
+	redisConfig := &config.Redis
+	client, cleanup2, err := infra.NewRedisClient(ctx, redisConfig, logger)
 	if err != nil {
 		cleanup()
 		return nil, nil, err
 	}
-	projectInvitationRepositoryImpl := repository.NewProjectInvitationRepository(db)
-	projectMemberRepositoryImpl := repository.NewProjectMemberRepository(db)
-	applicationSettingsRepositoryImpl := repository.NewApplicationSettingsRepository(db)
-	projectRepositoryImpl := repository.NewProjectRepository(db)
-	projectInvitationService := service.NewProjectInvitationService(projectInvitationRepositoryImpl, projectMemberRepositoryImpl, applicationSettingsRepositoryImpl, db, projectRepositoryImpl)
-	redisConfig := &config.Redis
-	redis, cleanup3, err := infra.NewRedis(ctx, redisConfig, logger)
+	redisRateLimiter, err := infra.NewRedisRateLimiter(client, redisConfig)
 	if err != nil {
 		cleanup2()
 		cleanup()
 		return nil, nil, err
 	}
-	objectStorageConfig := &config.ObjectStorage
-	s3Storage, err := infra.NewS3Storage(ctx, objectStorageConfig)
+	clientIPResolver, err := httputil.ProvideClientIPResolver(config)
 	if err != nil {
-		cleanup3()
+		cleanup2()
+		cleanup()
+		return nil, nil, err
+	}
+	databaseConfig := &config.Database
+	db, cleanup3, err := infra.NewDB(ctx, databaseConfig, logger)
+	if err != nil {
 		cleanup2()
 		cleanup()
 		return nil, nil, err
@@ -72,6 +72,7 @@ func wireServer(ctx context.Context, webRoot string, version server.ApplicationV
 		return nil, nil, err
 	}
 	userRepositoryImpl := repository.NewUserRepository(db)
+	projectRepositoryImpl := repository.NewProjectRepository(db)
 	projectAPIKeyRepositoryImpl := repository.NewProjectAPIKeyRepository(db)
 	apikeyManager, err := auth.ProvideCredentialManager(applicationSecrets)
 	if err != nil {
@@ -81,10 +82,25 @@ func wireServer(ctx context.Context, webRoot string, version server.ApplicationV
 		return nil, nil, err
 	}
 	permissionRepositoryImpl := repository.NewPermissionRepository(db)
-	resolver := permission.NewResolver(permissionRepositoryImpl, redis)
+	resolver := permission.NewResolver(permissionRepositoryImpl)
 	auditLogRepositoryImpl := repository.NewAuditLogRepository(db)
-	apiKeyLogic := logic.NewAPIKeyLogic(projectRepositoryImpl, projectAPIKeyRepositoryImpl, apikeyManager, resolver, auditLogRepositoryImpl, db)
+	redisCache, err := infra.NewRedisCache(client, redisConfig)
+	if err != nil {
+		cleanup3()
+		cleanup2()
+		cleanup()
+		return nil, nil, err
+	}
+	apiKeyLogic := logic.NewAPIKeyLogic(projectRepositoryImpl, projectAPIKeyRepositoryImpl, apikeyManager, resolver, auditLogRepositoryImpl, db, redisCache)
 	apiKeyService := service.NewAPIKeyService(apiKeyLogic)
+	objectStorageConfig := &config.ObjectStorage
+	s3Storage, err := infra.NewS3Storage(ctx, objectStorageConfig)
+	if err != nil {
+		cleanup3()
+		cleanup2()
+		cleanup()
+		return nil, nil, err
+	}
 	assetLogic, err := logic.NewAssetLogic(s3Storage, resolver, projectRepositoryImpl)
 	if err != nil {
 		cleanup3()
@@ -92,39 +108,22 @@ func wireServer(ctx context.Context, webRoot string, version server.ApplicationV
 		cleanup()
 		return nil, nil, err
 	}
-	assetService, err := service.NewAssetService(config, assetLogic)
-	if err != nil {
-		cleanup3()
-		cleanup2()
-		cleanup()
-		return nil, nil, err
-	}
+	assetService := service.NewAssetService(assetLogic)
 	refreshTokenRepositoryImpl := repository.NewRefreshTokenRepository(db)
-	argon2Hasher := auth.ProvidePasswordHasher()
+	bcryptHasher := auth.ProvidePasswordHasher()
+	applicationSettingsRepositoryImpl := repository.NewApplicationSettingsRepository(db)
 	environmentRepositoryImpl := repository.NewEnvironmentRepository(db)
-	authLogic, err := logic.NewAuthLogic(config, userRepositoryImpl, refreshTokenRepositoryImpl, redis, db, argon2Hasher, manager, applicationSettingsRepositoryImpl, environmentRepositoryImpl)
+	authLogic, err := logic.NewAuthLogic(config, userRepositoryImpl, refreshTokenRepositoryImpl, redisRateLimiter, db, bcryptHasher, manager, applicationSettingsRepositoryImpl, environmentRepositoryImpl)
 	if err != nil {
 		cleanup3()
 		cleanup2()
 		cleanup()
 		return nil, nil, err
 	}
-	authService, err := service.NewAuthService(config, authLogic)
-	if err != nil {
-		cleanup3()
-		cleanup2()
-		cleanup()
-		return nil, nil, err
-	}
+	authService := service.NewAuthService(clientIPResolver, authLogic)
 	setupRepositoryImpl := repository.NewSetupRepository(db)
-	setupLogic := logic.NewSetupLogic(setupRepositoryImpl, argon2Hasher, db, userRepositoryImpl)
-	setupService, err := service.NewSetupService(config, setupLogic)
-	if err != nil {
-		cleanup3()
-		cleanup2()
-		cleanup()
-		return nil, nil, err
-	}
+	setupLogic := logic.NewSetupLogic(setupRepositoryImpl, bcryptHasher, db, userRepositoryImpl)
+	setupService := service.NewSetupService(setupLogic)
 	configRepositoryImpl := repository.NewConfigRepository(db)
 	structureRepositoryImpl := repository.NewStructureRepository(db)
 	configEnumRepositoryImpl := repository.NewConfigEnumRepository(db)
@@ -134,14 +133,20 @@ func wireServer(ctx context.Context, webRoot string, version server.ApplicationV
 	enumLogic := logic.NewEnumLogic(configEnumRepositoryImpl, configRepositoryImpl, structureRepositoryImpl, resolver, auditLogRepositoryImpl, db)
 	enumService := service.NewEnumService(enumLogic)
 	environmentPermissionRepositoryImpl := repository.NewEnvironmentPermissionRepository(db)
+	projectMemberRepositoryImpl := repository.NewProjectMemberRepository(db)
 	environmentLogic := logic.NewEnvironmentLogic(auditLogRepositoryImpl, environmentPermissionRepositoryImpl, environmentRepositoryImpl, userRepositoryImpl, resolver, db, projectMemberRepositoryImpl)
 	environmentService := service.NewEnvironmentService(environmentLogic)
 	environmentPermissionLogic := logic.NewEnvironmentPermissionLogic(environmentPermissionRepositoryImpl, environmentRepositoryImpl, projectMemberRepositoryImpl, db, projectRepositoryImpl)
 	environmentPermissionService := service.NewEnvironmentPermissionService(environmentPermissionLogic)
+	projectInvitationRepositoryImpl := repository.NewProjectInvitationRepository(db)
 	importRecordRepositoryImpl := repository.NewImportRecordRepository(db)
-	projectLogic := logic.NewProjectLogicWithMembers(projectRepositoryImpl, resolver, auditLogRepositoryImpl, db, projectMemberRepositoryImpl, configRepositoryImpl, structureRepositoryImpl, configEnumRepositoryImpl, snapshotRepositoryImpl, environmentRepositoryImpl, environmentPermissionRepositoryImpl, projectAPIKeyRepositoryImpl, projectInvitationRepositoryImpl, importRecordRepositoryImpl)
+	projectLogic := logic.NewProjectLogic(projectRepositoryImpl, resolver, auditLogRepositoryImpl, db, projectMemberRepositoryImpl, configRepositoryImpl, structureRepositoryImpl, configEnumRepositoryImpl, snapshotRepositoryImpl, environmentRepositoryImpl, environmentPermissionRepositoryImpl, projectAPIKeyRepositoryImpl, projectInvitationRepositoryImpl, importRecordRepositoryImpl)
 	projectService := service.NewProjectService(projectLogic)
-	runtimeLogic := logic.NewRuntimeLogic(projectAPIKeyRepositoryImpl, apikeyManager, db, redis, projectRepositoryImpl, configRepositoryImpl, snapshotRepositoryImpl)
+	projectInvitationLogic := logic.NewProjectInvitationLogic(projectInvitationRepositoryImpl, projectMemberRepositoryImpl, applicationSettingsRepositoryImpl, db, projectRepositoryImpl)
+	projectInvitationService := service.NewProjectInvitationService(projectInvitationLogic)
+	projectMemberLogic := logic.NewProjectMemberLogic(projectMemberRepositoryImpl, userRepositoryImpl, db, projectRepositoryImpl)
+	projectMemberService := service.NewProjectMemberService(projectMemberLogic)
+	runtimeLogic := logic.NewRuntimeLogic(projectAPIKeyRepositoryImpl, apikeyManager, db, redisCache, projectRepositoryImpl, configRepositoryImpl, snapshotRepositoryImpl)
 	publishLogic := logic.NewPublishLogic(configRepositoryImpl, structureRepositoryImpl, configEnumRepositoryImpl, snapshotRepositoryImpl, resolver, auditLogRepositoryImpl, db, runtimeLogic, logger)
 	publishService := service.NewPublishService(publishLogic)
 	runtimeService := service.NewRuntimeService(runtimeLogic, logger)
@@ -155,18 +160,15 @@ func wireServer(ctx context.Context, webRoot string, version server.ApplicationV
 	importService := service.NewImportService(importLogic)
 	transferService := service.NewTransferService(exportService, importService)
 	accountChanges := logic.NewAccountChanges(userRepositoryImpl, refreshTokenRepositoryImpl, db)
-	userLogic := logic.NewUserLogic(auditLogRepositoryImpl, userRepositoryImpl, resolver, argon2Hasher, db, accountChanges)
+	userLogic := logic.NewUserLogic(auditLogRepositoryImpl, userRepositoryImpl, resolver, bcryptHasher, db, accountChanges)
 	userService := service.NewUserService(userLogic)
-	systemSettingsLogic := logic.NewSystemSettingsLogic(applicationSettingsRepositoryImpl, resolver)
+	systemSettingsLogic := logic.NewSystemSettingsLogic(applicationSettingsRepositoryImpl, resolver, db)
 	systemSettingsService := service.NewSystemSettingsService(systemSettingsLogic)
-	projectMemberLogic := logic.NewProjectMemberLogic(projectMemberRepositoryImpl, userRepositoryImpl, db, projectRepositoryImpl)
-	projectMemberService := service.NewProjectMemberService(projectMemberLogic)
 	dependencies := &server.Dependencies{
-		ProjectInvitations:     projectInvitationService,
 		Config:                 config,
 		Logger:                 logger,
-		Cache:                  redis,
-		Object:                 s3Storage,
+		RateLimiter:            redisRateLimiter,
+		ClientIPs:              clientIPResolver,
 		Tokens:                 manager,
 		Users:                  userRepositoryImpl,
 		APIKeys:                apiKeyService,
@@ -178,6 +180,8 @@ func wireServer(ctx context.Context, webRoot string, version server.ApplicationV
 		Environments:           environmentService,
 		EnvironmentPermissions: environmentPermissionService,
 		Projects:               projectService,
+		ProjectInvitations:     projectInvitationService,
+		ProjectMembers:         projectMemberService,
 		Publications:           publishService,
 		Runtime:                runtimeService,
 		Snapshots:              snapshotService,
@@ -185,7 +189,6 @@ func wireServer(ctx context.Context, webRoot string, version server.ApplicationV
 		Transfers:              transferService,
 		UsersService:           userService,
 		SystemSettings:         systemSettingsService,
-		ProjectMembers:         projectMemberService,
 	}
 	handler, cleanup4, err := server.NewWebHandler(webRoot)
 	if err != nil {
@@ -229,10 +232,10 @@ func wireAdminPasswordReset(ctx context.Context) (*adminPasswordReset, func(), e
 	userRepositoryImpl := repository.NewUserRepository(db)
 	refreshTokenRepositoryImpl := repository.NewRefreshTokenRepository(db)
 	accountChanges := logic.NewAccountChanges(userRepositoryImpl, refreshTokenRepositoryImpl, db)
-	argon2Hasher := auth.ProvidePasswordHasher()
+	bcryptHasher := auth.ProvidePasswordHasher()
 	mainAdminPasswordReset := &adminPasswordReset{
 		Accounts: accountChanges,
-		Hasher:   argon2Hasher,
+		Hasher:   bcryptHasher,
 		Logger:   logger,
 	}
 	return mainAdminPasswordReset, func() {

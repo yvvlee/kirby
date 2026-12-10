@@ -1,8 +1,8 @@
 package entity
 
 import (
-	commonv1 "github.com/yvvlee/kirby/server/api/common"
 	"github.com/yvvlee/kirby/server/internal/permission"
+	commonv1 "github.com/yvvlee/kirby/server/proto/common"
 )
 
 // CreateEnumParam 创建枚举入参

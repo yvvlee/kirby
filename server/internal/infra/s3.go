@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"mime"
 	"net/http"
@@ -14,8 +15,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"uuid"
 
-	"github.com/google/uuid"
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
 
@@ -299,7 +300,7 @@ func (s *S3Storage) PresignUpload(ctx context.Context, input PresignUploadInput)
 		URL:        uploadURL.String(),
 		Method:     UploadMethodPost,
 		Headers:    map[string]string{},
-		FormFields: cloneStringMap(formFields),
+		FormFields: maps.Clone(formFields),
 		ExpiresAt:  expiresAt,
 	}, nil
 }
@@ -428,20 +429,8 @@ func (s *S3Storage) DeleteIncomplete(ctx context.Context, key string) error {
 	return nil
 }
 
-// Close is present for uniform provider shutdown. minio.Client owns no
-// closeable background connection pool.
-//
-// Parameters: none.
-// Returns: nil after cleanup.
-// Throws: none.
-func (*S3Storage) Close() error { return nil }
-
 func (s *S3Storage) publicURL(key string) string {
 	publicURL := s.publicBaseURL
-	if publicURL.Host == "" {
-		publicURL.Path = path.Join("/", s.bucket, key)
-		return publicURL.String()
-	}
 	publicURL.Path = path.Join(publicURL.Path, key)
 	return publicURL.String()
 }
@@ -455,14 +444,6 @@ func metadataValue(metadata map[string]string, name string) string {
 		}
 	}
 	return ""
-}
-
-func cloneStringMap(input map[string]string) map[string]string {
-	result := make(map[string]string, len(input))
-	for key, value := range input {
-		result[key] = value
-	}
-	return result
 }
 
 func safeS3Error(operation string, err error) error {

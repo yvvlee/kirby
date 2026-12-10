@@ -9,18 +9,17 @@ import (
 	"fmt"
 	"log/slog"
 	"sort"
-	"strconv"
 
 	"github.com/samber/lo"
 	"google.golang.org/protobuf/proto"
 
-	commonv1 "github.com/yvvlee/kirby/server/api/common"
 	"github.com/yvvlee/kirby/server/internal/converter"
 	"github.com/yvvlee/kirby/server/internal/entity"
 	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
+	commonv1 "github.com/yvvlee/kirby/server/proto/common"
 )
 
 type ConflictStrategy = entity.ConflictStrategy
@@ -259,21 +258,21 @@ func (l *ImportLogic) prepareImport(ctx context.Context, actor permission.Actor,
 	if err != nil {
 		return nil, err
 	}
-	tagsJSON, err := converter.EncodeTags(param.Tags)
-	if err != nil {
-		return nil, err
+	tags := param.Tags
+	if tags == nil {
+		tags = []commonv1.Snapshot_Tag{}
 	}
 	return &importTarget{
 		config: config,
 		snapshot: &model.Snapshot{
-			Status:      model.SnapshotStatusUnreleased,
+			Status:      commonv1.Snapshot_UNRELEASED,
 			IsUsing:     false,
 			ProjectID:   config.ProjectID,
 			ConfigID:    config.ID,
 			ConfigKey:   config.Key,
 			Description: param.Description,
 			Content:     content,
-			TagsJSON:    tagsJSON,
+			Tags:        tags,
 			Meta: model.Meta{
 				CreatedBy: actor.UserID,
 				UpdatedBy: actor.UserID,
@@ -326,10 +325,11 @@ func (l *ImportLogic) completeImport(
 	if err := selectSnapshot(ctx, l.snapshots, snapshot, actor.UserID); err != nil {
 		return err
 	}
-	resultJSON := fmt.Sprintf(`{"target_snapshot_id":%d}`, snapshot.ID)
 	record.Status = model.ImportStatusSucceeded
 	record.TargetSnapshotID = &snapshot.ID
-	record.ResultJSON = &resultJSON
+	record.Result = &model.ImportResult{
+		TargetSnapshotID: snapshot.ID,
+	}
 	if err := writeModel("import record", l.imports.Update, ctx, record); err != nil {
 		return err
 	}
@@ -353,10 +353,6 @@ func (l *ImportLogic) writeConfig(
 	source *entity.ConfigSnapshot,
 ) (*model.Config, error) {
 	txctx := ctx
-	typeJSON, err := converter.EncodeFieldType(source.Config.Type)
-	if err != nil {
-		return nil, err
-	}
 	if param.ConflictStrategy == StrategyFail {
 		item := &model.Config{
 			EnvironmentID: param.TargetEnvironmentID,
@@ -364,7 +360,7 @@ func (l *ImportLogic) writeConfig(
 			Key:           source.Config.Key,
 			Description:   source.Config.Description,
 			IsArray:       source.Config.IsArray,
-			TypeJSON:      typeJSON,
+			Type:          source.Config.Type,
 			Value:         source.Config.Value,
 			Meta: model.Meta{
 				CreatedBy: actorID,
@@ -388,7 +384,7 @@ func (l *ImportLogic) writeConfig(
 	}
 	target.Description = source.Config.Description
 	target.IsArray = source.Config.IsArray
-	target.TypeJSON = typeJSON
+	target.Type = source.Config.Type
 	target.Value = source.Config.Value
 	target.UpdatedBy = actorID
 	if err := writeModel("config", l.configs.Update, txctx, target); err != nil {
@@ -438,16 +434,16 @@ func validateAndHash(param *entity.ImportSnapshotParam) ([sha256.Size]byte, []co
 func resourceModels(content *entity.ConfigSnapshot, configID, actorID int64) ([]*model.Structure, []*model.ConfigEnum, error) {
 	structures := make([]*model.Structure, 0, len(content.Structures))
 	for _, item := range content.Structures {
-		fields, err := converter.EncodeFields(item.Fields)
-		if err != nil {
-			return nil, nil, err
+		fields := item.Fields
+		if fields == nil {
+			fields = []*commonv1.Field{}
 		}
 		structures = append(structures, &model.Structure{
 			ConfigID:    configID,
 			Key:         item.Key,
 			Name:        item.Name,
 			Description: item.Description,
-			FieldsJSON:  fields,
+			Fields:      fields,
 			Meta: model.Meta{
 				CreatedBy: actorID,
 				UpdatedBy: actorID,
@@ -456,16 +452,16 @@ func resourceModels(content *entity.ConfigSnapshot, configID, actorID int64) ([]
 	}
 	enums := make([]*model.ConfigEnum, 0, len(content.Enums))
 	for _, item := range content.Enums {
-		values, err := converter.EncodeOptions(item.Values)
-		if err != nil {
-			return nil, nil, err
+		values := item.Values
+		if values == nil {
+			values = []*commonv1.SelectOption{}
 		}
 		enums = append(enums, &model.ConfigEnum{
 			ConfigID:    configID,
 			Key:         item.Key,
 			Name:        item.Name,
 			Description: item.Description,
-			ValuesJSON:  values,
+			Values:      values,
 			Meta: model.Meta{
 				CreatedBy: actorID,
 				UpdatedBy: actorID,
@@ -530,7 +526,6 @@ type cacheTarget struct {
 }
 
 func importAudit(actor permission.Actor, param *entity.ImportSnapshotParam, snapshotID int64) *model.AuditLog {
-	actorID := actor.UserID
 	details, _ := json.Marshal(struct {
 		SourceEnvironmentID int64 `json:"source_environment_id"`
 		SourceSnapshotID    int64 `json:"source_snapshot_id"`
@@ -541,14 +536,7 @@ func importAudit(actor permission.Actor, param *entity.ImportSnapshotParam, snap
 		param.TargetProjectID,
 	})
 	detailsJSON := string(details)
-	return &model.AuditLog{
-		EnvironmentID: &param.TargetEnvironmentID,
-		ActorUserID:   &actorID,
-		Action:        "snapshot.import",
-		ResourceType:  "snapshot",
-		ResourceID:    strconv.FormatInt(snapshotID, 10),
-		Result:        model.AuditResultSucceeded,
-		RequestID:     actor.RequestID,
-		DetailsJSON:   &detailsJSON,
-	}
+	entry := newScopedAuditLog(actor, param.TargetEnvironmentID, "snapshot.import", "snapshot", snapshotID)
+	entry.DetailsJSON = &detailsJSON
+	return entry
 }

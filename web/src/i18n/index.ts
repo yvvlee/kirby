@@ -1,4 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react'
+import { apiErrorMessages } from './api-errors'
 import { configCenterMessages } from './config-center'
 import { uiMessages } from './ui'
 
@@ -27,6 +28,7 @@ const coreMessages: Record<string, string> = {
 }
 const messages = {
   ...coreMessages,
+  ...apiErrorMessages,
   ...configCenterMessages,
   ...uiMessages,
 }

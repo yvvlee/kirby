@@ -35,20 +35,6 @@ func (m *MockAuthorizer) EXPECT() *MockAuthorizerMockRecorder {
 	return m.recorder
 }
 
-// Invalidate mocks base method.
-func (m *MockAuthorizer) Invalidate(ctx context.Context, userID, environmentID int64) error {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "Invalidate", ctx, userID, environmentID)
-	ret0, _ := ret[0].(error)
-	return ret0
-}
-
-// Invalidate indicates an expected call of Invalidate.
-func (mr *MockAuthorizerMockRecorder) Invalidate(ctx, userID, environmentID any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Invalidate", reflect.TypeOf((*MockAuthorizer)(nil).Invalidate), ctx, userID, environmentID)
-}
-
 // Require mocks base method.
 func (m *MockAuthorizer) Require(ctx context.Context, userID, environmentID int64, required ...string) error {
 	m.ctrl.T.Helper()

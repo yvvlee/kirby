@@ -34,7 +34,7 @@ object_storage:
     access_key: ${S3_ACCESS_KEY}
     secret_key: ${S3_SECRET_KEY}
     use_ssl: ${S3_USE_SSL:false}
-    public_base_url: ${S3_PUBLIC_BASE_URL:}
+    public_base_url: ${S3_PUBLIC_BASE_URL}
 
 log:
   level: info

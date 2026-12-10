@@ -19,11 +19,6 @@ type PermissionIdentity struct {
 	EnvironmentMember  bool
 }
 
-type PermissionAssignment struct {
-	UserID        int64
-	EnvironmentID int64
-}
-
 type PermissionRepository interface {
 	Identity(ctx context.Context, userID, environmentID int64) (PermissionIdentity, error)
 	SystemAdmin(ctx context.Context, userID int64) (bool, error)
@@ -71,7 +66,7 @@ func (r *PermissionRepositoryImpl) Identity(ctx context.Context, userID, environ
 		identity.EnvironmentVersion = environment.Version
 		identity.EnvironmentEnabled = environment.Enabled
 	}
-	member, err := r.Engine().Query[*model.ProjectMember]().From("project_members pm").Select("pm.*").
+	member, err := r.QueryStmt().From("project_members pm").Select("pm.*").
 		InnerJoin("environments e ON e.project_id = pm.project_id").
 		Where(builder.Eq{
 			"pm.user_id": userID,

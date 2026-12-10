@@ -8,12 +8,12 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 
-	commonv1 "github.com/yvvlee/kirby/server/api/common"
 	"github.com/yvvlee/kirby/server/internal/entity"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/permission/mock_permission"
 	"github.com/yvvlee/kirby/server/internal/repository/mock_repository"
+	commonv1 "github.com/yvvlee/kirby/server/proto/common"
 )
 
 type snapshotFixture struct {
@@ -54,8 +54,8 @@ func exportSnapshot(t *testing.T) *model.Snapshot {
 		ConfigID:  10,
 		ConfigKey: "feature",
 		Content:   content,
-		Status:    model.SnapshotStatusUnreleased,
-		TagsJSON:  "[]",
+		Status:    commonv1.Snapshot_UNRELEASED,
+		Tags:      []commonv1.Snapshot_Tag{},
 	}
 }
 

@@ -5,13 +5,13 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"uuid"
 
 	"github.com/yvvlee/kirby/server/internal/testutil/headertest"
 
 	kratosmiddleware "github.com/go-kratos/kratos/v3/middleware"
 	"github.com/go-kratos/kratos/v3/transport"
 	jwtlib "github.com/golang-jwt/jwt/v5"
-	"github.com/google/uuid"
 	"go.uber.org/mock/gomock"
 
 	authjwt "github.com/yvvlee/kirby/server/internal/auth/jwt"

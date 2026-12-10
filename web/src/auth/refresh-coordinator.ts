@@ -52,6 +52,19 @@ function requireRefreshToken(reply: unknown): string {
   return reply.accessToken
 }
 
+function extractRefreshToken(reply: unknown): string | undefined {
+  if (
+    typeof reply === 'object' &&
+    reply !== null &&
+    'refreshToken' in reply &&
+    typeof reply.refreshToken === 'string' &&
+    reply.refreshToken.length > 0
+  ) {
+    return reply.refreshToken
+  }
+  return undefined
+}
+
 function unchangedSince(snapshot: AccessTokenSnapshot): boolean {
   const current = getAccessTokenSnapshot()
   return (
@@ -132,13 +145,14 @@ export function refreshAccessTokenSession(
     .then(execute)
     .then((reply) => {
       const token = requireRefreshToken(reply)
+      const refreshToken = extractRefreshToken(reply)
       if (!unchangedSince(started)) {
         throw sessionChangedError()
       }
       if (started.token === null) {
-        startAccessTokenSession(token)
+        startAccessTokenSession(token, refreshToken)
       } else {
-        setAccessToken(token)
+        setAccessToken(token, refreshToken)
       }
       const result = Object.freeze({
         reply,

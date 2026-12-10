@@ -2,18 +2,16 @@ package logic
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/samber/lo"
 
-	adminv1 "github.com/yvvlee/kirby/server/api/admin"
-	commonv1 "github.com/yvvlee/kirby/server/api/common"
 	"github.com/yvvlee/kirby/server/internal/converter"
 	"github.com/yvvlee/kirby/server/internal/entity"
 	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
+	commonv1 "github.com/yvvlee/kirby/server/proto/common"
 )
 
 type ConfigLogic struct {
@@ -66,24 +64,23 @@ func (l *ConfigLogic) Create(ctx context.Context, param *entity.CreateConfigPara
 	if err := l.permissions.Require(ctx, actor.UserID, environmentID, permission.ConfigWrite); err != nil {
 		return nil, err
 	}
-	fieldType := &commonv1.Field_Type{Kind: &commonv1.Field_Type_BaseType{BaseType: commonv1.Field_STRING}}
-	typeJSON, err := converter.EncodeFieldType(fieldType)
-	if err != nil {
-		return nil, err
-	}
 	item := &model.Config{
 		EnvironmentID: environmentID,
 		ProjectID:     param.ProjectID,
 		Key:           param.Key,
 		Description:   param.Description,
-		TypeJSON:      typeJSON,
-		Value:         `""`,
+		Type: &commonv1.Field_Type{
+			Kind: &commonv1.Field_Type_BaseType{
+				BaseType: commonv1.Field_STRING,
+			},
+		},
+		Value: `""`,
 		Meta: model.Meta{
 			CreatedBy: actor.UserID,
 			UpdatedBy: actor.UserID,
 		},
 	}
-	err = l.transactions.TX(ctx, func(txctx context.Context) error {
+	err := l.transactions.TX(ctx, func(txctx context.Context) error {
 		scope, err := l.projects.LockByID(txctx, environmentID, param.ProjectID)
 		if err != nil {
 			return err
@@ -94,7 +91,7 @@ func (l *ConfigLogic) Create(ctx context.Context, param *entity.CreateConfigPara
 		if err := writeModel("config", l.configs.Insert, txctx, item); err != nil {
 			return err
 		}
-		_, err = l.audits.Insert(txctx, configAudit(actor, environmentID, "config.create", item.ID))
+		_, err = l.audits.Insert(txctx, newScopedAuditLog(actor, environmentID, "config.create", "config", item.ID))
 		return err
 	})
 	if err != nil {
@@ -116,11 +113,10 @@ func (l *ConfigLogic) Update(ctx context.Context, param *entity.UpdateConfigPara
 	if err := l.permissions.Require(ctx, actor.UserID, environmentID, permission.ConfigWrite, permission.ConfigRead); err != nil {
 		return nil, err
 	}
-	typeJSON, err := converter.EncodeFieldType(param.FieldType)
-	if err != nil {
+	if param.FieldType == nil {
 		return nil, entity.Invalid("invalid config type")
 	}
-	err = l.transactions.TX(ctx, func(txctx context.Context) error {
+	err := l.transactions.TX(ctx, func(txctx context.Context) error {
 		current, structures, enums, err := l.lockedResources(txctx, environmentID, param.ConfigID)
 		if err != nil {
 			return err
@@ -139,12 +135,12 @@ func (l *ConfigLogic) Update(ctx context.Context, param *entity.UpdateConfigPara
 		}
 		current.Description = param.Description
 		current.IsArray = param.IsArray
-		current.TypeJSON = typeJSON
+		current.Type = param.FieldType
 		current.UpdatedBy = actor.UserID
 		if err := writeModel("config", l.configs.Update, txctx, current); err != nil {
 			return err
 		}
-		_, err = l.audits.Insert(txctx, configAudit(actor, environmentID, "config.update", param.ConfigID))
+		_, err = l.audits.Insert(txctx, newScopedAuditLog(actor, environmentID, "config.update", "config", param.ConfigID))
 		return err
 	})
 	if err != nil {
@@ -195,7 +191,7 @@ func (l *ConfigLogic) UpdateValue(ctx context.Context, param *entity.UpdateConfi
 		if err := writeModel("config", l.configs.Update, txctx, current); err != nil {
 			return err
 		}
-		_, err = l.audits.Insert(txctx, configAudit(actor, environmentID, "config.value.update", param.ConfigID))
+		_, err = l.audits.Insert(txctx, newScopedAuditLog(actor, environmentID, "config.value.update", "config", param.ConfigID))
 		return err
 	})
 	if err != nil {
@@ -211,12 +207,14 @@ func (l *ConfigLogic) UpdateValue(ctx context.Context, param *entity.UpdateConfi
 	return converter.ConfigToProto(updated)
 }
 
+// ConfigListItem pairs a configuration with its release status.
+type ConfigListItem struct {
+	Config     *commonv1.Config
+	IsReleased bool
+}
+
 // List returns the resources visible in the selected scope.
-//
-// Parameters: ctx carries cancellation and transaction state; param carries the caller identity, scope, and the filter restricting the returned rows.
-// Returns: the authorized records with their release markers, or a permission, repository, or conversion error.
-// Throws: none.
-func (l *ConfigLogic) List(ctx context.Context, param *entity.ListConfigParam) ([]*adminv1.ListConfigItem, error) {
+func (l *ConfigLogic) List(ctx context.Context, param *entity.ListConfigParam) ([]ConfigListItem, error) {
 	environmentID := param.EnvironmentID
 	if err := l.permissions.Require(ctx, param.Actor.UserID, environmentID, permission.ConfigRead); err != nil {
 		return nil, err
@@ -246,13 +244,13 @@ func (l *ConfigLogic) List(ctx context.Context, param *entity.ListConfigParam) (
 			released[id] = true
 		}
 	}
-	result := make([]*adminv1.ListConfigItem, 0, len(items))
+	result := make([]ConfigListItem, 0, len(items))
 	for index := range items {
 		converted, err := converter.ConfigToProto(&items[index])
 		if err != nil {
 			return nil, err
 		}
-		result = append(result, &adminv1.ListConfigItem{
+		result = append(result, ConfigListItem{
 			Config:     converted,
 			IsReleased: released[items[index].ID],
 		})
@@ -293,7 +291,7 @@ func (l *ConfigLogic) Delete(ctx context.Context, actor permission.Actor, enviro
 		if err := deleteModel("config", l.configs.Delete, txctx, configID); err != nil {
 			return err
 		}
-		_, err = l.audits.Insert(txctx, configAudit(actor, environmentID, "config.delete", configID))
+		_, err = l.audits.Insert(txctx, newScopedAuditLog(actor, environmentID, "config.delete", "config", configID))
 		return err
 	})
 }
@@ -398,17 +396,4 @@ func (l *ConfigLogic) resources(
 		}
 	}
 	return structures, enums, nil
-}
-
-func configAudit(actor permission.Actor, environmentID int64, action string, resourceID int64) *model.AuditLog {
-	actorID := actor.UserID
-	return &model.AuditLog{
-		EnvironmentID: &environmentID,
-		ActorUserID:   &actorID,
-		Action:        action,
-		ResourceType:  "config",
-		ResourceID:    fmt.Sprintf("%d", resourceID),
-		Result:        model.AuditResultSucceeded,
-		RequestID:     actor.RequestID,
-	}
 }

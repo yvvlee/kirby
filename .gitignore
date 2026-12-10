@@ -39,3 +39,4 @@ tmp/
 
 # API Go sources are generated from Proto before every build.
 server/api/**/*.go
+server/proto/**/*.go

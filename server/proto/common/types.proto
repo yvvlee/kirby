@@ -4,7 +4,7 @@ package kirby.common.v1;
 
 import "validate/validate.proto";
 
-option go_package = "github.com/yvvlee/kirby/server/api/common;commonv1";
+option go_package = "github.com/yvvlee/kirby/server/proto/common;commonv1";
 
 // Requested page and page size.
 message PaginationRequest {

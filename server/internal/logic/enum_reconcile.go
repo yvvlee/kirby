@@ -49,7 +49,7 @@ func saveConfigEnumReplacement(ctx context.Context, repo repository.ConfigEnumRe
 	}
 	current.Name = item.Name
 	current.Description = item.Description
-	current.ValuesJSON = item.ValuesJSON
+	current.Values = item.Values
 	current.UpdatedBy = scope.actorID
 	if err := writeModel("enum", repo.Update, ctx, current); err != nil {
 		return err

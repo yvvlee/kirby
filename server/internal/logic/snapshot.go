@@ -2,16 +2,15 @@ package logic
 
 import (
 	"context"
-	"fmt"
 	"time"
 
-	commonv1 "github.com/yvvlee/kirby/server/api/common"
 	"github.com/yvvlee/kirby/server/internal/converter"
 	"github.com/yvvlee/kirby/server/internal/entity"
 	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
+	commonv1 "github.com/yvvlee/kirby/server/proto/common"
 )
 
 type SnapshotLogic struct {
@@ -64,23 +63,23 @@ func (l *SnapshotLogic) Create(ctx context.Context, param *entity.CreateSnapshot
 	if err := validateTags(param.Tags); err != nil {
 		return nil, err
 	}
-	tagsJSON, err := converter.EncodeTags(param.Tags)
-	if err != nil {
-		return nil, entity.Invalid("invalid snapshot tags")
+	tags := param.Tags
+	if tags == nil {
+		tags = []commonv1.Snapshot_Tag{}
 	}
 	item := &model.Snapshot{
-		Status:      model.SnapshotStatusUnreleased,
+		Status:      commonv1.Snapshot_UNRELEASED,
 		IsUsing:     false,
 		ProjectID:   param.ProjectID,
 		ConfigID:    param.ConfigID,
 		Description: param.Description,
-		TagsJSON:    tagsJSON,
+		Tags:        tags,
 		Meta: model.Meta{
 			CreatedBy: actor.UserID,
 			UpdatedBy: actor.UserID,
 		},
 	}
-	err = l.transactions.TX(ctx, func(txctx context.Context) error {
+	err := l.transactions.TX(ctx, func(txctx context.Context) error {
 		preview, err := l.lockedPreview(txctx, environmentID, param.ConfigID)
 		if err != nil {
 			return err
@@ -100,7 +99,7 @@ func (l *SnapshotLogic) Create(ctx context.Context, param *entity.CreateSnapshot
 		if err := selectSnapshot(txctx, l.snapshots, item, actor.UserID); err != nil {
 			return err
 		}
-		_, err = l.audits.Insert(txctx, snapshotAudit(actor, environmentID, "snapshot.create", item.ID))
+		_, err = l.audits.Insert(txctx, newScopedAuditLog(actor, environmentID, "snapshot.create", "snapshot", item.ID))
 		return err
 	})
 	if err != nil {
@@ -174,13 +173,13 @@ func (l *SnapshotLogic) Delete(ctx context.Context, actor permission.Actor, envi
 		if locked.IsUsing {
 			return entity.Conflict("current snapshot cannot be deleted")
 		}
-		if locked.Status == model.SnapshotStatusReleased {
+		if locked.Status == commonv1.Snapshot_RELEASED {
 			return entity.Conflict("released snapshot cannot be deleted")
 		}
 		if err := deleteModel("snapshot", l.snapshots.Delete, txctx, snapshotID); err != nil {
 			return err
 		}
-		_, err = l.audits.Insert(txctx, snapshotAudit(actor, environmentID, "snapshot.delete", snapshotID))
+		_, err = l.audits.Insert(txctx, newScopedAuditLog(actor, environmentID, "snapshot.delete", "snapshot", snapshotID))
 		return err
 	})
 }
@@ -278,7 +277,7 @@ func (l *SnapshotLogic) loadSnapshot(ctx context.Context, actor permission.Actor
 	if err := selectSnapshot(ctx, l.snapshots, target, actor.UserID); err != nil {
 		return err
 	}
-	_, err = l.audits.Insert(ctx, snapshotAudit(actor, environmentID, "snapshot.load", snapshotID))
+	_, err = l.audits.Insert(ctx, newScopedAuditLog(actor, environmentID, "snapshot.load", "snapshot", snapshotID))
 	return err
 }
 
@@ -301,14 +300,14 @@ func (l *SnapshotLogic) autoSave(
 		return nil
 	}
 	saved := &model.Snapshot{
-		Status:      model.SnapshotStatusUnreleased,
+		Status:      commonv1.Snapshot_UNRELEASED,
 		IsUsing:     false,
 		ProjectID:   current.ProjectID,
 		ConfigID:    current.ID,
 		ConfigKey:   current.Key,
 		Description: "AutoSave-" + time.Now().UTC().Format("20060102T150405.000000000Z"),
 		Content:     content,
-		TagsJSON:    "[]",
+		Tags:        []commonv1.Snapshot_Tag{},
 		Meta: model.Meta{
 			CreatedBy: actor.UserID,
 			UpdatedBy: actor.UserID,
@@ -317,7 +316,7 @@ func (l *SnapshotLogic) autoSave(
 	if err := writeModel("snapshot", l.snapshots.Insert, ctx, saved); err != nil {
 		return err
 	}
-	_, err = l.audits.Insert(ctx, snapshotAudit(actor, environmentID, "snapshot.autosave", saved.ID))
+	_, err = l.audits.Insert(ctx, newScopedAuditLog(actor, environmentID, "snapshot.autosave", "snapshot", saved.ID))
 	return err
 }
 
@@ -328,21 +327,11 @@ func (l *SnapshotLogic) restoreConfig(
 	current *model.Config,
 	content *entity.ConfigSnapshot,
 ) error {
-	typeJSON, err := converter.EncodeFieldType(content.Config.Type)
-	if err != nil {
-		return err
-	}
-	structures, err := snapshotStructures(content.Structures, current.ID, actor.UserID)
-	if err != nil {
-		return err
-	}
-	enums, err := snapshotEnums(content.Enums, current.ID, actor.UserID)
-	if err != nil {
-		return err
-	}
+	structures := snapshotStructures(content.Structures, current.ID, actor.UserID)
+	enums := snapshotEnums(content.Enums, current.ID, actor.UserID)
 	current.Description = content.Config.Description
 	current.IsArray = content.Config.IsArray
-	current.TypeJSON = typeJSON
+	current.Type = content.Config.Type
 	current.Value = content.Config.Value
 	current.UpdatedBy = actor.UserID
 	if err := writeModel("config", l.configs.Update, ctx, current); err != nil {
@@ -355,12 +344,14 @@ func (l *SnapshotLogic) restoreConfig(
 	}, structures); err != nil {
 		return err
 	}
-	err = reconcileConfigEnums(ctx, l.enums, replacementScope{
+	if err := reconcileConfigEnums(ctx, l.enums, replacementScope{
 		environmentID: environmentID,
 		configID:      current.ID,
 		actorID:       actor.UserID,
-	}, enums)
-	return err
+	}, enums); err != nil {
+		return err
+	}
+	return nil
 }
 
 // Current returns the snapshot currently selected for the configuration.
@@ -512,48 +503,48 @@ func validateSnapshotContent(content *entity.ConfigSnapshot, current *model.Conf
 	return schema.ValidateConfig(content.Config)
 }
 
-func snapshotStructures(items []*commonv1.Structure, configID, actorID int64) ([]*model.Structure, error) {
+func snapshotStructures(items []*commonv1.Structure, configID, actorID int64) []*model.Structure {
 	result := make([]*model.Structure, 0, len(items))
 	for _, item := range items {
-		fieldsJSON, err := converter.EncodeFields(item.Fields)
-		if err != nil {
-			return nil, err
+		fields := item.Fields
+		if fields == nil {
+			fields = []*commonv1.Field{}
 		}
 		result = append(result, &model.Structure{
 			ConfigID:    configID,
 			Key:         item.Key,
 			Name:        item.Name,
 			Description: item.Description,
-			FieldsJSON:  fieldsJSON,
+			Fields:      fields,
 			Meta: model.Meta{
 				CreatedBy: actorID,
 				UpdatedBy: actorID,
 			},
 		})
 	}
-	return result, nil
+	return result
 }
 
-func snapshotEnums(items []*commonv1.ConfigEnum, configID, actorID int64) ([]*model.ConfigEnum, error) {
+func snapshotEnums(items []*commonv1.ConfigEnum, configID, actorID int64) []*model.ConfigEnum {
 	result := make([]*model.ConfigEnum, 0, len(items))
 	for _, item := range items {
-		valuesJSON, err := converter.EncodeOptions(item.Values)
-		if err != nil {
-			return nil, err
+		values := item.Values
+		if values == nil {
+			values = []*commonv1.SelectOption{}
 		}
 		result = append(result, &model.ConfigEnum{
 			ConfigID:    configID,
 			Key:         item.Key,
 			Name:        item.Name,
 			Description: item.Description,
-			ValuesJSON:  valuesJSON,
+			Values:      values,
 			Meta: model.Meta{
 				CreatedBy: actorID,
 				UpdatedBy: actorID,
 			},
 		})
 	}
-	return result, nil
+	return result
 }
 
 func validateTags(tags []commonv1.Snapshot_Tag) error {
@@ -568,17 +559,4 @@ func validateTags(tags []commonv1.Snapshot_Tag) error {
 		seen[tag] = struct{}{}
 	}
 	return nil
-}
-
-func snapshotAudit(actor permission.Actor, environmentID int64, action string, resourceID int64) *model.AuditLog {
-	actorID := actor.UserID
-	return &model.AuditLog{
-		EnvironmentID: &environmentID,
-		ActorUserID:   &actorID,
-		Action:        action,
-		ResourceType:  "snapshot",
-		ResourceID:    fmt.Sprintf("%d", resourceID),
-		Result:        model.AuditResultSucceeded,
-		RequestID:     actor.RequestID,
-	}
 }

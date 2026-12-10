@@ -3,8 +3,8 @@ package converter
 import (
 	"fmt"
 
-	commonv1 "github.com/yvvlee/kirby/server/api/common"
 	"github.com/yvvlee/kirby/server/internal/model"
+	commonv1 "github.com/yvvlee/kirby/server/proto/common"
 )
 
 // ConfigToProto converts persisted data to an API message without hiding conversion errors.
@@ -17,9 +17,8 @@ func ConfigToProto(item *model.Config) (*commonv1.Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	fieldType, err := DecodeFieldType(item.TypeJSON)
-	if err != nil {
-		return nil, err
+	if item.Type == nil {
+		return nil, fmt.Errorf("config type is nil")
 	}
 	if item.RuntimeVersion < 0 {
 		return nil, fmt.Errorf("invalid runtime version")
@@ -30,7 +29,7 @@ func ConfigToProto(item *model.Config) (*commonv1.Config, error) {
 		Key:            item.Key,
 		Description:    item.Description,
 		IsArray:        item.IsArray,
-		Type:           fieldType,
+		Type:           item.Type,
 		Value:          item.Value,
 		RuntimeVersion: uint64(item.RuntimeVersion),
 		CreatedBy:      formatActor(item.CreatedBy),

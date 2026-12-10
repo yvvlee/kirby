@@ -27,8 +27,7 @@ func scanConfig(source config.Config, target *Config) error {
 }
 
 func convertConfigFields(values map[string]any, schema reflect.Type, prefix string) error {
-	for index := range schema.NumField() {
-		field := schema.Field(index)
+	for field := range schema.Fields() {
 		key := field.Tag.Get("json")
 		value, exists := values[key]
 		if !exists {

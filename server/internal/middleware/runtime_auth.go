@@ -9,7 +9,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/metadata"
 
-	errorsv1 "github.com/yvvlee/kirby/server/api/errors"
+	errorsv1 "github.com/yvvlee/kirby/server/proto/errors"
 )
 
 const (
@@ -30,11 +30,11 @@ func HTTPAPIKey(next kratosmiddleware.Handler) kratosmiddleware.Handler {
 	return func(ctx context.Context, request any) (any, error) {
 		serverTransport, ok := transport.FromServerContext(ctx)
 		if !ok {
-			return nil, errorsv1.ErrorUnauthorized("API key authentication failed")
+			return nil, errorsv1.ErrorAPIKeyAuthFailed("API key authentication failed")
 		}
 		credential := serverTransport.RequestHeader().Get(HTTPHeader)
 		if strings.TrimSpace(credential) == "" {
-			return nil, errorsv1.ErrorUnauthorized("API key authentication failed")
+			return nil, errorsv1.ErrorAPIKeyAuthFailed("API key authentication failed")
 		}
 		return next(context.WithValue(ctx, credentialKey{}, credential), request)
 	}
@@ -51,7 +51,7 @@ func UnaryAPIKey(ctx context.Context, request any, info *grpc.UnaryServerInfo, h
 	}
 	values := metadata.ValueFromIncomingContext(ctx, GRPCMetadata)
 	if len(values) != 1 || strings.TrimSpace(values[0]) == "" {
-		return nil, errorsv1.ErrorUnauthorized("API key authentication failed")
+		return nil, errorsv1.ErrorAPIKeyAuthFailed("API key authentication failed")
 	}
 	return handler(context.WithValue(ctx, credentialKey{}, values[0]), request)
 }

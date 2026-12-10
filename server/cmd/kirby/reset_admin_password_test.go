@@ -12,7 +12,8 @@ import (
 func TestRandomAdminPassword(t *testing.T) {
 	seen := make(map[string]bool)
 	for range 100 {
-		value := randomAdminPassword()
+		value, err := randomAdminPassword()
+		require.NoError(t, err)
 		require.Len(t, value, 24)
 		require.NoError(t, passwordpolicy.Validate(value))
 		require.False(t, seen[value])

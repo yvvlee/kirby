@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	commonv1 "github.com/yvvlee/kirby/server/api/common"
 	"github.com/yvvlee/kirby/server/internal/auth/password"
 	"github.com/yvvlee/kirby/server/internal/converter"
 	"github.com/yvvlee/kirby/server/internal/entity"
@@ -12,6 +11,7 @@ import (
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
+	commonv1 "github.com/yvvlee/kirby/server/proto/common"
 )
 
 type UserLogic struct {
@@ -198,21 +198,8 @@ func (l *UserLogic) UpdateStatus(ctx context.Context, param *entity.UpdateUserSt
 	return converter.UserToProto(updated)
 }
 
-func userAudit(actor permission.Actor, action string) *model.AuditLog {
-	actorID := actor.UserID
-	return &model.AuditLog{
-		ActorUserID:  &actorID,
-		Action:       action,
-		ResourceType: "user",
-		Result:       model.AuditResultSucceeded,
-		RequestID:    actor.RequestID,
-	}
-}
-
 // recordUserAudit is called inside the same transaction as the account change.
 func (l *UserLogic) recordUserAudit(ctx context.Context, actor permission.Actor, action string, userID int64) error {
-	audit := userAudit(actor, action)
-	audit.ResourceID = fmt.Sprintf("%d", userID)
-	_, err := l.audits.Insert(ctx, audit)
+	_, err := l.audits.Insert(ctx, newAuditLog(actor, action, "user", userID))
 	return err
 }

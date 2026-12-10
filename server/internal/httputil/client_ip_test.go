@@ -1,4 +1,4 @@
-package middleware
+package httputil
 
 import (
 	"fmt"

@@ -10,21 +10,24 @@ const (
 	ImportStatusFailed    ImportStatus = "failed"
 )
 
+type ImportResult struct {
+	TargetSnapshotID int64 `json:"target_snapshot_id"`
+}
+
 type ImportRecord struct {
 	lorm.UnimplementedTable `lorm:"import_records"`
 	WorkflowMeta
-	UserID              int64        `lorm:"user_id"`
-	SourceEnvironmentID int64        `lorm:"source_environment_id"`
-	TargetEnvironmentID int64        `lorm:"target_environment_id"`
-	SourceSnapshotID    int64        `lorm:"source_snapshot_id"`
-	TargetProjectID     int64        `lorm:"target_project_id"`
-	TargetSnapshotID    *int64       `lorm:"target_snapshot_id"`
-	IdempotencyKey      string       `lorm:"idempotency_key"`
-	RequestHash         []byte       `lorm:"request_hash"`
-	Status              ImportStatus `lorm:"status"`
-	// JSON columns contain encoded documents; keep their text without encoding a second time.
-	ResultJSON   *string `lorm:"result_json"`
-	ErrorMessage string  `lorm:"error_message"`
+	UserID              int64         `lorm:"user_id"`
+	SourceEnvironmentID int64         `lorm:"source_environment_id"`
+	TargetEnvironmentID int64         `lorm:"target_environment_id"`
+	SourceSnapshotID    int64         `lorm:"source_snapshot_id"`
+	TargetProjectID     int64         `lorm:"target_project_id"`
+	TargetSnapshotID    *int64        `lorm:"target_snapshot_id"`
+	IdempotencyKey      string        `lorm:"idempotency_key"`
+	RequestHash         []byte        `lorm:"request_hash"`
+	Status              ImportStatus  `lorm:"status"`
+	Result              *ImportResult `lorm:"result_json,json"`
+	ErrorMessage        string        `lorm:"error_message"`
 }
 
 type AuditResult string

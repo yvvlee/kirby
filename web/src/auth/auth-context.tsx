@@ -20,6 +20,7 @@ import {
   clearAccessToken,
   getAccessToken,
   getAccessTokenSnapshot,
+  getRefreshToken,
   onSessionExpired,
   startAccessTokenSession,
 } from './token'
@@ -66,7 +67,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     setError(null)
     try {
       const reply = requireAuthenticationReply(await loginRequest(credentials))
-      startAccessTokenSession(reply.accessToken)
+      startAccessTokenSession(reply.accessToken, reply.refreshToken)
       setUser(reply.user)
       setInitialized(true)
     } catch (error: unknown) {
@@ -81,7 +82,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
   const logout = useCallback(async () => {
     const accessToken = getAccessToken()
-    const request = logoutRequest(accessToken)
+    const refreshToken = getRefreshToken()
+    const request = logoutRequest(accessToken, refreshToken)
     clearAccessToken()
     setUser(null)
     setInitialized(true)

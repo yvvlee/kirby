@@ -7,7 +7,6 @@ import (
 
 	"go.uber.org/mock/gomock"
 
-	adminv1 "github.com/yvvlee/kirby/server/api/admin"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository/mock_repository"
@@ -56,7 +55,7 @@ func TestMatrixProjectBoundaryAndReplacement(t *testing.T) {
 	}
 	members.projectID = 7
 	for _, points := range [][]string{{"READ", "WRITE"}, {}, {"WRITE"}} {
-		result, err := logic.Update(context.Background(), permission.Actor{UserID: 1}, 2, []*adminv1.EnvironmentPermissionRole{
+		result, err := logic.Update(context.Background(), permission.Actor{UserID: 1}, 2, []EnvironmentPermissionRole{
 			{
 				Role:        "MEMBER",
 				Permissions: points,
@@ -77,7 +76,7 @@ func (state *matrixEnvironmentsFixture) configure(t *testing.T, m *mock_reposito
 	m.EXPECT().Get(gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, any) (*model.Environment, error) {
 		return &model.Environment{ProjectID: 7}, nil
 	}).AnyTimes()
-	m.EXPECT().LockByID(gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, int64) (*model.Environment, error) {
+	m.EXPECT().Lock(gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, any) (*model.Environment, error) {
 		return &model.Environment{ProjectID: 7}, nil
 	}).AnyTimes()
 	m.EXPECT().Update(gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, *model.Environment) (int64, error) {

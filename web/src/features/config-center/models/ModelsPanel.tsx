@@ -290,10 +290,10 @@ export default function ModelsPanel({ projectId, configId, enums = [], onChanged
                           <Tooltip title={t('下移字段')}><Button aria-label={t('下移字段')} icon={<ArrowDownOutlined />} disabled={index === fields.length - 1} onClick={() => move(index, index + 1)} /></Tooltip>
                         </Space.Compact>
                       </div>
-                      <Form.Item name={[field.name, 'key']} rules={[{ required: true, message: t('请输入字段标识') }]}><Input placeholder={t('字段标识')} autoComplete="off" /></Form.Item>
-                      <Form.Item name={[field.name, 'name']} rules={[{ required: true, message: t('请输入字段名称') }]}><Input placeholder={t('字段名称')} autoComplete="off" /></Form.Item>
+                      <Form.Item name={[field.name, 'key']} rules={[{ required: true, message: t('请输入字段标识') }, { max: 64, message: t('字段标识最多 64 个字符') }, { pattern: /^[A-Za-z][A-Za-z0-9]*$/, message: t('字段标识只能包含字母和数字，且以字母开头') }]}><Input maxLength={64} placeholder={t('字段标识')} autoComplete="off" /></Form.Item>
+                      <Form.Item name={[field.name, 'name']} rules={[{ required: true, message: t('请输入字段名称') }, { max: 64, message: t('字段名称最多 64 个字符') }]}><Input maxLength={64} placeholder={t('字段名称')} autoComplete="off" /></Form.Item>
                       <Form.Item name={[field.name, 'type']} rules={[{ required: true, message: t('请选择字段类型') }]}><DataTypeSelector models={models.data ?? []} limitedModels={limitedModels} enums={enums} limit /></Form.Item>
-                      <Form.Item name={[field.name, 'description']}><Input placeholder={t('描述')} autoComplete="off" /></Form.Item>
+                      <Form.Item name={[field.name, 'description']} rules={[{ max: 255, message: t('描述最多 255 个字符') }]}><Input maxLength={255} placeholder={t('描述')} autoComplete="off" /></Form.Item>
                       <Form.Item name={[field.name, 'isArray']} valuePropName="checked"><Checkbox>{t('数组')}</Checkbox></Form.Item>
                       <Tooltip title={t('删除字段')}><Button aria-label={t('删除字段')} danger type="text" icon={<DeleteOutlined />} onClick={() => removeField(field.name)} /></Tooltip>
                     </div>

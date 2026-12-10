@@ -7,9 +7,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"uuid"
 
 	jwtlib "github.com/golang-jwt/jwt/v5"
-	"github.com/google/uuid"
 )
 
 const Audience = "kirby-admin"
@@ -82,9 +82,6 @@ func newManager(cfg Config, audience string) (*Manager, error) {
 	if cfg.AccessTTL <= 0 {
 		return nil, fmt.Errorf("JWT access TTL must be greater than zero")
 	}
-	if cfg.AccessTTL != AccessTTL {
-		return nil, fmt.Errorf("JWT access TTL must be %s", AccessTTL)
-	}
 	if strings.TrimSpace(cfg.ActiveKID) == "" {
 		return nil, fmt.Errorf("active JWT key id is required")
 	}
@@ -135,7 +132,7 @@ func (m *Manager) Issue(userID int64, sessionID string) (string, time.Time, erro
 		ExpiresAt: jwtlib.NewNumericDate(expiresAt),
 		NotBefore: jwtlib.NewNumericDate(now),
 		IssuedAt:  jwtlib.NewNumericDate(now),
-		ID:        uuid.NewString(),
+		ID:        uuid.New().String(),
 	}
 	token := jwtlib.NewWithClaims(jwtlib.SigningMethodHS256, claims)
 	token.Header["kid"] = m.activeKID

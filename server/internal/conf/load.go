@@ -2,7 +2,6 @@ package conf
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,17 +13,17 @@ import (
 
 const ConfigPathEnvironment = "KIRBY_CONFIG_PATH"
 
-// NewConfig loads the explicitly selected local configuration file.
-//
-// Parameters: none. The configuration path comes from KIRBY_CONFIG_PATH.
-// Returns: 解析并校验后的全局配置，以及用于关闭配置源的 cleanup 函数。
-// Throws: 配置源创建、加载、解析或校验失败时返回错误。
+// NewConfig loads the configuration file specified by KIRBY_CONFIG_PATH.
 func NewConfig() (*Config, func(), error) {
 	configPath := os.Getenv(ConfigPathEnvironment)
 	if strings.TrimSpace(configPath) == "" {
 		return nil, nil, errors.New("configuration file required: set KIRBY_CONFIG_PATH")
 	}
-	fmt.Printf("Loading config file: %s\n", configPath)
+	return LoadFile(configPath)
+}
+
+// LoadFile loads, scans, and validates configuration from the given file path.
+func LoadFile(configPath string) (*Config, func(), error) {
 	c := config.New(
 		config.WithSource(
 			env.NewSource("KIRBY_"),
@@ -37,9 +36,7 @@ func NewConfig() (*Config, func(), error) {
 		return nil, nil, err
 	}
 	cleanup := func() {
-		if closeErr := c.Close(); closeErr != nil {
-			fmt.Printf("config cleanup error: %+v", closeErr)
-		}
+		_ = c.Close()
 	}
 	defer func() {
 		if err != nil {

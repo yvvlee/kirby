@@ -10,19 +10,19 @@ import (
 
 	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/model"
+	commonv1 "github.com/yvvlee/kirby/server/proto/common"
 )
 
 type SnapshotFilter struct {
 	ProjectID int64
 	ConfigID  int64
-	Status    *model.SnapshotStatus
+	Status    *commonv1.Snapshot_Status
 	IsUsing   *bool
 }
 
 type SnapshotRepository interface {
 	LockForConfig(ctx context.Context, environmentID, configID int64) ([]model.Snapshot, error)
 	FindReleasedSnapshot(ctx context.Context, projectID, configID int64) (*model.Snapshot, error)
-
 	Insert(ctx context.Context, item *model.Snapshot) (int64, error)
 	FindByID(ctx context.Context, environmentID, snapshotID int64) (*model.Snapshot, error)
 	List(ctx context.Context, environmentID int64, filter SnapshotFilter, page PageRequest) (PageResult[model.Snapshot], error)
@@ -42,21 +42,13 @@ type SnapshotRepositoryImpl struct {
 }
 
 // NewSnapshotRepository creates SnapshotRepositoryImpl with its shared database engine.
-//
-// Parameters: db supplies the shared database engine.
-// Returns: *SnapshotRepositoryImpl.
-// Throws: none.
 func NewSnapshotRepository(db *infra.DB) *SnapshotRepositoryImpl {
 	return &SnapshotRepositoryImpl{
 		Repository: db.Repository[*model.Snapshot](),
 	}
 }
 
-// FindByID loads a resource only when it belongs to the requested scope.
-//
-// Parameters: ctx carries cancellation and transaction state; environmentID selects the authorized environment; snapshotID selects the snapshot.
-// Returns: the live row, or nil when the ID is missing, deleted, or outside the environment.
-// Throws: none.
+// FindByID loads a snapshot only when it belongs to the requested environment scope.
 func (r *SnapshotRepositoryImpl) FindByID(ctx context.Context, environmentID, snapshotID int64) (*model.Snapshot, error) {
 	snapshot, err := r.scope().
 		Where(builder.Eq{
@@ -70,11 +62,7 @@ func (r *SnapshotRepositoryImpl) FindByID(ctx context.Context, environmentID, sn
 	return snapshot, nil
 }
 
-// List returns the resources visible in the selected scope.
-//
-// Parameters: ctx carries cancellation and transaction state; environmentID selects the authorized environment; filter restricts the returned rows; page contains pagination bounds.
-// Returns: the scoped page, total row count, normalized page number and limit, or a database error.
-// Throws: none.
+// List returns snapshots visible in the selected scope.
 func (r *SnapshotRepositoryImpl) List(
 	ctx context.Context,
 	environmentID int64,
@@ -91,34 +79,21 @@ func (r *SnapshotRepositoryImpl) List(
 		try.Equal("s.is_using", filter.IsUsing),
 	}
 	page = NormalizePage(page)
-	// #nosec G115 -- NormalizePage guarantees positive page and limit values.
 	rows, total, err := r.scope().Where(cond).OrderBy("s.id DESC").Page(ctx, uint64(page.Page), uint64(page.Limit))
 	return pageResult[model.Snapshot](rows, total, page, err)
 }
 
-// FindReleasedForConfig finds the published snapshot in the requested configuration scope.
-//
-// Parameters: ctx carries cancellation and transaction state; environmentID selects the authorized environment; configID selects the configuration.
-// Returns: the newest released snapshot, or nil if none is visible in the scope.
-// Throws: none.
+// FindReleasedForConfig finds the latest released snapshot in the requested configuration scope.
 func (r *SnapshotRepositoryImpl) FindReleasedForConfig(ctx context.Context, environmentID, configID int64) (*model.Snapshot, error) {
-	return r.findForConfig(ctx, environmentID, configID, builder.Eq{"s.status": model.SnapshotStatusReleased})
+	return r.findForConfig(ctx, environmentID, configID, builder.Eq{"s.status": commonv1.Snapshot_RELEASED})
 }
 
 // FindCurrentForConfig finds the current snapshot in the requested configuration scope.
-//
-// Parameters: ctx carries cancellation and transaction state; environmentID selects the authorized environment; configID selects the configuration.
-// Returns: the current snapshot, or nil if no selection is visible in the scope.
-// Throws: none.
 func (r *SnapshotRepositoryImpl) FindCurrentForConfig(ctx context.Context, environmentID, configID int64) (*model.Snapshot, error) {
 	return r.findForConfig(ctx, environmentID, configID, builder.Eq{"s.is_using": true})
 }
 
-// FindAnyForConfig checks for snapshots before allowing configuration deletion.
-//
-// Parameters: ctx carries cancellation and transaction state; environmentID selects the authorized environment; configID selects the configuration.
-// Returns: the newest live snapshot, or nil when deletion has no snapshot dependency.
-// Throws: none.
+// FindAnyForConfig checks for any snapshot before allowing configuration deletion.
 func (r *SnapshotRepositoryImpl) FindAnyForConfig(ctx context.Context, environmentID, configID int64) (*model.Snapshot, error) {
 	return r.findForConfig(ctx, environmentID, configID, nil)
 }
@@ -138,16 +113,12 @@ func (r *SnapshotRepositoryImpl) findForConfig(ctx context.Context, environmentI
 	return snapshot, nil
 }
 
-// ListReleasedConfigIDs lists configuration IDs that have a visible published snapshot.
-//
-// Parameters: ctx carries cancellation and transaction state; environmentID selects the authorized environment; projectID selects the project.
-// Returns: distinct configuration IDs with live released snapshots, in ascending order.
-// Throws: none.
+// ListReleasedConfigIDs lists distinct configuration IDs that have a released snapshot.
 func (r *SnapshotRepositoryImpl) ListReleasedConfigIDs(ctx context.Context, environmentID, projectID int64) ([]int64, error) {
 	ids, err := r.scope().Select("s.config_id").Distinct().Where(builder.Eq{
 		"e.id":     environmentID,
 		"p.id":     projectID,
-		"s.status": model.SnapshotStatusReleased,
+		"s.status": commonv1.Snapshot_RELEASED,
 	}).Asc("s.config_id").FindCols[int64](ctx)
 	if err != nil {
 		return nil, WrapDatabaseError(err)
@@ -155,11 +126,7 @@ func (r *SnapshotRepositoryImpl) ListReleasedConfigIDs(ctx context.Context, envi
 	return ids, nil
 }
 
-// LockByID locks a scoped resource so concurrent writes share the same order.
-//
-// Parameters: ctx carries cancellation and transaction state; environmentID selects the authorized environment; snapshotID selects the snapshot.
-// Returns: the locked live row, or nil for a missing or inaccessible resource; requires the caller’s transaction.
-// Throws: none.
+// LockByID locks a scoped snapshot so concurrent writes share the same order.
 func (r *SnapshotRepositoryImpl) LockByID(ctx context.Context, environmentID, snapshotID int64) (*model.Snapshot, error) {
 	snapshot, err := r.scope().
 		Where(builder.Eq{
@@ -173,43 +140,32 @@ func (r *SnapshotRepositoryImpl) LockByID(ctx context.Context, environmentID, sn
 	return snapshot, nil
 }
 
-var _ SnapshotRepository = (*SnapshotRepositoryImpl)(nil)
-
-// scope selects only this model’s columns so joined rows cannot overwrite its fields.
-func (r *SnapshotRepositoryImpl) scope() *lorm.SelectStmt[*model.Snapshot] {
-	return r.Engine().Query[*model.Snapshot]().Select("s.*").From("snapshots AS s").
-		InnerJoin("configs AS c ON c.id = s.config_id AND c.project_id = s.project_id").
-		InnerJoin("projects AS p ON p.id = s.project_id").
-		InnerJoin("environments AS e ON e.project_id = p.id AND e.id = c.environment_id")
-}
-
-// ClearCurrent performs a model-scoped persistence operation.
-// Parameters: ctx carries the parent lock; configID selects snapshots; exceptID keeps the selected row; updatedBy records the actor.
-// Returns: the number of cleared selections or a database error.
-// Throws: none; errors are returned.
+// ClearCurrent unmarks previously active snapshots for a configuration except exceptID.
 func (r *SnapshotRepositoryImpl) ClearCurrent(ctx context.Context, configID, exceptID, updatedBy int64) (int64, error) {
-	rows, err := r.Engine().Update[*model.Snapshot]().Where(builder.Eq{
-		"config_id": configID,
-		"is_using":  true,
-	}).Where(builder.NotEq{"id": exceptID}).Set("version", builder.Expr("version + 1")).SetMap(map[string]any{
-		"is_using":   false,
-		"updated_by": updatedBy,
-		"updated_at": time.Now(),
-	}).Exec(ctx)
-	return rows, WrapDatabaseError(err)
+	fields := model.Snapshot_Cols()
+	rows, err := r.UpdateStmt().Where(builder.Eq{
+		fields.ConfigID(): configID,
+		fields.IsUsing():  true,
+	}).Where(builder.NotEq{fields.ID(): exceptID}).
+		Set(fields.Version(), builder.Expr("version + 1")).
+		SetMap(map[string]any{
+			fields.IsUsing():   false,
+			fields.UpdatedBy(): updatedBy,
+			fields.UpdatedAt(): time.Now().UTC(),
+		}).Exec(ctx)
+	if err != nil {
+		return 0, WrapDatabaseError(err)
+	}
+	return rows, nil
 }
 
-// FindReleasedSnapshot locks the latest live release for the authenticated configuration.
-//
-// Parameters: ctx carries the runtime transaction; projectID and configID select the release scope.
-// Returns: the latest released snapshot, nil when absent, or a database error.
-// Throws: none; failures are returned as errors.
+// FindReleasedSnapshot locks the latest released snapshot for runtime reads.
 func (r *SnapshotRepositoryImpl) FindReleasedSnapshot(ctx context.Context, projectID, configID int64) (*model.Snapshot, error) {
 	fields := model.Snapshot_Cols()
-	snapshot, err := r.Engine().Query[*model.Snapshot]().Where(builder.Eq{
+	snapshot, err := r.QueryStmt().Where(builder.Eq{
 		fields.ProjectID(): projectID,
 		fields.ConfigID():  configID,
-		fields.Status():    model.SnapshotStatusReleased,
+		fields.Status():    commonv1.Snapshot_RELEASED,
 	}).Desc(fields.ID()).Suffix("FOR UPDATE").Get(ctx)
 	if err != nil {
 		return nil, WrapDatabaseError(err)
@@ -217,11 +173,7 @@ func (r *SnapshotRepositoryImpl) FindReleasedSnapshot(ctx context.Context, proje
 	return snapshot, nil
 }
 
-// LockForConfig 按ID升序锁定配置下全部存活快照。
-//
-// Parameters: ctx carries cancellation and transaction state; environmentID selects the authorized environment; configID selects the configuration.
-// Returns: live snapshots locked in ascending ID order, or a database error.
-// Throws: none.
+// LockForConfig locks all snapshots of a configuration in ascending ID order.
 func (r *SnapshotRepositoryImpl) LockForConfig(ctx context.Context, environmentID, configID int64) ([]model.Snapshot, error) {
 	items, err := r.scope().
 		Where(builder.Eq{
@@ -235,3 +187,13 @@ func (r *SnapshotRepositoryImpl) LockForConfig(ctx context.Context, environmentI
 	}
 	return modelValues(items), nil
 }
+
+// scope selects only this model's columns so joined rows cannot overwrite its fields.
+func (r *SnapshotRepositoryImpl) scope() *lorm.SelectStmt[*model.Snapshot] {
+	return r.QueryStmt().Select("s.*").From("snapshots AS s").
+		InnerJoin("configs AS c ON c.id = s.config_id AND c.project_id = s.project_id").
+		InnerJoin("projects AS p ON p.id = s.project_id").
+		InnerJoin("environments AS e ON e.project_id = p.id AND e.id = c.environment_id")
+}
+
+var _ SnapshotRepository = (*SnapshotRepositoryImpl)(nil)

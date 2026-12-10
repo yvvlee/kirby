@@ -1,0 +1,64 @@
+syntax = "proto3";
+
+package kirby.errors.v1;
+
+import "errors/errors.proto";
+
+option go_package = "github.com/yvvlee/kirby/server/proto/errors;errorsv1";
+
+// Application error reasons mapped to HTTP status codes.
+enum Error {
+  option (.errors.default_code) = 500;
+
+  // Unknown.
+  Unknown = 0 [(.errors.code) = 400];
+  // Database error.
+  DatabaseError = 2 [(.errors.code) = 500];
+  // Unimplemented.
+  Unimplemented = 3 [(.errors.code) = 501];
+  // None record updated.
+  NoneRecordUpdated = 4 [(.errors.code) = 409];
+  // Invalid param.
+  InvalidParam = 5 [(.errors.code) = 400];
+  // Internal.
+  Internal = 6 [(.errors.code) = 500];
+  // Invalid operation.
+  InvalidOperation = 7 [(.errors.code) = 409];
+  // Bad request.
+  BadRequest = 400 [(.errors.code) = 400];
+  // Unauthorized.
+  Unauthorized = 401 [(.errors.code) = 401];
+  // Forbidden.
+  Forbidden = 403 [(.errors.code) = 403];
+  // Not found.
+  NotFound = 404 [(.errors.code) = 404];
+  // Conflict.
+  Conflict = 409 [(.errors.code) = 409];
+  // Too many requests.
+  TooManyRequests = 429 [(.errors.code) = 429];
+
+  // Auth and account errors.
+  AuthFailed = 1001 [(.errors.code) = 401];
+  AuthRateLimited = 1002 [(.errors.code) = 429];
+  PasswordChangeRequired = 1003 [(.errors.code) = 403];
+  PasswordPolicyViolation = 1004 [(.errors.code) = 400];
+  RegistrationDisabled = 1005 [(.errors.code) = 403];
+  UserAlreadyExists = 1006 [(.errors.code) = 409];
+  SetupAlreadyInitialized = 1007 [(.errors.code) = 409];
+  LastSystemAdmin = 1008 [(.errors.code) = 409];
+  UserListLimitExceeded = 1009 [(.errors.code) = 409];
+  APIKeyAuthFailed = 1010 [(.errors.code) = 401];
+
+  // Resource and configuration domain errors.
+  ResourceNotFound = 2001 [(.errors.code) = 404];
+  ResourceKeyConflict = 2002 [(.errors.code) = 409];
+  ResourceVersionConflict = 2003 [(.errors.code) = 409];
+  InvalidConfigData = 2004 [(.errors.code) = 400];
+  ConfigStateConflict = 2005 [(.errors.code) = 409];
+
+  // Asset errors.
+  AssetNotFound = 3001 [(.errors.code) = 404];
+  AssetAlreadyPublished = 3002 [(.errors.code) = 409];
+  AssetIntegrityFailed = 3003 [(.errors.code) = 400];
+  AssetStorageUnavailable = 3004 [(.errors.code) = 500];
+}

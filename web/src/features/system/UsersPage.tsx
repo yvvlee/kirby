@@ -154,9 +154,9 @@ export default function UsersPage() {
       <Modal title={editing ? t('编辑用户') : t('新建用户')} open={userOpen} width={520} confirmLoading={save.isPending} onCancel={closeUser} onOk={() => userForm.submit()} afterClose={() => userForm.resetFields()} destroyOnHidden>
         {userModalError ? <Alert className="management-alert" type="error" showIcon message={actionErrorMessage(userModalError, t('执行用户操作'))} /> : null}
         <Form form={userForm} initialValues={userInitialValues} layout="vertical" onFinish={submitUser} preserve={false} autoComplete="off">
-          <Form.Item label={t('用户名')} name="username" rules={[{ required: true, message: t('请输入用户名') }, { max: 128, message: t('用户名不能超过 128 个字符') }]}><Input disabled={Boolean(editing)} autoComplete="off" /></Form.Item>
-          <Form.Item label={t('昵称')} name="nickname" rules={[{ required: true, message: t('请输入昵称') }, { max: 128, message: t('昵称不能超过 128 个字符') }]}><Input autoComplete="off" /></Form.Item>
-          {!editing ? <Form.Item label={t('邮箱')} name="email" rules={[{ required: true, message: t('请输入邮箱') }, { type: 'email', message: t('请输入有效邮箱') }]}><Input autoComplete="off" /></Form.Item> : null}
+          <Form.Item label={t('用户名')} name="username" rules={[{ required: true, message: t('请输入用户名') }, { max: 128, message: t('用户名不能超过 128 个字符') }, { pattern: /^[A-Za-z0-9][A-Za-z0-9_.-]*$/, message: t('用户名只能包含字母、数字、点、下划线和连字符，且以字母或数字开头') }]}><Input disabled={Boolean(editing)} maxLength={128} autoComplete="off" /></Form.Item>
+          <Form.Item label={t('昵称')} name="nickname" rules={[{ required: true, message: t('请输入昵称') }, { max: 128, message: t('昵称不能超过 128 个字符') }]}><Input maxLength={128} autoComplete="off" /></Form.Item>
+          {!editing ? <Form.Item label={t('邮箱')} name="email" rules={[{ required: true, message: t('请输入邮箱') }, { type: 'email', message: t('请输入有效邮箱') }, { max: 320, message: t('邮箱不能超过 320 个字符') }]}><Input maxLength={320} autoComplete="off" /></Form.Item> : null}
           {!editing ? <Form.Item label={t('初始密码')} name="password" rules={newPasswordRules()} extra={t(PASSWORD_POLICY_HINT)}><Input.Password autoComplete="off" /></Form.Item> : null}
           <Form.Item label={t('系统管理员')} name="isSystemAdmin" valuePropName="checked"><Switch /></Form.Item>
         </Form>

@@ -6,18 +6,18 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	adminv1 "github.com/yvvlee/kirby/server/api/admin"
-	commonv1 "github.com/yvvlee/kirby/server/api/common"
 	"github.com/yvvlee/kirby/server/internal/entity"
 	"github.com/yvvlee/kirby/server/internal/logic"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
+	commonv1 "github.com/yvvlee/kirby/server/proto/common"
 )
 
 type configLogic interface {
 	Create(ctx context.Context, param *entity.CreateConfigParam) (*commonv1.Config, error)
 	Update(ctx context.Context, param *entity.UpdateConfigParam) (*commonv1.Config, error)
 	UpdateValue(ctx context.Context, param *entity.UpdateConfigValueParam) (*commonv1.Config, error)
-	List(ctx context.Context, param *entity.ListConfigParam) ([]*adminv1.ListConfigItem, error)
+	List(ctx context.Context, param *entity.ListConfigParam) ([]logic.ConfigListItem, error)
 	Delete(ctx context.Context, actor permission.Actor, environmentID, configID int64) error
 	Detail(ctx context.Context, actor permission.Actor, environmentID, configID int64) (*commonv1.Config, *commonv1.TreeNode, error)
 }
@@ -128,7 +128,14 @@ func (s *ConfigService) ListConfig(ctx context.Context, request *adminv1.ListCon
 	if err != nil {
 		return nil, apiError(err)
 	}
-	return &adminv1.ListConfigReply{List: items}, nil
+	list := make([]*adminv1.ListConfigItem, 0, len(items))
+	for _, item := range items {
+		list = append(list, &adminv1.ListConfigItem{
+			Config:     item.Config,
+			IsReleased: item.IsReleased,
+		})
+	}
+	return &adminv1.ListConfigReply{List: list}, nil
 }
 
 // DeleteConfig maps the authenticated API request to the application operation.

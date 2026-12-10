@@ -39,7 +39,6 @@ func assertExistingSchemaInitialization(t *testing.T, postgres bool) {
 	query := "SELECT table_name FROM information_schema.tables WHERE table_schema = " + schemaExpr + " AND table_type = 'BASE TABLE' AND table_name IN (" + schemaPlaceholders(postgres) + ")"
 	mock.ExpectQuery(regexp.QuoteMeta(query)).WithArgs(schemaQueryArguments()...).WillReturnRows(rows)
 	mock.ExpectQuery("SELECT table_name FROM information_schema.columns").WillReturnRows(sqlmock.NewRows([]string{"table_name"}).AddRow("configs").AddRow("project_api_keys"))
-	mock.ExpectExec("ROLLBACK").WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectExec(regexp.QuoteMeta(unlock)).WillReturnResult(sqlmock.NewResult(0, 0))
 
 	require.NoError(t, InitializeDatabase(context.Background(), database, postgres))
@@ -51,7 +50,6 @@ func TestInitializeDatabaseRejectsFailedSchemaInspection(t *testing.T) {
 	queryErr := errors.New("schema inspection failed")
 	expectSchemaLock(mock, false)
 	mock.ExpectQuery("SELECT COUNT").WillReturnError(queryErr)
-	mock.ExpectExec("ROLLBACK").WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectExec(regexp.QuoteMeta(mysqlSchemaUnlock)).WillReturnResult(sqlmock.NewResult(0, 0))
 
 	require.ErrorIs(t, InitializeDatabase(context.Background(), database, false), queryErr)
@@ -102,7 +100,6 @@ func assertFreshSchemaSecrets(t *testing.T, postgres bool) {
 	}
 	mock.ExpectQuery("SELECT table_name FROM information_schema.tables").WillReturnRows(rows)
 	mock.ExpectQuery("SELECT table_name FROM information_schema.columns").WillReturnRows(sqlmock.NewRows([]string{"table_name"}).AddRow("configs").AddRow("project_api_keys"))
-	mock.ExpectExec("ROLLBACK").WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectExec(regexp.QuoteMeta(unlock)).WillReturnResult(sqlmock.NewResult(0, 0))
 	require.NoError(t, InitializeDatabase(context.Background(), database, postgres))
 	require.NoError(t, mock.ExpectationsWereMet())

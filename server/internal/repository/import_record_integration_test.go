@@ -4,8 +4,8 @@ import (
 	"context"
 	"os"
 	"testing"
+	"uuid"
 
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 	"github.com/yvvlee/lorm"
 
@@ -45,7 +45,7 @@ func testImportInsertRollback(t *testing.T, driver, dsnEnv string) {
 	t.Cleanup(func() { _ = engine.Close() })
 	repo := NewImportRecordRepository(&infra.DB{Engine: engine})
 	request := claimRecordForSmoke()
-	request.IdempotencyKey = uuid.NewString()
+	request.IdempotencyKey = uuid.New().String()
 	t.Cleanup(func() {
 		_, err := repo.Delete(context.Background(), request.ID)
 		require.NoError(t, err)
@@ -57,10 +57,11 @@ func testImportInsertRollback(t *testing.T, driver, dsnEnv string) {
 			return err
 		}
 		snapshotID := int64(42)
-		result := `{"target_snapshot_id":42}`
 		request.Status = model.ImportStatusSucceeded
 		request.TargetSnapshotID = &snapshotID
-		request.ResultJSON = &result
+		request.Result = &model.ImportResult{
+			TargetSnapshotID: snapshotID,
+		}
 		_, err = repo.Update(txctx, request)
 		return err
 	})
@@ -86,5 +87,7 @@ func verifyImportInsertRollback(t *testing.T, ctx context.Context, repo *ImportR
 	require.Equal(t, model.ImportStatusSucceeded, replayed.Status)
 	require.NotNil(t, replayed.TargetSnapshotID)
 	require.Equal(t, int64(42), *replayed.TargetSnapshotID)
-	assertRawJSONValue(t, replayed.ResultJSON, `{"target_snapshot_id":42}`)
+	require.Equal(t, &model.ImportResult{
+		TargetSnapshotID: 42,
+	}, replayed.Result)
 }

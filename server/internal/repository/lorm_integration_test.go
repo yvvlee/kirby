@@ -7,13 +7,14 @@ import (
 	"os"
 	"testing"
 	"time"
+	"uuid"
 
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 	"github.com/yvvlee/lorm"
 
 	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/model"
+	commonv1 "github.com/yvvlee/kirby/server/proto/common"
 )
 
 // Real dialects catch joined scopes, nullable writes, RETURNING, and row-count
@@ -141,7 +142,7 @@ func newLormIntegrationFixture(t *testing.T, ctx context.Context, engine *lorm.E
 		Key:         "settings",
 		Description: "initial description",
 		IsArray:     true,
-		TypeJSON:    `{"type":"string"}`,
+		Type:        &commonv1.Field_Type{Kind: &commonv1.Field_Type_BaseType{BaseType: commonv1.Field_STRING}},
 		Value:       "initial value",
 	}
 	fixture.config.EnvironmentID = fixture.environment.ID
@@ -154,7 +155,7 @@ func newLormIntegrationFixture(t *testing.T, ctx context.Context, engine *lorm.E
 func (f *lormIntegrationFixture) createScope() (*model.Project, *model.Environment) {
 	f.t.Helper()
 	project := &model.Project{
-		Key:         "integration-" + uuid.NewString(),
+		Key:         "integration-" + uuid.New().String(),
 		Name:        "integration project",
 		Description: "initial description",
 	}
@@ -164,7 +165,7 @@ func (f *lormIntegrationFixture) createScope() (*model.Project, *model.Environme
 	environment := &model.Environment{
 		Enabled:     true,
 		ProjectID:   project.ID,
-		Key:         "integration-" + uuid.NewString(),
+		Key:         "integration-" + uuid.New().String(),
 		Name:        "integration environment",
 		Description: "initial description",
 	}
@@ -230,7 +231,7 @@ func verifyLormConfig(f *lormIntegrationFixture) {
 	require.NoError(f.t, err)
 	require.Nil(f.t, missing2)
 	update := *f.config
-	update.TypeJSON = `{"type":"string"}`
+	update.Type = &commonv1.Field_Type{Kind: &commonv1.Field_Type_BaseType{BaseType: commonv1.Field_STRING}}
 	update.Description = ""
 	update.IsArray = false
 	stale := update
@@ -260,7 +261,7 @@ func verifyLormConfig(f *lormIntegrationFixture) {
 		EnvironmentID: f.environment.ID,
 		ProjectID:     f.project.ID,
 		Key:           f.config.Key,
-		TypeJSON:      `{"type":"string"}`,
+		Type:          &commonv1.Field_Type{Kind: &commonv1.Field_Type_BaseType{BaseType: commonv1.Field_STRING}},
 	}
 	_, err = repository.Insert(f.ctx, replacement)
 	require.NoError(f.t, err)
@@ -285,7 +286,12 @@ func (f *lormIntegrationFixture) createStructure() *model.Structure {
 		Key:         "structure",
 		Name:        "Structure",
 		Description: "initial description",
-		FieldsJSON:  `[{"name":"field"}]`,
+		Fields: []*commonv1.Field{
+			{
+				Key:  "field",
+				Name: "field",
+			},
+		},
 	}
 	_, err := NewStructureRepository(f.storage).Insert(f.ctx, item)
 	require.NoError(f.t, err)
@@ -298,14 +304,14 @@ func verifyLormStructure(f *lormIntegrationFixture) {
 	item := f.createStructure()
 	item.Name = ""
 	item.Description = ""
-	item.FieldsJSON = "[]"
+	item.Fields = []*commonv1.Field{}
 	_, err := repository.Update(f.ctx, item)
 	require.NoError(f.t, err)
 	updated, err := repository.Get(f.ctx, item.ID)
 	require.NoError(f.t, err)
 	require.Empty(f.t, updated.Name)
 	require.Empty(f.t, updated.Description)
-	require.JSONEq(f.t, "[]", updated.FieldsJSON)
+	require.Empty(f.t, updated.Fields)
 	require.EqualValues(f.t, 1, updated.Version)
 	_, err = repository.Delete(f.ctx, item.ID)
 	require.NoError(f.t, err)
@@ -313,9 +319,9 @@ func verifyLormStructure(f *lormIntegrationFixture) {
 	require.NoError(f.t, err)
 	require.Nil(f.t, deleted)
 	replacement := &model.Structure{
-		ConfigID:   f.config.ID,
-		Key:        item.Key,
-		FieldsJSON: "[]",
+		ConfigID: f.config.ID,
+		Key:      item.Key,
+		Fields:   []*commonv1.Field{},
 	}
 	_, err = repository.Insert(f.ctx, replacement)
 	require.NoError(f.t, err)
@@ -338,7 +344,12 @@ func (f *lormIntegrationFixture) createEnum() *model.ConfigEnum {
 		Key:         "enum",
 		Name:        "Enum",
 		Description: "initial description",
-		ValuesJSON:  `["initial"]`,
+		Values: []*commonv1.SelectOption{
+			{
+				Label: "initial",
+				Value: "INITIAL",
+			},
+		},
 	}
 	_, err := NewConfigEnumRepository(f.storage).Insert(f.ctx, item)
 	require.NoError(f.t, err)
@@ -351,14 +362,14 @@ func verifyLormEnum(f *lormIntegrationFixture) {
 	item := f.createEnum()
 	item.Name = ""
 	item.Description = ""
-	item.ValuesJSON = "[]"
+	item.Values = []*commonv1.SelectOption{}
 	_, err := repository.Update(f.ctx, item)
 	require.NoError(f.t, err)
 	updated, err := repository.Get(f.ctx, item.ID)
 	require.NoError(f.t, err)
 	require.Empty(f.t, updated.Name)
 	require.Empty(f.t, updated.Description)
-	require.JSONEq(f.t, "[]", updated.ValuesJSON)
+	require.Empty(f.t, updated.Values)
 	require.EqualValues(f.t, 1, updated.Version)
 	_, err = repository.Delete(f.ctx, item.ID)
 	require.NoError(f.t, err)
@@ -366,9 +377,9 @@ func verifyLormEnum(f *lormIntegrationFixture) {
 	require.NoError(f.t, err)
 	require.Nil(f.t, deleted)
 	replacement := &model.ConfigEnum{
-		ConfigID:   f.config.ID,
-		Key:        item.Key,
-		ValuesJSON: "[]",
+		ConfigID: f.config.ID,
+		Key:      item.Key,
+		Values:   []*commonv1.SelectOption{},
 	}
 	_, err = repository.Insert(f.ctx, replacement)
 	require.NoError(f.t, err)
@@ -387,12 +398,12 @@ func verifyLormEnum(f *lormIntegrationFixture) {
 
 func (f *lormIntegrationFixture) createSnapshot() *model.Snapshot {
 	item := &model.Snapshot{
-		Status:    model.SnapshotStatusUnreleased,
+		Status:    commonv1.Snapshot_UNRELEASED,
 		ProjectID: f.project.ID,
 		ConfigID:  f.config.ID,
 		ConfigKey: f.config.Key,
 		Content:   "{}",
-		TagsJSON:  "[]",
+		Tags:      []commonv1.Snapshot_Tag{},
 	}
 	_, err := NewSnapshotRepository(f.storage).Insert(f.ctx, item)
 	require.NoError(f.t, err)
@@ -445,7 +456,7 @@ func verifyLormPublicationTimes(f *lormIntegrationFixture, snapshot *model.Snaps
 	snapshots := NewSnapshotRepository(f.storage)
 	changedAt := time.Now().UTC()
 	oldVersion := snapshot.Version
-	snapshot.Status = model.SnapshotStatusReleased
+	snapshot.Status = commonv1.Snapshot_RELEASED
 	snapshot.PublishedAt = &changedAt
 	_, err := snapshots.Update(f.ctx, snapshot)
 	require.NoError(f.t, err)
@@ -453,7 +464,7 @@ func verifyLormPublicationTimes(f *lormIntegrationFixture, snapshot *model.Snaps
 	require.NoError(f.t, err)
 	require.WithinDuration(f.t, changedAt, *released.PublishedAt, time.Microsecond)
 	require.Equal(f.t, oldVersion+1, released.Version)
-	released.Status = model.SnapshotStatusUnreleased
+	released.Status = commonv1.Snapshot_UNRELEASED
 	released.PublishedAt = nil
 	released.PublishedBy = nil
 	_, err = snapshots.Update(f.ctx, released)
@@ -539,7 +550,7 @@ func verifyLormInsertTimestamps(f *lormIntegrationFixture) {
 			CreatedAt: createdAt,
 			UpdatedAt: updatedAt,
 		},
-		Key:  "timestamp-" + uuid.NewString(),
+		Key:  "timestamp-" + uuid.New().String(),
 		Name: "timestamp project",
 	}
 	projects := NewProjectRepository(f.storage)
@@ -575,7 +586,7 @@ func verifyLormInsertTimestamps(f *lormIntegrationFixture) {
 		SourceEnvironmentID: f.foreign.ID,
 		TargetEnvironmentID: f.environment.ID,
 		TargetProjectID:     f.project.ID,
-		IdempotencyKey:      uuid.NewString(),
+		IdempotencyKey:      uuid.New().String(),
 		RequestHash:         bytes.Repeat([]byte{4}, 32),
 		Status:              model.ImportStatusPending,
 	}
@@ -606,7 +617,7 @@ func verifyLormSiblingEnvironment(f *lormIntegrationFixture) {
 		ProjectID:     f.project.ID,
 		Key:           f.config.Key,
 		Value:         "sibling value",
-		TypeJSON:      `{}`,
+		Type:          &commonv1.Field_Type{},
 	}
 	_, err = configs.Insert(f.ctx, other)
 	require.NoError(f.t, err)

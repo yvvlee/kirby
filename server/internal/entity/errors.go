@@ -1,29 +1,20 @@
 package entity
 
 import (
-	"errors"
-	"fmt"
+	errorsv1 "github.com/yvvlee/kirby/server/proto/errors"
 )
 
 var (
-	ErrInvalid  = errors.New("core domain input is invalid")
-	ErrConflict = errors.New("core domain state conflicts")
+	ErrInvalid  = errorsv1.ErrorInvalidConfigData("invalid configuration data")
+	ErrConflict = errorsv1.ErrorConfigStateConflict("operation conflicts with current configuration")
 )
 
-// Invalid marks a domain validation failure for transport-layer conversion.
-//
-// Parameters: format and arguments describe the invalid value without transport details.
-// Returns: an error wrapping ErrInvalid.
-// Throws: none.
+// Invalid returns a domain validation error.
 func Invalid(format string, arguments ...any) error {
-	return fmt.Errorf("%w: %s", ErrInvalid, fmt.Sprintf(format, arguments...))
+	return errorsv1.ErrorInvalidConfigData(format, arguments...)
 }
 
-// Conflict marks a domain constraint failure for transport-layer conversion.
-//
-// Parameters: format and arguments describe the violated constraint.
-// Returns: an error wrapping ErrConflict.
-// Throws: none.
+// Conflict returns a domain state conflict error.
 func Conflict(format string, arguments ...any) error {
-	return fmt.Errorf("%w: %s", ErrConflict, fmt.Sprintf(format, arguments...))
+	return errorsv1.ErrorConfigStateConflict(format, arguments...)
 }

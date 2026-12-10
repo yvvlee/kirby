@@ -2,10 +2,17 @@ package entity
 
 import (
 	"github.com/yvvlee/kirby/server/internal/permission"
-	"github.com/yvvlee/kirby/server/internal/repository"
 )
 
-// CreateProjectParam 创建项目入参
+// ProjectUpdate carries mutable project fields for optimistic updates.
+type ProjectUpdate struct {
+	Name        string
+	Description string
+	UpdatedBy   int64
+	Version     int64
+}
+
+// CreateProjectParam holds input for creating a project.
 type CreateProjectParam struct {
 	Actor       permission.Actor
 	Key         string
@@ -13,14 +20,14 @@ type CreateProjectParam struct {
 	Description string
 }
 
-// UpdateProjectParam 更新项目入参
+// UpdateProjectParam holds input for updating a project.
 type UpdateProjectParam struct {
 	Actor     permission.Actor
 	ProjectID int64
-	Update    repository.ProjectUpdate
+	Update    ProjectUpdate
 }
 
-// ListProjectParam 项目列表查询入参
+// ListProjectParam holds input for listing projects.
 type ListProjectParam struct {
 	Actor         permission.Actor
 	EnvironmentID int64

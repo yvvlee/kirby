@@ -25,11 +25,11 @@ func NewSystemSettingsService(logicLayer *logic.SystemSettingsLogic) *SystemSett
 func (s *SystemSettingsService) GetSystemSettings(ctx context.Context, _ *adminv1.GetSystemSettingsRequest) (*adminv1.SystemSettingsReply, error) {
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
-		return nil, permission.APIError(err)
+		return nil, apiError(err)
 	}
 	enabled, err := s.logic.Get(ctx, actor)
 	if err != nil {
-		return nil, permission.APIError(err)
+		return nil, apiError(err)
 	}
 	return &adminv1.SystemSettingsReply{AllowSelfRegistration: enabled}, nil
 }
@@ -41,11 +41,11 @@ func (s *SystemSettingsService) GetSystemSettings(ctx context.Context, _ *adminv
 func (s *SystemSettingsService) UpdateSystemSettings(ctx context.Context, req *adminv1.UpdateSystemSettingsRequest) (*adminv1.SystemSettingsReply, error) {
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
-		return nil, permission.APIError(err)
+		return nil, apiError(err)
 	}
 	enabled, err := s.logic.Update(ctx, actor, req.AllowSelfRegistration)
 	if err != nil {
-		return nil, permission.APIError(err)
+		return nil, apiError(err)
 	}
 	return &adminv1.SystemSettingsReply{AllowSelfRegistration: enabled}, nil
 }

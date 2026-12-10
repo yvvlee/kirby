@@ -9,32 +9,58 @@ import (
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/require"
 	"github.com/yvvlee/kirby/server/internal/infra"
+	"github.com/yvvlee/kirby/server/internal/model"
 )
 
 func TestQueriesDistinguishAbsenceFromDatabaseFailure(t *testing.T) {
 	for _, test := range absentQueryCases() {
 		t.Run(test.name, func(t *testing.T) {
-			checkAbsentQuery(t, test.query)
+			checkAbsentQuery(t, test)
 		})
 	}
 }
 
-func checkAbsentQuery(t *testing.T, query func(context.Context, *infra.DB) (any, error)) {
+func checkAbsentQuery(t *testing.T, tc absentQueryCase) {
 	t.Helper()
 	storage, mock := newSmokeEngine(t)
+	run := func(ctx context.Context) (any, error) {
+		if !tc.inTx {
+			return tc.query(ctx, storage)
+		}
+		var result any
+		err := storage.TX(ctx, func(txctx context.Context) error {
+			var err error
+			result, err = tc.query(txctx, storage)
+			return err
+		})
+		return result, err
+	}
+	if tc.inTx {
+		mock.ExpectBegin()
+	}
 	mock.ExpectQuery("SELECT").WillReturnRows(sqlmock.NewRows([]string{"id"}))
-	result, err := query(context.Background(), storage)
+	if tc.inTx {
+		mock.ExpectCommit()
+	}
+	result, err := run(context.Background())
 	require.NoError(t, err)
 	require.Nil(t, result)
 	failure := errors.New("database disconnected")
+	if tc.inTx {
+		mock.ExpectBegin()
+	}
 	mock.ExpectQuery("SELECT").WillReturnError(failure)
-	_, err = query(context.Background(), storage)
+	if tc.inTx {
+		mock.ExpectRollback()
+	}
+	_, err = run(context.Background())
 	require.ErrorIs(t, err, failure)
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
 type absentQueryCase struct {
 	name  string
+	inTx  bool
 	query func(context.Context, *infra.DB) (any, error)
 }
 
@@ -108,8 +134,9 @@ func absentQueryCases() []absentQueryCase {
 		},
 		{
 			name: "runtime credential",
+			inTx: true,
 			query: func(ctx context.Context, storage *infra.DB) (any, error) {
-				return NewProjectAPIKeyRepository(storage).LockRuntimeCredential(ctx, []byte("hash"))
+				return NewProjectAPIKeyRepository(storage).LockByField(ctx, model.ProjectAPIKey_Cols().SecretHash(), []byte("hash"))
 			},
 		},
 		{

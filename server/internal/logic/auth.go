@@ -7,10 +7,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"uuid"
 
-	"github.com/google/uuid"
-
-	commonv1 "github.com/yvvlee/kirby/server/api/common"
 	authjwt "github.com/yvvlee/kirby/server/internal/auth/jwt"
 	"github.com/yvvlee/kirby/server/internal/auth/password"
 	authsession "github.com/yvvlee/kirby/server/internal/auth/session"
@@ -19,19 +17,19 @@ import (
 	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/repository"
+	commonv1 "github.com/yvvlee/kirby/server/proto/common"
+	errorsv1 "github.com/yvvlee/kirby/server/proto/errors"
 )
 
 const (
-	loginAttemptLimit  = 5
-	loginAttemptWindow = 15 * time.Minute
-	refreshTokenTTL    = 7 * 24 * time.Hour
+	refreshTokenTTL = 7 * 24 * time.Hour
 )
 
 var (
-	ErrRegistrationDisabled = errors.New("self registration is disabled")
-	ErrAuthFailed           = errors.New("authentication failed")
-	ErrAuthUnavailable      = errors.New("authentication is unavailable")
-	ErrAuthRateLimited      = errors.New("too many authentication attempts")
+	ErrRegistrationDisabled = errorsv1.ErrorRegistrationDisabled("self registration is disabled")
+	ErrAuthFailed           = errorsv1.ErrorAuthFailed("authentication failed")
+	ErrAuthUnavailable      = errorsv1.ErrorInternal("authentication is unavailable")
+	ErrAuthRateLimited      = errorsv1.ErrorAuthRateLimited("too many authentication attempts")
 )
 
 type AuthResult struct {
@@ -52,7 +50,8 @@ type AuthLogic struct {
 	environments repository.EnvironmentRepository
 	users        repository.UserRepository
 	refresh      repository.RefreshTokenRepository
-	cache        infra.Cache
+	rateLimiter  infra.RateLimiter
+	loginLimit   infra.RateLimit
 	passwords    password.Hasher
 	tokens       *authjwt.Manager
 	transactions infra.Transactor
@@ -61,18 +60,14 @@ type AuthLogic struct {
 	settings     repository.ApplicationSettingsRepository
 }
 
-// NewAuthLogic constructs the AuthLogic with explicit application dependencies.
-//
-// Parameters: cfg supplies token lifetimes; users and refresh persist accounts and sessions; cacheStore enforces login limits; transactions makes session writes atomic; hasher verifies passwords; tokens signs access credentials.
-// Returns: the authentication logic, or an invalid-lifetime or password-hasher initialization error.
-// Throws: none; initialization errors are returned.
+// NewAuthLogic constructs AuthLogic with explicit application dependencies.
 //
 //revive:disable-next-line:argument-limit Wire constructors list their injected dependencies explicitly.
 func NewAuthLogic(
 	cfg *conf.Config,
 	users repository.UserRepository,
 	refresh repository.RefreshTokenRepository,
-	cacheStore infra.Cache,
+	rateLimiter infra.RateLimiter,
 	transactions infra.Transactor,
 	hasher password.Hasher,
 	tokens *authjwt.Manager,
@@ -89,12 +84,18 @@ func NewAuthLogic(
 	if err != nil {
 		return nil, fmt.Errorf("create constant-work password hash: %w", err)
 	}
+	loginRule := cfg.RateLimit.WithDefaults().Login
 	return &AuthLogic{
 		environments: environments,
 		users:        users,
 		settings:     settings,
 		refresh:      refresh,
-		cache:        cacheStore,
+		rateLimiter:  rateLimiter,
+		loginLimit: infra.RateLimit{
+			Rate:   loginRule.Rate,
+			Burst:  loginRule.Burst,
+			Period: loginRule.WindowDuration(),
+		},
 		passwords:    hasher,
 		tokens:       tokens,
 		transactions: transactions,
@@ -108,7 +109,7 @@ func NewAuthLogic(
 // Returns: the operation result or an error when authorization or persistence fails.
 // Throws: none; errors are returned.
 func (l *AuthLogic) Register(ctx context.Context, username, nickname, email, plainPassword string) (*AuthResult, error) {
-	settings, err := l.settings.Get(ctx, 1)
+	settings, err := l.settings.Get(ctx, defaultSettingsID)
 	if err != nil {
 		return nil, authUnavailable("read registration settings", err)
 	}
@@ -163,7 +164,7 @@ func (l *AuthLogic) Login(ctx context.Context, username, plainPassword, clientIP
 	if err != nil {
 		return nil, err
 	}
-	if err := l.cache.Delete(ctx, limitKey); err != nil {
+	if err := l.rateLimiter.Reset(ctx, limitKey); err != nil {
 		revokeErr := l.revokeSession(ctx, authsession.Hash(result.RefreshToken), time.Now().UTC())
 		return nil, authUnavailable("clear login rate limit", errors.Join(err, revokeErr))
 	}
@@ -171,11 +172,11 @@ func (l *AuthLogic) Login(ctx context.Context, username, plainPassword, clientIP
 }
 
 func (l *AuthLogic) checkLoginLimit(ctx context.Context, key string) error {
-	attempts, err := l.cache.Increment(ctx, key, loginAttemptWindow)
+	res, err := l.rateLimiter.Allow(ctx, key, l.loginLimit)
 	if err != nil {
 		return authUnavailable("increment login rate limit", err)
 	}
-	if attempts > loginAttemptLimit {
+	if !res.Allowed {
 		return ErrAuthRateLimited
 	}
 	return nil
@@ -190,32 +191,14 @@ func (l *AuthLogic) verifyLogin(ctx context.Context, username, plainPassword str
 	if user != nil {
 		encodedHash = user.PasswordHash
 	}
-	matched, needsRehash, err := l.passwords.Verify(encodedHash, plainPassword)
+	matched, err := l.passwords.Verify(encodedHash, plainPassword)
 	if err != nil {
 		return nil, authUnavailable("verify login password", err)
 	}
 	if user == nil || !matched || !user.Enabled {
 		return nil, ErrAuthFailed
 	}
-	if needsRehash {
-		if err := l.rehashPassword(ctx, user, plainPassword); err != nil {
-			return nil, err
-		}
-	}
 	return user, nil
-}
-
-func (l *AuthLogic) rehashPassword(ctx context.Context, user *model.User, plainPassword string) error {
-	nextHash, err := l.passwords.Hash(plainPassword)
-	if err != nil {
-		return authUnavailable("rehash login password", err)
-	}
-	if _, err := l.users.UpdatePasswordHash(ctx, user.ID, user.PasswordHash, nextHash); err != nil {
-		return authUnavailable("save upgraded password hash", err)
-	}
-	user.PasswordHash = nextHash
-	user.Version++
-	return nil
 }
 
 func (l *AuthLogic) createSession(ctx context.Context, user *model.User) (*AuthResult, error) {
@@ -226,7 +209,7 @@ func (l *AuthLogic) createSession(ctx context.Context, user *model.User) (*AuthR
 	}
 	refreshToken := &model.RefreshToken{
 		UserID:    user.ID,
-		SessionID: uuid.NewString(),
+		SessionID: uuid.New().String(),
 		TokenHash: refreshHash,
 		ExpiresAt: now.Add(l.refreshTTL),
 	}

@@ -102,10 +102,6 @@ func assertBinaryHashField(t *testing.T, recordType reflect.Type, fieldName stri
 func TestFixedStatusValues(t *testing.T) {
 	t.Parallel()
 
-	if SnapshotStatusUnreleased != 1 || SnapshotStatusReleased != 3 {
-		t.Fatalf("snapshot status values changed: unreleased=%d released=%d", SnapshotStatusUnreleased, SnapshotStatusReleased)
-	}
-
 	wantImports := []ImportStatus{ImportStatusPending, ImportStatusSucceeded, ImportStatusFailed}
 	gotImports := []ImportStatus{"pending", "succeeded", "failed"}
 	if !reflect.DeepEqual(gotImports, wantImports) {

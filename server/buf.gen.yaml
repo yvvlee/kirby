@@ -1,27 +1,34 @@
 version: v2
-# Outputs share api/ with handwritten proto sources; never enable clean here.
+# Outputs share api/ and proto/ with handwritten proto sources; never enable clean here.
 plugins:
   - local: [go, tool, protoc-gen-go]
-    out: api
+    out: .
     opt:
-      - paths=source_relative
+      - module=github.com/yvvlee/kirby/server
       - Merrors/errors.proto=github.com/go-kratos/kratos/v3/errors
-  - local: [go, tool, protoc-gen-go-http]
-    out: api
-    opt: paths=source_relative
-  - local: [go, tool, protoc-gen-validate]
-    out: api
+  - local: [go, tool, protoc-gen-go-json]
+    out: .
     opt:
-      - paths=source_relative
+      - module=github.com/yvvlee/kirby/server
+      - UseProtoNames=true
+      - EmitUnpopulated=true
+      - DiscardUnknown=true
+  - local: [go, tool, protoc-gen-go-http]
+    out: .
+    opt: module=github.com/yvvlee/kirby/server
+  - local: [go, tool, protoc-gen-validate]
+    out: .
+    opt:
+      - module=github.com/yvvlee/kirby/server
       - lang=go
   - local: [go, tool, protoc-gen-go-grpc]
-    out: api
-    opt: paths=source_relative
+    out: .
+    opt: module=github.com/yvvlee/kirby/server
     types:
       - kirby.runtime.v1.Api
   - local: [go, tool, protoc-gen-go-errors]
-    out: api
-    opt: paths=source_relative
+    out: .
+    opt: module=github.com/yvvlee/kirby/server
     types:
       - kirby.errors.v1.Error
 inputs:

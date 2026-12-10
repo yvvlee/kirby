@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   clearAccessToken,
   getAccessToken,
+  getRefreshToken,
   startAccessTokenSession,
 } from '@/auth/token'
 
@@ -70,11 +71,16 @@ afterEach(() => {
 describe('API client', () => {
   it('refreshes once and replays concurrent unauthorized requests', async () => {
     let refreshCalls = 0
+    let sentRefreshToken: unknown
     const adapter: AxiosAdapter = async (config) => {
       if (config.url === '/auth/refresh') {
         refreshCalls += 1
+        sentRefreshToken = JSON.parse(String(config.data)).refreshToken
         await Promise.resolve()
-        return success(config, { accessToken: 'renewed-token' })
+        return success(config, {
+          accessToken: 'renewed-token',
+          refreshToken: 'renewed-refresh-token',
+        })
       }
       if (config.headers.get('Authorization') === 'Bearer renewed-token') {
         return success(config, { path: config.url })
@@ -82,7 +88,7 @@ describe('API client', () => {
       return rejectWithStatus(401, config)
     }
     const client = createApiClient({ adapter })
-    startAccessTokenSession('expired-token')
+    startAccessTokenSession('expired-token', 'initial-refresh-token')
 
     const [first, second] = await Promise.all([
       client.get('/first'),
@@ -90,9 +96,11 @@ describe('API client', () => {
     ])
 
     expect(refreshCalls).toBe(1)
+    expect(sentRefreshToken).toBe('initial-refresh-token')
     expect(first.data).toEqual({ path: '/first' })
     expect(second.data).toEqual({ path: '/second' })
     expect(getAccessToken()).toBe('renewed-token')
+    expect(getRefreshToken()).toBe('renewed-refresh-token')
   })
 
   it('does not replay a late response from an old session', async () => {
@@ -155,5 +163,23 @@ describe('getApiErrorMessage', () => {
     }
 
     expect(getApiErrorMessage(error)).toBe('名称已存在')
+  })
+
+  it('localizes Kratos error reason and metadata', () => {
+    const error = new axios.AxiosError('not found')
+    error.response = {
+      status: 404,
+      data: {
+        code: 404,
+        reason: 'ResourceNotFound',
+        message: 'project not found',
+        metadata: { resource: 'project' },
+      },
+      config: { headers: new AxiosHeaders() },
+      headers: new AxiosHeaders(),
+      statusText: 'Not Found',
+    }
+
+    expect(getApiErrorMessage(error)).toBe('项目不存在')
   })
 })

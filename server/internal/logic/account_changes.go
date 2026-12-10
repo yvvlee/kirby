@@ -84,9 +84,9 @@ func (l *AccountChanges) status(ctx context.Context, input ManagedUserStatusUpda
 	return user, nil
 }
 func (l *AccountChanges) password(ctx context.Context, userID int64, hash string, actorID int64) error {
-	user, err := l.users.LockByID(ctx, userID)
+	user, err := l.users.Lock(ctx, userID)
 	if err != nil {
-		return err
+		return repository.WrapDatabaseError(err)
 	}
 	if user == nil {
 		return repository.ErrUserNotFound
@@ -104,9 +104,9 @@ func (l *AccountChanges) savePassword(ctx context.Context, user *model.User, has
 	return err
 }
 func (l *AccountChanges) loadVersion(ctx context.Context, userID, version int64) (*model.User, error) {
-	user, err := l.users.LockByID(ctx, userID)
+	user, err := l.users.Lock(ctx, userID)
 	if err != nil {
-		return nil, err
+		return nil, repository.WrapDatabaseError(err)
 	}
 	if user == nil {
 		return nil, repository.ErrUserNotFound
@@ -135,9 +135,9 @@ func (l *AccountChanges) ResetSystemAdminPassword(ctx context.Context, username,
 }
 
 func (l *AccountChanges) resetSystemAdminPassword(ctx context.Context, username, hash string) error {
-	user, err := l.users.LockByUsername(ctx, username)
+	user, err := l.users.LockByField(ctx, model.User_Cols().Username(), username)
 	if err != nil {
-		return err
+		return repository.WrapDatabaseError(err)
 	}
 	if user == nil {
 		return repository.ErrUserNotFound

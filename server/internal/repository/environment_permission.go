@@ -21,35 +21,34 @@ type EnvironmentPermissionRepositoryImpl struct {
 	*lorm.Repository[*model.EnvironmentPermissionGrant]
 }
 
-// NewEnvironmentPermissionRepository enforces environment permission boundaries.
-// Parameters: context and the explicitly scoped input or dependencies.
-// Returns: the requested result or a persistence or authorization error.
-// Throws: none; failures are returned.
+// NewEnvironmentPermissionRepository binds EnvironmentPermissionRepository to the shared database engine.
 func NewEnvironmentPermissionRepository(db *infra.DB) *EnvironmentPermissionRepositoryImpl {
-	return &EnvironmentPermissionRepositoryImpl{Repository: db.Repository[*model.EnvironmentPermissionGrant]()}
+	return &EnvironmentPermissionRepositoryImpl{
+		Repository: db.Repository[*model.EnvironmentPermissionGrant](),
+	}
 }
 
-// List enforces environment permission boundaries.
-// Parameters: context and the explicitly scoped input or dependencies.
-// Returns: the requested result or a persistence or authorization error.
-// Throws: none; failures are returned.
+// List returns all permission grants for an environment in ascending ID order.
 func (r *EnvironmentPermissionRepositoryImpl) List(ctx context.Context, environmentID int64) ([]model.EnvironmentPermissionGrant, error) {
-	f := model.EnvironmentPermissionGrant_Cols()
-	items, err := r.Engine().Query[*model.EnvironmentPermissionGrant]().Where(builder.Eq{f.EnvironmentID(): environmentID}).Asc(f.ID()).Find(ctx)
+	fields := model.EnvironmentPermissionGrant_Cols()
+	items, err := r.QueryStmt().Where(builder.Eq{fields.EnvironmentID(): environmentID}).Asc(fields.ID()).Find(ctx)
 	if err != nil {
 		return nil, WrapDatabaseError(err)
 	}
 	return modelValues(items), nil
 }
 
-// DeleteRole performs a model-scoped persistence operation.
-// Parameters: ctx carries the transaction; environmentID and role select grants.
-// Returns: the number of removed grants or a database error.
-// Throws: none; errors are returned.
+// DeleteRole removes all grants for a single role in an environment.
 func (r *EnvironmentPermissionRepositoryImpl) DeleteRole(ctx context.Context, environmentID int64, role string) (int64, error) {
-	rows, err := r.Engine().Delete[*model.EnvironmentPermissionGrant]().Where(builder.Eq{
-		"environment_id": environmentID,
-		"role":           role,
+	fields := model.EnvironmentPermissionGrant_Cols()
+	rows, err := r.DeleteStmt().Where(builder.Eq{
+		fields.EnvironmentID(): environmentID,
+		fields.Role():          role,
 	}).Exec(ctx)
-	return rows, WrapDatabaseError(err)
+	if err != nil {
+		return 0, WrapDatabaseError(err)
+	}
+	return rows, nil
 }
+
+var _ EnvironmentPermissionRepository = (*EnvironmentPermissionRepositoryImpl)(nil)

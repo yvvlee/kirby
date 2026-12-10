@@ -2,7 +2,6 @@ package logic
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
@@ -11,9 +10,10 @@ import (
 	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/repository"
+	errorsv1 "github.com/yvvlee/kirby/server/proto/errors"
 )
 
-var ErrUnauthenticated = errors.New("runtime API key authentication failed")
+var ErrUnauthenticated = errorsv1.ErrorAPIKeyAuthFailed("API key authentication failed")
 
 type RuntimeResult struct {
 	Content string
@@ -80,11 +80,11 @@ func (l *RuntimeLogic) Read(ctx context.Context, fullCredential, configKey strin
 	}
 	var result *RuntimeResult
 	err = l.transactions.TX(ctx, func(txctx context.Context) error {
-		key, err := l.authenticate(txctx, request)
+		scope, err := l.loadRuntimeCredential(txctx, request)
 		if err != nil {
 			return err
 		}
-		result, err = l.readConfig(txctx, key.EnvironmentID, key.ProjectID, request.configKey)
+		result, err = l.readConfig(txctx, scope.EnvironmentID, scope.ProjectID, request.configKey)
 		return err
 	})
 	if err != nil {
@@ -97,9 +97,9 @@ func (l *RuntimeLogic) Read(ctx context.Context, fullCredential, configKey strin
 }
 
 func (l *RuntimeLogic) authenticate(ctx context.Context, request runtimeRead) (*model.ProjectAPIKey, error) {
-	key, err := l.repository.LockRuntimeCredential(ctx, request.secretHash)
+	key, err := l.repository.LockByField(ctx, model.ProjectAPIKey_Cols().SecretHash(), request.secretHash)
 	if err != nil {
-		return nil, err
+		return nil, repository.WrapDatabaseError(err)
 	}
 	if key == nil || !l.credentials.Verify(request.fullCredential, key.SecretHash) || key.RevokedAt != nil {
 		return nil, ErrUnauthenticated
@@ -126,22 +126,9 @@ func (l *RuntimeLogic) readConfig(ctx context.Context, environmentID, projectID 
 		return nil, fmt.Errorf("invalid runtime version")
 	}
 	version := uint64(config.RuntimeVersion)
-	content, err := l.getPublishedConfigVersion(ctx, config.ID, config.Key, config.RuntimeVersion)
-	if err == nil {
-		return &RuntimeResult{
-			Content: string(content),
-			Version: version,
-		}, nil
-	}
-	if !errors.Is(err, infra.ErrNotFound) {
-		return nil, fmt.Errorf("read runtime content cache: %w", err)
-	}
-	value, err := l.releasedContent(ctx, config)
+	value, err := l.loadPublishedConfigVersion(ctx, config)
 	if err != nil {
 		return nil, err
-	}
-	if err := l.setPublishedConfigVersion(ctx, config.ID, config.Key, config.RuntimeVersion, []byte(value)); err != nil {
-		return nil, fmt.Errorf("write runtime content cache: %w", err)
 	}
 	return &RuntimeResult{
 		Content: value,

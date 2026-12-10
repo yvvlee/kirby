@@ -1,8 +1,8 @@
 package entity
 
 import (
-	commonv1 "github.com/yvvlee/kirby/server/api/common"
 	"github.com/yvvlee/kirby/server/internal/permission"
+	commonv1 "github.com/yvvlee/kirby/server/proto/common"
 )
 
 // ConflictStrategy 导入冲突处理策略

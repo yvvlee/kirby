@@ -10,6 +10,7 @@ import (
 
 	"github.com/yvvlee/kirby/server/internal/auth"
 	"github.com/yvvlee/kirby/server/internal/conf"
+	"github.com/yvvlee/kirby/server/internal/httputil"
 	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/logic"
 	"github.com/yvvlee/kirby/server/internal/permission"
@@ -21,6 +22,7 @@ import (
 func wireServer(ctx context.Context, webRoot string, version server.ApplicationVersion) (*kratos.App, func(), error) {
 	panic(wire.Build(
 		conf.ProviderSet,
+		httputil.ProviderSet,
 		infra.ProviderSet,
 		auth.ProviderSet,
 		permission.ProviderSet,
@@ -37,7 +39,6 @@ func wireAdminPasswordReset(ctx context.Context) (*adminPasswordReset, func(), e
 		conf.ProviderSet,
 		infra.ProviderSet,
 		auth.ProviderSet,
-		//permission.ProviderSet,
 		repository.ProviderSet,
 		logic.ProviderSet,
 		wire.Struct(new(adminPasswordReset), "*"),

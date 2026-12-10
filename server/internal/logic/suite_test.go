@@ -16,10 +16,15 @@ import (
 // injectCache keeps the Wire-created cache shared by all logic instances.
 func (c *TestContainer) injectCache(store infra.Cache) {
 	m := c.RuntimeLogic.cache.(*mock_infra.MockCache)
-	m.EXPECT().Get(gomock.Any(), gomock.Any()).DoAndReturn(store.Get).AnyTimes()
-	m.EXPECT().Set(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(store.Set).AnyTimes()
-	m.EXPECT().Increment(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(store.Increment).AnyTimes()
+	m.EXPECT().Once(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(store.Once).AnyTimes()
 	m.EXPECT().Delete(gomock.Any(), gomock.Any()).DoAndReturn(store.Delete).AnyTimes()
+}
+
+// injectRateLimiter wires a shared RateLimiter into AuthLogic for tests.
+func (c *TestContainer) injectRateLimiter(limiter infra.RateLimiter) {
+	m := c.AuthLogic.rateLimiter.(*mock_infra.MockRateLimiter)
+	m.EXPECT().Allow(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(limiter.Allow).AnyTimes()
+	m.EXPECT().Reset(gomock.Any(), gomock.Any()).DoAndReturn(limiter.Reset).AnyTimes()
 }
 
 func (c *TestContainer) injectHasher(hasher password.Hasher) {

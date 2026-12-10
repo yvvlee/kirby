@@ -1,4 +1,4 @@
-package middleware
+package httputil
 
 import (
 	"fmt"
@@ -19,12 +19,8 @@ type ClientIPResolver struct {
 	trusted []netip.Prefix
 }
 
-// NewClientIPResolver permits proxy deployments without mandatory network configuration.
-//
-// Parameters: trustedCIDRs optionally limits proxy networks; nil trusts all
-// IPv4 and IPv6 peers, while an explicit empty list selects direct connections.
-// Returns: the client address resolver or a CIDR configuration error.
-// Throws: none.
+// NewClientIPResolver constructs a client IP resolver for the configured trusted proxy CIDRs.
+// A nil list trusts all IPv4 and IPv6 peers; an explicit empty list selects direct connections.
 func NewClientIPResolver(trustedCIDRs []string) (*ClientIPResolver, error) {
 	prefixes, err := conf.ParseTrustedProxyCIDRs(trustedCIDRs)
 	if err != nil {
@@ -33,13 +29,9 @@ func NewClientIPResolver(trustedCIDRs []string) (*ClientIPResolver, error) {
 	return &ClientIPResolver{trusted: prefixes}, nil
 }
 
-// Resolve supports both forwarded requests and direct health or browser requests.
-//
-// Parameters: request contains the peer address and optional X-Forwarded-For.
-// Returns: the resolved client address, or an invalid address/header error.
-// Throws: none.
-func (resolver *ClientIPResolver) Resolve(request *http.Request) (netip.Addr, error) {
-	if resolver == nil {
+// Resolve extracts the effective client address from direct or forwarded HTTP requests.
+func (r *ClientIPResolver) Resolve(request *http.Request) (netip.Addr, error) {
+	if r == nil {
 		return netip.Addr{}, fmt.Errorf("client IP resolver is nil")
 	}
 	if request == nil {
@@ -49,7 +41,7 @@ func (resolver *ClientIPResolver) Resolve(request *http.Request) (netip.Addr, er
 	if err != nil {
 		return netip.Addr{}, err
 	}
-	if !resolver.isTrusted(remote) {
+	if !isTrustedAddr(r.trusted, remote) {
 		return remote, nil
 	}
 
@@ -72,32 +64,9 @@ func (resolver *ClientIPResolver) Resolve(request *http.Request) (netip.Addr, er
 	}
 
 	for _, c := range slices.Backward(chain) {
-		if !resolver.isTrusted(c) {
+		if !isTrustedAddr(r.trusted, c) {
 			return c, nil
 		}
 	}
 	return chain[0], nil
-}
-
-func (resolver *ClientIPResolver) isTrusted(address netip.Addr) bool {
-	for _, prefix := range resolver.trusted {
-		if prefix.Contains(address) {
-			return true
-		}
-	}
-	return false
-}
-
-func parseRemoteAddr(value string) (netip.Addr, error) {
-	if addressPort, err := netip.ParseAddrPort(value); err == nil {
-		address := addressPort.Addr()
-		if address.Zone() == "" {
-			return address.Unmap(), nil
-		}
-	}
-	address, err := netip.ParseAddr(value)
-	if err != nil || address.Zone() != "" {
-		return netip.Addr{}, fmt.Errorf("RemoteAddr does not contain a valid IP address")
-	}
-	return address.Unmap(), nil
 }

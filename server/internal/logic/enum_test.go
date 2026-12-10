@@ -8,27 +8,16 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 
-	commonv1 "github.com/yvvlee/kirby/server/api/common"
-	"github.com/yvvlee/kirby/server/internal/converter"
 	"github.com/yvvlee/kirby/server/internal/entity"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/permission/mock_permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
 	"github.com/yvvlee/kirby/server/internal/repository/mock_repository"
+	commonv1 "github.com/yvvlee/kirby/server/proto/common"
 )
 
 func TestUpdateAllowsEnumFirstValueSecondEvolution(t *testing.T) {
-	fieldType := &commonv1.Field_Type{Kind: &commonv1.Field_Type_EnumKey{EnumKey: "Status"}}
-	typeJSON, err := converter.EncodeFieldType(fieldType)
-	require.NoError(t, err)
-	oldValues, err := converter.EncodeOptions([]*commonv1.SelectOption{
-		{
-			Label: "Active",
-			Value: "ACTIVE",
-		},
-	})
-	require.NoError(t, err)
 	order := make([]string, 0)
 	enums := &enumRepositoryFixture{
 		order: &order,
@@ -37,10 +26,15 @@ func TestUpdateAllowsEnumFirstValueSecondEvolution(t *testing.T) {
 				ID:      8,
 				Version: 2,
 			},
-			ConfigID:   7,
-			Key:        "Status",
-			Name:       "Status",
-			ValuesJSON: oldValues,
+			ConfigID: 7,
+			Key:      "Status",
+			Name:     "Status",
+			Values: []*commonv1.SelectOption{
+				{
+					Label: "Active",
+					Value: "ACTIVE",
+				},
+			},
 		},
 	}
 	configs := &enumConfigRepositoryFixture{
@@ -52,7 +46,7 @@ func TestUpdateAllowsEnumFirstValueSecondEvolution(t *testing.T) {
 			},
 			ProjectID: 3,
 			Key:       "status",
-			TypeJSON:  typeJSON,
+			Type:      &commonv1.Field_Type{Kind: &commonv1.Field_Type_EnumKey{EnumKey: "Status"}},
 			Value:     `"ACTIVE"`,
 		},
 	}
@@ -67,7 +61,7 @@ func TestUpdateAllowsEnumFirstValueSecondEvolution(t *testing.T) {
 	container.injectDirectTransactions()
 	logicLayer := container.EnumLogic
 
-	_, err = logicLayer.Update(context.Background(), &entity.UpdateEnumParam{
+	_, err := logicLayer.Update(context.Background(), &entity.UpdateEnumParam{
 		Actor:         permission.Actor{UserID: 9},
 		EnvironmentID: 1,
 		EnumID:        8,
@@ -171,7 +165,7 @@ func (state *enumRepositoryFixture) configure(t *testing.T, m *mock_repository.M
 	}).AnyTimes()
 	m.EXPECT().Update(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, update *model.ConfigEnum) (rowsAffected int64, err error) {
 		*state.order = append(*state.order, "enum.update")
-		state.item.Key, state.item.Name, state.item.Description, state.item.ValuesJSON = update.Key, update.Name, update.Description, update.ValuesJSON
+		state.item.Key, state.item.Name, state.item.Description, state.item.Values = update.Key, update.Name, update.Description, update.Values
 		state.item.Version++
 		return 1, nil
 	}).AnyTimes()

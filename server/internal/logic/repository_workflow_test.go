@@ -8,7 +8,6 @@ import (
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/require"
 
-	adminv1 "github.com/yvvlee/kirby/server/api/admin"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
@@ -32,7 +31,7 @@ func TestPermissionReplacementFailureRollsBackDeletedGrants(t *testing.T) {
 	mock.ExpectExec("DELETE FROM `environment_permission_grants`").WillReturnResult(sqlmock.NewResult(0, 2))
 	mock.ExpectExec("INSERT INTO `environment_permission_grants`").WillReturnError(failure)
 	mock.ExpectRollback()
-	_, err := logic.Update(context.Background(), permission.Actor{UserID: 1}, 2, []*adminv1.EnvironmentPermissionRole{
+	_, err := logic.Update(context.Background(), permission.Actor{UserID: 1}, 2, []EnvironmentPermissionRole{
 		{
 			Role:        "MEMBER",
 			Permissions: []string{"READ"},

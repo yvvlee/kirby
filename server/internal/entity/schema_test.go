@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	commonv1 "github.com/yvvlee/kirby/server/api/common"
+	commonv1 "github.com/yvvlee/kirby/server/proto/common"
 )
 
 func TestSchemaValidatesReferencesCyclesAndValues(t *testing.T) {

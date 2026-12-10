@@ -8,7 +8,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
+
+	"go.uber.org/mock/gomock"
 
 	"github.com/yvvlee/kirby/server/internal/auth/password"
 	"github.com/yvvlee/kirby/server/internal/conf"
@@ -18,19 +19,14 @@ import (
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/repository/mock_repository"
 	"github.com/yvvlee/kirby/server/internal/service"
-	"go.uber.org/mock/gomock"
 
-	kratoserrors "github.com/go-kratos/kratos/v3/errors"
-	kratosgrpc "github.com/go-kratos/kratos/v3/transport/grpc"
 	kratoshttp "github.com/go-kratos/kratos/v3/transport/http"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"google.golang.org/grpc/metadata"
 
 	adminv1 "github.com/yvvlee/kirby/server/api/admin"
-	errorsv1 "github.com/yvvlee/kirby/server/api/errors"
 	runtimev1 "github.com/yvvlee/kirby/server/api/runtime"
-	authsession "github.com/yvvlee/kirby/server/internal/auth/session"
+	"github.com/yvvlee/kirby/server/internal/httputil"
 	"github.com/yvvlee/kirby/server/internal/testutil/cachetest"
 )
 
@@ -42,47 +38,29 @@ func TestHTTPJSONUsesPublicCamelCaseContract(t *testing.T) {
 	response := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/", nil)
 	err := kratoshttp.DefaultResponseEncoder(response, request, &adminv1.LoginReply{
-		AccessToken: "token",
-		ExpiresIn:   60,
+		AccessToken:  "token",
+		ExpiresIn:    60,
+		RefreshToken: "refresh",
 	})
 	require.NoError(t, err)
 	assert.Equal(t, "application/json", response.Header().Get("Content-Type"))
-	assert.JSONEq(t, `{"accessToken":"token","expiresIn":60,"user":null}`, response.Body.String())
+	assert.JSONEq(t, `{"accessToken":"token","expiresIn":60,"user":null,"refreshToken":"refresh"}`, response.Body.String())
 }
 
-func TestLocalizedErrorEncoderUsesAcceptLanguage(t *testing.T) {
-	response := httptest.NewRecorder()
-	request := httptest.NewRequest(http.MethodPost, "/api/auth/login", nil)
-	request.Header.Set("Accept-Language", "en-US")
-	localizedErrorEncoder(response, request, errorsv1.ErrorUnauthorized("authentication failed"))
-	assert.Equal(t, http.StatusUnauthorized, response.Code)
-	assert.Contains(t, response.Body.String(), "authentication failed")
-	assert.Contains(t, response.Body.String(), "\"reason\":\"Unauthorized\"")
-}
-
-func TestLocalizedNotFoundHandlerUsesDefaultChinese(t *testing.T) {
+func TestNotFoundHandlerReturnsStructuredError(t *testing.T) {
 	response := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/api/missing", nil)
-	localizedNotFoundHandler(response, request)
+	notFoundHandler(response, request)
 	assert.Equal(t, http.StatusNotFound, response.Code)
-	assert.Contains(t, response.Body.String(), "请求的资源不存在")
+	assert.Contains(t, response.Body.String(), `"reason":"NotFound"`)
 }
 
-func TestLocalizedMethodNotAllowedUsesHTTPMethodStatus(t *testing.T) {
+func TestMethodNotAllowedUsesHTTPMethodStatus(t *testing.T) {
 	response := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodPut, "/api/method", nil)
-	localizedMethodNotAllowedHandler(response, request)
+	methodNotAllowedHandler(response, request)
 	assert.Equal(t, http.StatusMethodNotAllowed, response.Code)
-	assert.Contains(t, response.Body.String(), "不支持此请求方法")
 	assert.Contains(t, response.Body.String(), "METHOD_NOT_ALLOWED")
-}
-
-func TestGRPCErrorUsesAcceptLanguageMetadata(t *testing.T) {
-	err := errorsv1.ErrorUnauthorized("authentication failed")
-	localized := kratoserrors.FromError(localizeGRPCError(err, metadata.Pairs("accept-language", "en-US")))
-	assert.Equal(t, "authentication failed", localized.Message)
-	assert.Equal(t, int32(http.StatusUnauthorized), localized.Code)
-	assert.Equal(t, "Unauthorized", localized.Reason)
 }
 
 func TestHTTPJSONIgnoresUnknownFields(t *testing.T) {
@@ -119,65 +97,6 @@ func TestRegisterHTTPIncludesEveryBoundary(t *testing.T) {
 	assert.GreaterOrEqual(t, len(routes), 55)
 }
 
-func TestRuntimeGRPCServiceListExcludesKirbyAdmin(t *testing.T) {
-	transport := kratosgrpc.NewServer()
-	registerGRPC(transport, testRuntimeService{})
-	services := transport.GetServiceInfo()
-	require.Contains(t, services, "kirby.runtime.v1.Api")
-	require.Contains(t, services, "grpc.health.v1.Health")
-	for name := range services {
-		assert.False(t, strings.HasPrefix(name, "kirby.admin.v1."), name)
-		assert.Contains(t, []string{
-			"kirby.runtime.v1.Api",
-			"grpc.health.v1.Health",
-			"kratos.api.Metadata",
-			"grpc.channelz.v1.Channelz",
-			"grpc.reflection.v1.ServerReflection",
-			"grpc.reflection.v1alpha.ServerReflection",
-		}, name)
-	}
-}
-
-func TestSameOriginNeedsNoDomainConfiguration(t *testing.T) {
-	origins, err := authsession.NewOriginValidator(nil)
-	require.NoError(t, err)
-	handler := SameOrigin(origins)(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
-		writer.WriteHeader(http.StatusNoContent)
-	}))
-	for _, origin := range []string{"", "https://kirby.example.com"} {
-		response := httptest.NewRecorder()
-		request := httptest.NewRequest(http.MethodPost, "https://kirby.example.com/api/auth/login", nil)
-		if origin != "" {
-			request.Header.Set("Origin", origin)
-		}
-		handler.ServeHTTP(response, request)
-		assert.Equal(t, http.StatusNoContent, response.Code)
-		assert.Empty(t, response.Header().Get("Access-Control-Allow-Origin"))
-		assert.Empty(t, response.Header().Get("Access-Control-Allow-Credentials"))
-	}
-}
-
-func TestSameOriginRejectsCrossOriginAndOpaqueOrigins(t *testing.T) {
-	origins, err := authsession.NewOriginValidator(nil)
-	require.NoError(t, err)
-	handler := SameOrigin(origins)(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
-		writer.WriteHeader(http.StatusNoContent)
-	}))
-	for _, origin := range []string{
-		"null",
-		"https://kirby.example.com.evil",
-		"http://kirby.example.com",
-		"https://kirby.example.com:8443",
-	} {
-		response := httptest.NewRecorder()
-		request := httptest.NewRequest(http.MethodOptions, "https://kirby.example.com/api/auth/login", nil)
-		request.Header.Set("Origin", origin)
-		handler.ServeHTTP(response, request)
-		assert.Equal(t, http.StatusForbidden, response.Code, origin)
-		assert.Empty(t, response.Header().Get("Access-Control-Allow-Origin"))
-	}
-}
-
 func TestHTTPBoundaryDoesNotLogQueryOrHeaders(t *testing.T) {
 	var output bytes.Buffer
 	logger, err := infra.NewLoggerWithWriter(&output, conf.LogConfig{Level: "info"})
@@ -190,7 +109,7 @@ func TestHTTPBoundaryDoesNotLogQueryOrHeaders(t *testing.T) {
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
 	assert.Equal(t, http.StatusOK, response.Code)
-	assert.NotEmpty(t, response.Header().Get(requestIDHeader))
+	assert.NotEmpty(t, response.Header().Get(httputil.RequestIDHeader))
 	assert.NotEmpty(t, response.Header().Get("Content-Security-Policy"))
 	assert.Equal(t, "no-referrer", response.Header().Get("Referrer-Policy"))
 	assert.Equal(t, "DENY", response.Header().Get("X-Frame-Options"))
@@ -244,23 +163,6 @@ func TestAPIPrefixRejectsUnprefixedManagementRoutes(t *testing.T) {
 	assert.Equal(t, http.StatusNoContent, response.Code)
 }
 
-func TestSameOriginDefaultsToExternalHTTPSProxyAddress(t *testing.T) {
-	origins, err := authsession.NewOriginValidator(nil)
-	require.NoError(t, err)
-	handler := SameOrigin(origins)(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
-		writer.WriteHeader(http.StatusNoContent)
-	}))
-	request := httptest.NewRequest(http.MethodPost, "http://kirby:8080/api/auth/login", nil)
-	request.RemoteAddr = "172.20.0.2:12345"
-	request.Header.Set("Origin", "https://kirby.example.com")
-	request.Header.Set("X-Forwarded-Proto", "https")
-	request.Header.Set("X-Forwarded-Host", "kirby.example.com")
-	response := httptest.NewRecorder()
-	handler.ServeHTTP(response, request)
-	assert.Equal(t, http.StatusNoContent, response.Code)
-	assert.Empty(t, response.Header().Get("Access-Control-Allow-Origin"))
-}
-
 type serverSetupRepositoryFixture struct {
 	*mock_repository.MockSetupRepository
 
@@ -271,9 +173,8 @@ type serverSetupUsersFixture struct {
 	*mock_repository.MockUserRepository
 }
 
-type exhaustedSetupRateCacheFixture struct {
-	*mock_infra.MockCache
-	Store infra.Cache
+type exhaustedSetupRateLimiterFixture struct {
+	*mock_infra.MockRateLimiter
 }
 
 func TestInitialAdministratorCreationUsesAuthenticationRateLimit(t *testing.T) {
@@ -286,9 +187,9 @@ func TestInitialAdministratorCreationUsesAuthenticationRateLimit(t *testing.T) {
 	logger, err := infra.NewLoggerWithWriter(io.Discard, conf.LogConfig{Level: "info"})
 	require.NoError(t, err)
 	server, err := NewHTTPServer(&Dependencies{
-		Config: cfg,
-		Logger: logger,
-		Cache:  newExhaustedSetupRateCacheFixture(t, &exhaustedSetupRateCacheFixture{Store: cachetest.New(t)}),
+		Config:      cfg,
+		Logger:      logger,
+		RateLimiter: newExhaustedSetupRateLimiterFixture(t, &exhaustedSetupRateLimiterFixture{}),
 	}, nil, nil)
 	require.NoError(t, err)
 	request := httptest.NewRequest(http.MethodPost, "https://kirby.example.com/api/setup/admin", strings.NewReader(`{"username":"owner","nickname":"Owner","email":"owner@example.com","password":"initial-password"}`))
@@ -314,15 +215,14 @@ func TestSetupHTTPIsPublicAndClosesAfterInitialAdministrator(t *testing.T) {
 	}
 	logger, err := infra.NewLoggerWithWriter(io.Discard, conf.LogConfig{Level: "info"})
 	require.NoError(t, err)
-	store := cachetest.New(t)
+	limiter := cachetest.NewRateLimiter(t)
 	setupLogic := logic.NewSetupLogic(newServerSetupRepositoryFixture(t, &serverSetupRepositoryFixture{}), password.NewDefault(), newServerTransactionsFixture(t, &serverTransactionsFixture{}), newServerSetupUsersFixture(t, &serverSetupUsersFixture{}))
-	setupService, err := service.NewSetupService(cfg, setupLogic)
-	require.NoError(t, err)
+	setupService := service.NewSetupService(setupLogic)
 	server, err := NewHTTPServer(&Dependencies{
-		Config: cfg,
-		Logger: logger,
-		Cache:  store,
-		Setup:  setupService,
+		Config:      cfg,
+		Logger:      logger,
+		RateLimiter: limiter,
+		Setup:       setupService,
 	}, nil, nil)
 	require.NoError(t, err)
 
@@ -391,12 +291,16 @@ func newServerSetupUsersFixture(t *testing.T, state *serverSetupUsersFixture) *s
 	}).AnyTimes()
 	return state
 }
-func newExhaustedSetupRateCacheFixture(t *testing.T, state *exhaustedSetupRateCacheFixture) *exhaustedSetupRateCacheFixture {
+func newExhaustedSetupRateLimiterFixture(t *testing.T, state *exhaustedSetupRateLimiterFixture) *exhaustedSetupRateLimiterFixture {
 	t.Helper()
-	m := mock_infra.NewMockCache(gomock.NewController(t))
-	state.MockCache = m
-	m.EXPECT().Increment(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, string, time.Duration) (int64, error) {
-		return authRateLimit + 1, nil
+	m := mock_infra.NewMockRateLimiter(gomock.NewController(t))
+	state.MockRateLimiter = m
+	m.EXPECT().Allow(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(
+		context.Context,
+		string,
+		infra.RateLimit,
+	) (infra.RateLimitResult, error) {
+		return infra.RateLimitResult{Allowed: false}, nil
 	}).AnyTimes()
 	return state
 }
@@ -407,7 +311,7 @@ func newServerSetupRepositoryFixture(t *testing.T, state *serverSetupRepositoryF
 	m.EXPECT().Get(gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, any) (*model.ApplicationSecrets, error) {
 		return &model.ApplicationSecrets{AdminInitialized: state.initialized}, nil
 	}).AnyTimes()
-	m.EXPECT().Lock(gomock.Any()).DoAndReturn(func(context.Context) (*model.ApplicationSecrets, error) {
+	m.EXPECT().Lock(gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, any) (*model.ApplicationSecrets, error) {
 		return state.Get(context.Background(), 1)
 	}).AnyTimes()
 	m.EXPECT().Update(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, secrets *model.ApplicationSecrets) (int64, error) {

@@ -2,10 +2,18 @@ package entity
 
 import (
 	"github.com/yvvlee/kirby/server/internal/permission"
-	"github.com/yvvlee/kirby/server/internal/repository"
 )
 
-// CreateEnvironmentParam 创建环境入参
+// EnvironmentUpdate carries mutable environment fields for optimistic updates.
+type EnvironmentUpdate struct {
+	Name        string
+	Description string
+	Enabled     bool
+	UpdatedBy   int64
+	Version     int64
+}
+
+// CreateEnvironmentParam holds input for creating an environment.
 type CreateEnvironmentParam struct {
 	Actor       permission.Actor
 	ProjectID   int64
@@ -14,11 +22,9 @@ type CreateEnvironmentParam struct {
 	Description string
 }
 
-// UpdateEnvironmentParam 更新环境入参
+// UpdateEnvironmentParam holds input for updating an environment.
 type UpdateEnvironmentParam struct {
 	Actor         permission.Actor
 	EnvironmentID int64
-	Update        repository.EnvironmentUpdate
+	Update        EnvironmentUpdate
 }
-
-// UpdateMemberRolesParam 更新环境成员角色入参

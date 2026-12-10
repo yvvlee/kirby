@@ -9,7 +9,9 @@ import (
 var ProviderSet = wire.NewSet(
 	NewLogger,
 	NewDB, wire.Bind(new(Transactor), new(*DB)),
-	NewRedis, wire.Bind(new(Cache), new(*Redis)),
+	NewRedisClient,
+	NewRedisCache, wire.Bind(new(Cache), new(*RedisCache)),
+	NewRedisRateLimiter, wire.Bind(new(RateLimiter), new(*RedisRateLimiter)),
 
 	ProvideApplicationSecrets,
 	NewS3Storage, wire.Bind(new(ObjectStorage), new(*S3Storage)),

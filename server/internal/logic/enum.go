@@ -2,15 +2,14 @@ package logic
 
 import (
 	"context"
-	"fmt"
 
-	commonv1 "github.com/yvvlee/kirby/server/api/common"
 	"github.com/yvvlee/kirby/server/internal/converter"
 	"github.com/yvvlee/kirby/server/internal/entity"
 	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
+	commonv1 "github.com/yvvlee/kirby/server/proto/common"
 )
 
 type EnumLogic struct {
@@ -57,22 +56,22 @@ func (l *EnumLogic) Create(ctx context.Context, param *entity.CreateEnumParam) (
 	if err := l.permissions.Require(ctx, actor.UserID, environmentID, permission.EnumWrite); err != nil {
 		return nil, err
 	}
-	valuesJSON, err := converter.EncodeOptions(param.Values)
-	if err != nil {
-		return nil, entity.Invalid("invalid enum values")
+	values := param.Values
+	if values == nil {
+		values = []*commonv1.SelectOption{}
 	}
 	item := &model.ConfigEnum{
 		ConfigID:    param.ConfigID,
 		Key:         param.Key,
 		Name:        param.Name,
 		Description: param.Description,
-		ValuesJSON:  valuesJSON,
+		Values:      values,
 		Meta: model.Meta{
 			CreatedBy: actor.UserID,
 			UpdatedBy: actor.UserID,
 		},
 	}
-	err = l.transactions.TX(ctx, func(txctx context.Context) error {
+	err := l.transactions.TX(ctx, func(txctx context.Context) error {
 		_, structures, enums, err := l.lockedResources(txctx, environmentID, param.ConfigID)
 		if err != nil {
 			return err
@@ -89,7 +88,7 @@ func (l *EnumLogic) Create(ctx context.Context, param *entity.CreateEnumParam) (
 		if err := writeModel("enum", l.enums.Insert, txctx, item); err != nil {
 			return err
 		}
-		_, err = l.audits.Insert(txctx, enumAudit(actor, environmentID, "enum.create", item.ID))
+		_, err = l.audits.Insert(txctx, newScopedAuditLog(actor, environmentID, "enum.create", "config_enum", item.ID))
 		return err
 	})
 	if err != nil {
@@ -130,9 +129,9 @@ func (l *EnumLogic) Update(ctx context.Context, param *entity.UpdateEnumParam) (
 }
 
 type enumUpdateOperation struct {
-	configID    int64
-	input       *entity.UpdateEnumParam
-	contentJSON string
+	configID int64
+	input    *entity.UpdateEnumParam
+	values   []*commonv1.SelectOption
 }
 
 func (l *EnumLogic) prepareUpdate(ctx context.Context, actor permission.Actor, input *entity.UpdateEnumParam) (enumUpdateOperation, error) {
@@ -143,14 +142,14 @@ func (l *EnumLogic) prepareUpdate(ctx context.Context, actor permission.Actor, i
 	if err != nil {
 		return enumUpdateOperation{}, err
 	}
-	contentJSON, err := converter.EncodeOptions(input.Values)
-	if err != nil {
-		return enumUpdateOperation{}, entity.Invalid("invalid enum values")
+	values := input.Values
+	if values == nil {
+		values = []*commonv1.SelectOption{}
 	}
 	return enumUpdateOperation{
-		configID:    current.ConfigID,
-		input:       input,
-		contentJSON: contentJSON,
+		configID: current.ConfigID,
+		input:    input,
+		values:   values,
 	}, nil
 }
 
@@ -230,12 +229,12 @@ func (l *EnumLogic) saveUpdate(ctx context.Context, actor permission.Actor, envi
 	current.Key = input.Key
 	current.Name = input.Name
 	current.Description = input.Description
-	current.ValuesJSON = operation.contentJSON
+	current.Values = operation.values
 	current.UpdatedBy = actor.UserID
 	if err := writeModel("enum", l.enums.Update, ctx, current); err != nil {
 		return err
 	}
-	_, err = l.audits.Insert(ctx, enumAudit(actor, environmentID, "enum.update", input.EnumID))
+	_, err = l.audits.Insert(ctx, newScopedAuditLog(actor, environmentID, "enum.update", "config_enum", input.EnumID))
 	return err
 }
 
@@ -318,7 +317,7 @@ func (l *EnumLogic) Delete(ctx context.Context, actor permission.Actor, environm
 		if err := deleteModel("enum", l.enums.Delete, txctx, enumID); err != nil {
 			return err
 		}
-		_, err = l.audits.Insert(txctx, enumAudit(actor, environmentID, "enum.delete", enumID))
+		_, err = l.audits.Insert(txctx, newScopedAuditLog(actor, environmentID, "enum.delete", "config_enum", enumID))
 		return err
 	})
 }
@@ -345,11 +344,7 @@ func findEnum(items []*commonv1.ConfigEnum, id int64) (*commonv1.ConfigEnum, err
 }
 
 func referencedEnum(config *model.Config, structures []*commonv1.Structure, key string) (bool, error) {
-	fieldType, err := converter.DecodeFieldType(config.TypeJSON)
-	if err != nil {
-		return false, err
-	}
-	if fieldType.GetEnumKey() == key {
+	if config.Type.GetEnumKey() == key {
 		return true, nil
 	}
 	for _, structure := range structures {
@@ -358,19 +353,6 @@ func referencedEnum(config *model.Config, structures []*commonv1.Structure, key 
 		}
 	}
 	return false, nil
-}
-
-func enumAudit(actor permission.Actor, environmentID int64, action string, resourceID int64) *model.AuditLog {
-	actorID := actor.UserID
-	return &model.AuditLog{
-		EnvironmentID: &environmentID,
-		ActorUserID:   &actorID,
-		Action:        action,
-		ResourceType:  "config_enum",
-		ResourceID:    fmt.Sprintf("%d", resourceID),
-		Result:        model.AuditResultSucceeded,
-		RequestID:     actor.RequestID,
-	}
 }
 
 // findModel keeps environment ownership checks in the logic layer before CRUD.

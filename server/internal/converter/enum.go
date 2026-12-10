@@ -1,8 +1,8 @@
 package converter
 
 import (
-	commonv1 "github.com/yvvlee/kirby/server/api/common"
 	"github.com/yvvlee/kirby/server/internal/model"
+	commonv1 "github.com/yvvlee/kirby/server/proto/common"
 )
 
 // EnumToProto converts persisted data to an API message without hiding conversion errors.
@@ -15,17 +15,13 @@ func EnumToProto(item *model.ConfigEnum) (*commonv1.ConfigEnum, error) {
 	if err != nil {
 		return nil, err
 	}
-	values, err := DecodeOptions(item.ValuesJSON)
-	if err != nil {
-		return nil, err
-	}
 	return &commonv1.ConfigEnum{
 		Id:          item.ID,
 		ConfigID:    item.ConfigID,
 		Key:         item.Key,
 		Name:        item.Name,
 		Description: item.Description,
-		Values:      values,
+		Values:      item.Values,
 		CreatedBy:   formatActor(item.CreatedBy),
 		UpdatedBy:   formatActor(item.UpdatedBy),
 		CreatedAt:   timestamp(item.CreatedAt),

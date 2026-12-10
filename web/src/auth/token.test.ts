@@ -7,6 +7,7 @@ import {
 import {
   clearAccessToken,
   getAccessTokenSnapshot,
+  getRefreshToken,
   setAccessToken,
   startAccessTokenSession,
 } from './token'
@@ -19,12 +20,15 @@ describe('access token container', () => {
   it('separates access token and login session generations', () => {
     const initial = getAccessTokenSnapshot()
 
-    startAccessTokenSession('first-token')
+    startAccessTokenSession('first-token', 'first-refresh')
     const started = getAccessTokenSnapshot()
-    setAccessToken('renewed-token')
+    expect(getRefreshToken()).toBe('first-refresh')
+    setAccessToken('renewed-token', 'renewed-refresh')
     const renewed = getAccessTokenSnapshot()
+    expect(getRefreshToken()).toBe('renewed-refresh')
     clearAccessToken()
     const cleared = getAccessTokenSnapshot()
+    expect(getRefreshToken()).toBeNull()
 
     expect(started).toMatchObject({
       accessTokenGeneration: initial.accessTokenGeneration + 1,

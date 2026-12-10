@@ -1,5 +1,6 @@
 version: v2
 modules:
+  - path: proto
   - path: api
 deps:
   - buf.build/googleapis/googleapis

@@ -83,23 +83,37 @@ export default function RegisterPage() {
             <Form.Item
               name="username"
               label={t('用户名')}
-              rules={[{ required: true }]}
+              rules={[
+                { required: true, message: t('请输入用户名') },
+                { max: 128, message: t('用户名不能超过 128 个字符') },
+                {
+                  pattern: /^[A-Za-z0-9][A-Za-z0-9_.-]*$/,
+                  message: t('用户名只能包含字母、数字、点、下划线和连字符，且以字母或数字开头'),
+                },
+              ]}
             >
-              <Input prefix={<UserOutlined />} autoComplete="username" />
+              <Input prefix={<UserOutlined />} autoComplete="username" maxLength={128} />
             </Form.Item>
             <Form.Item
               name="nickname"
               label={t('昵称')}
-              rules={[{ required: true }]}
+              rules={[
+                { required: true, message: t('请输入昵称') },
+                { max: 128, message: t('昵称不能超过 128 个字符') },
+              ]}
             >
-              <Input autoComplete="name" />
+              <Input autoComplete="name" maxLength={128} />
             </Form.Item>
             <Form.Item
               name="email"
               label={t('邮箱')}
-              rules={[{ required: true, type: 'email' }]}
+              rules={[
+                { required: true, message: t('请输入邮箱') },
+                { type: 'email', message: t('请输入有效邮箱') },
+                { max: 320, message: t('邮箱不能超过 320 个字符') },
+              ]}
             >
-              <Input prefix={<MailOutlined />} autoComplete="email" />
+              <Input prefix={<MailOutlined />} autoComplete="email" maxLength={320} />
             </Form.Item>
             <Form.Item
               name="password"

@@ -16,7 +16,7 @@ import (
 var ProviderSet = wire.NewSet(
 	ProvideJWTManager,
 	ProvideCredentialManager,
-	ProvidePasswordHasher, wire.Bind(new(password.Hasher), new(*password.Argon2Hasher)),
+	ProvidePasswordHasher, wire.Bind(new(password.Hasher), new(*password.BcryptHasher)),
 )
 
 // ProvideJWTManager uses the persisted signing key shared by every instance.
@@ -49,6 +49,6 @@ func ProvideCredentialManager(secrets *model.ApplicationSecrets) (*credential.Ma
 // Parameters: none.
 // Returns: a default password hasher.
 // Throws: none.
-func ProvidePasswordHasher() *password.Argon2Hasher {
+func ProvidePasswordHasher() *password.BcryptHasher {
 	return password.NewDefault()
 }

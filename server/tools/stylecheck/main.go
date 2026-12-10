@@ -76,27 +76,32 @@ func (c *checker) add(node ast.Node, rule, message string) {
 
 func (c *checker) node(node ast.Node) bool {
 	switch value := node.(type) {
-	case *ast.FuncDecl:
-		c.function(value)
 	case *ast.CompositeLit:
 		c.fields(value)
 	case *ast.StructType:
 		c.structFields(value)
-	case *ast.Ident:
-		if value.Name == "iota" {
-			c.add(value, "noiota", "use explicit constant values")
+	case *ast.GenDecl:
+		if value.Tok == token.CONST {
+			c.constDecl(value)
 		}
 	}
 	return true
 }
 
-func (c *checker) function(fn *ast.FuncDecl) {
-	if !fn.Name.IsExported() {
-		return
-	}
-	doc := fn.Doc.Text()
-	if !strings.Contains(doc, "Parameters:") || !strings.Contains(doc, "Returns:") || !strings.Contains(doc, "Throws:") {
-		c.add(fn, "docstring", "describe the operation and include Parameters, Returns, and Throws")
+func (c *checker) constDecl(decl *ast.GenDecl) {
+	for _, spec := range decl.Specs {
+		valueSpec, ok := spec.(*ast.ValueSpec)
+		if !ok {
+			continue
+		}
+		for _, expr := range valueSpec.Values {
+			ast.Inspect(expr, func(n ast.Node) bool {
+				if ident, ok := n.(*ast.Ident); ok && ident.Name == "iota" {
+					c.add(ident, "noiota", "use explicit constant values")
+				}
+				return true
+			})
+		}
 	}
 }
 

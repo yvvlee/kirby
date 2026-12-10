@@ -608,19 +608,19 @@ func (mr *MockEnvironmentRepositoryMockRecorder) ListForUser(ctx, userID any) *g
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListForUser", reflect.TypeOf((*MockEnvironmentRepository)(nil).ListForUser), ctx, userID)
 }
 
-// LockByID mocks base method.
-func (m *MockEnvironmentRepository) LockByID(ctx context.Context, id int64) (*model.Environment, error) {
+// Lock mocks base method.
+func (m *MockEnvironmentRepository) Lock(ctx context.Context, id any) (*model.Environment, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "LockByID", ctx, id)
+	ret := m.ctrl.Call(m, "Lock", ctx, id)
 	ret0, _ := ret[0].(*model.Environment)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
-// LockByID indicates an expected call of LockByID.
-func (mr *MockEnvironmentRepositoryMockRecorder) LockByID(ctx, id any) *gomock.Call {
+// Lock indicates an expected call of Lock.
+func (mr *MockEnvironmentRepositoryMockRecorder) Lock(ctx, id any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LockByID", reflect.TypeOf((*MockEnvironmentRepository)(nil).LockByID), ctx, id)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Lock", reflect.TypeOf((*MockEnvironmentRepository)(nil).Lock), ctx, id)
 }
 
 // Update mocks base method.
@@ -875,6 +875,21 @@ func (mr *MockProjectAPIKeyRepositoryMockRecorder) List(ctx, environmentID, proj
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "List", reflect.TypeOf((*MockProjectAPIKeyRepository)(nil).List), ctx, environmentID, projectID)
 }
 
+// LockByField mocks base method.
+func (m *MockProjectAPIKeyRepository) LockByField(ctx context.Context, field string, value any) (*model.ProjectAPIKey, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "LockByField", ctx, field, value)
+	ret0, _ := ret[0].(*model.ProjectAPIKey)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// LockByField indicates an expected call of LockByField.
+func (mr *MockProjectAPIKeyRepositoryMockRecorder) LockByField(ctx, field, value any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LockByField", reflect.TypeOf((*MockProjectAPIKeyRepository)(nil).LockByField), ctx, field, value)
+}
+
 // LockByID mocks base method.
 func (m *MockProjectAPIKeyRepository) LockByID(ctx context.Context, environmentID, projectID, keyID int64) (*model.ProjectAPIKey, error) {
 	m.ctrl.T.Helper()
@@ -888,21 +903,6 @@ func (m *MockProjectAPIKeyRepository) LockByID(ctx context.Context, environmentI
 func (mr *MockProjectAPIKeyRepositoryMockRecorder) LockByID(ctx, environmentID, projectID, keyID any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LockByID", reflect.TypeOf((*MockProjectAPIKeyRepository)(nil).LockByID), ctx, environmentID, projectID, keyID)
-}
-
-// LockRuntimeCredential mocks base method.
-func (m *MockProjectAPIKeyRepository) LockRuntimeCredential(ctx context.Context, secretHash []byte) (*model.ProjectAPIKey, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "LockRuntimeCredential", ctx, secretHash)
-	ret0, _ := ret[0].(*model.ProjectAPIKey)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// LockRuntimeCredential indicates an expected call of LockRuntimeCredential.
-func (mr *MockProjectAPIKeyRepositoryMockRecorder) LockRuntimeCredential(ctx, secretHash any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LockRuntimeCredential", reflect.TypeOf((*MockProjectAPIKeyRepository)(nil).LockRuntimeCredential), ctx, secretHash)
 }
 
 // MarkUsed mocks base method.
@@ -1375,19 +1375,19 @@ func (mr *MockRefreshTokenRepositoryMockRecorder) Insert(ctx, token any) *gomock
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Insert", reflect.TypeOf((*MockRefreshTokenRepository)(nil).Insert), ctx, token)
 }
 
-// LockByHash mocks base method.
-func (m *MockRefreshTokenRepository) LockByHash(ctx context.Context, hash []byte) (*model.RefreshToken, error) {
+// LockByField mocks base method.
+func (m *MockRefreshTokenRepository) LockByField(ctx context.Context, field string, value any) (*model.RefreshToken, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "LockByHash", ctx, hash)
+	ret := m.ctrl.Call(m, "LockByField", ctx, field, value)
 	ret0, _ := ret[0].(*model.RefreshToken)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
-// LockByHash indicates an expected call of LockByHash.
-func (mr *MockRefreshTokenRepositoryMockRecorder) LockByHash(ctx, hash any) *gomock.Call {
+// LockByField indicates an expected call of LockByField.
+func (mr *MockRefreshTokenRepositoryMockRecorder) LockByField(ctx, field, value any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LockByHash", reflect.TypeOf((*MockRefreshTokenRepository)(nil).LockByHash), ctx, hash)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LockByField", reflect.TypeOf((*MockRefreshTokenRepository)(nil).LockByField), ctx, field, value)
 }
 
 // RevokeSession mocks base method.
@@ -1475,18 +1475,18 @@ func (mr *MockSetupRepositoryMockRecorder) Get(ctx, id any) *gomock.Call {
 }
 
 // Lock mocks base method.
-func (m *MockSetupRepository) Lock(ctx context.Context) (*model.ApplicationSecrets, error) {
+func (m *MockSetupRepository) Lock(ctx context.Context, id any) (*model.ApplicationSecrets, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "Lock", ctx)
+	ret := m.ctrl.Call(m, "Lock", ctx, id)
 	ret0, _ := ret[0].(*model.ApplicationSecrets)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // Lock indicates an expected call of Lock.
-func (mr *MockSetupRepositoryMockRecorder) Lock(ctx any) *gomock.Call {
+func (mr *MockSetupRepositoryMockRecorder) Lock(ctx, id any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Lock", reflect.TypeOf((*MockSetupRepository)(nil).Lock), ctx)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Lock", reflect.TypeOf((*MockSetupRepository)(nil).Lock), ctx, id)
 }
 
 // Update mocks base method.
@@ -1951,34 +1951,34 @@ func (mr *MockUserRepositoryMockRecorder) ListManagedUsers(ctx any) *gomock.Call
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListManagedUsers", reflect.TypeOf((*MockUserRepository)(nil).ListManagedUsers), ctx)
 }
 
-// LockByID mocks base method.
-func (m *MockUserRepository) LockByID(ctx context.Context, userID int64) (*model.User, error) {
+// Lock mocks base method.
+func (m *MockUserRepository) Lock(ctx context.Context, id any) (*model.User, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "LockByID", ctx, userID)
+	ret := m.ctrl.Call(m, "Lock", ctx, id)
 	ret0, _ := ret[0].(*model.User)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
-// LockByID indicates an expected call of LockByID.
-func (mr *MockUserRepositoryMockRecorder) LockByID(ctx, userID any) *gomock.Call {
+// Lock indicates an expected call of Lock.
+func (mr *MockUserRepositoryMockRecorder) Lock(ctx, id any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LockByID", reflect.TypeOf((*MockUserRepository)(nil).LockByID), ctx, userID)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Lock", reflect.TypeOf((*MockUserRepository)(nil).Lock), ctx, id)
 }
 
-// LockByUsername mocks base method.
-func (m *MockUserRepository) LockByUsername(ctx context.Context, username string) (*model.User, error) {
+// LockByField mocks base method.
+func (m *MockUserRepository) LockByField(ctx context.Context, field string, value any) (*model.User, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "LockByUsername", ctx, username)
+	ret := m.ctrl.Call(m, "LockByField", ctx, field, value)
 	ret0, _ := ret[0].(*model.User)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
-// LockByUsername indicates an expected call of LockByUsername.
-func (mr *MockUserRepositoryMockRecorder) LockByUsername(ctx, username any) *gomock.Call {
+// LockByField indicates an expected call of LockByField.
+func (mr *MockUserRepositoryMockRecorder) LockByField(ctx, field, value any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LockByUsername", reflect.TypeOf((*MockUserRepository)(nil).LockByUsername), ctx, username)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LockByField", reflect.TypeOf((*MockUserRepository)(nil).LockByField), ctx, field, value)
 }
 
 // LockEnabledAdmins mocks base method.
@@ -2024,19 +2024,4 @@ func (m *MockUserRepository) Update(ctx context.Context, user *model.User) (int6
 func (mr *MockUserRepositoryMockRecorder) Update(ctx, user any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Update", reflect.TypeOf((*MockUserRepository)(nil).Update), ctx, user)
-}
-
-// UpdatePasswordHash mocks base method.
-func (m *MockUserRepository) UpdatePasswordHash(ctx context.Context, userID int64, previousHash, nextHash string) (int64, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "UpdatePasswordHash", ctx, userID, previousHash, nextHash)
-	ret0, _ := ret[0].(int64)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// UpdatePasswordHash indicates an expected call of UpdatePasswordHash.
-func (mr *MockUserRepositoryMockRecorder) UpdatePasswordHash(ctx, userID, previousHash, nextHash any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdatePasswordHash", reflect.TypeOf((*MockUserRepository)(nil).UpdatePasswordHash), ctx, userID, previousHash, nextHash)
 }

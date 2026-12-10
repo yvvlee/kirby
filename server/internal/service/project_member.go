@@ -7,80 +7,103 @@ import (
 
 	adminv1 "github.com/yvvlee/kirby/server/api/admin"
 	"github.com/yvvlee/kirby/server/internal/logic"
+	"github.com/yvvlee/kirby/server/internal/permission"
+	commonv1 "github.com/yvvlee/kirby/server/proto/common"
 )
 
-type ProjectMemberService struct{ logic *logic.ProjectMemberLogic }
+type projectMemberLogic interface {
+	List(ctx context.Context, actor permission.Actor, projectID int64) ([]logic.ProjectMemberItem, error)
+	Add(ctx context.Context, actor permission.Actor, projectID, userID int64, role string) (*logic.ProjectMemberItem, error)
+	UpdateRole(ctx context.Context, actor permission.Actor, projectID, userID int64, role string) (*logic.ProjectMemberItem, error)
+	Remove(ctx context.Context, actor permission.Actor, projectID, userID int64) error
+	SearchUsers(ctx context.Context, actor permission.Actor, projectID int64, keyword string) ([]*commonv1.User, error)
+}
 
-// NewProjectMemberService maintains project membership boundaries.
-//
-// Parameters: dependencies or request context and project-scoped input.
-// Returns: the requested result or an authorization or persistence error.
-// Throws: none; errors are returned.
+// ProjectMemberService adapts project membership logic to HTTP handlers.
+type ProjectMemberService struct {
+	logic projectMemberLogic
+}
+
+var _ adminv1.ProjectMemberServiceHTTPServer = (*ProjectMemberService)(nil)
+
+// NewProjectMemberService constructs ProjectMemberService.
 func NewProjectMemberService(l *logic.ProjectMemberLogic) *ProjectMemberService {
 	return &ProjectMemberService{logic: l}
 }
 
-// ListProjectMembers maintains project membership boundaries.
-//
-// Parameters: dependencies or request context and project-scoped input.
-// Returns: the requested result or an authorization or persistence error.
-// Throws: none; errors are returned.
+// ListProjectMembers lists members of a project.
 func (s *ProjectMemberService) ListProjectMembers(ctx context.Context, req *adminv1.ProjectScopeRequest) (*adminv1.ListProjectMembersReply, error) {
-	result, err := s.logic.ListProjectMembers(ctx, req)
+	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
 		return nil, apiError(err)
 	}
-	return result, nil
+	items, err := s.logic.List(ctx, actor, req.ProjectID)
+	if err != nil {
+		return nil, apiError(err)
+	}
+	list := make([]*adminv1.ProjectMemberReply, 0, len(items))
+	for _, item := range items {
+		list = append(list, &adminv1.ProjectMemberReply{
+			User: item.User,
+			Role: item.Role,
+		})
+	}
+	return &adminv1.ListProjectMembersReply{List: list}, nil
 }
 
-// AddProjectMember maintains project membership boundaries.
-//
-// Parameters: dependencies or request context and project-scoped input.
-// Returns: the requested result or an authorization or persistence error.
-// Throws: none; errors are returned.
+// AddProjectMember adds a user to a project.
 func (s *ProjectMemberService) AddProjectMember(ctx context.Context, req *adminv1.AddProjectMemberRequest) (*adminv1.ProjectMemberReply, error) {
-	result, err := s.logic.AddProjectMember(ctx, req)
+	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
 		return nil, apiError(err)
 	}
-	return result, nil
+	item, err := s.logic.Add(ctx, actor, req.ProjectID, req.UserID, req.Role)
+	if err != nil {
+		return nil, apiError(err)
+	}
+	return &adminv1.ProjectMemberReply{
+		User: item.User,
+		Role: item.Role,
+	}, nil
 }
 
-// UpdateProjectMemberRole maintains project membership boundaries.
-//
-// Parameters: dependencies or request context and project-scoped input.
-// Returns: the requested result or an authorization or persistence error.
-// Throws: none; errors are returned.
+// UpdateProjectMemberRole updates a project member's role.
 func (s *ProjectMemberService) UpdateProjectMemberRole(ctx context.Context, req *adminv1.UpdateProjectMemberRoleRequest) (*adminv1.ProjectMemberReply, error) {
-	result, err := s.logic.UpdateProjectMemberRole(ctx, req)
+	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
 		return nil, apiError(err)
 	}
-	return result, nil
+	item, err := s.logic.UpdateRole(ctx, actor, req.ProjectID, req.UserID, req.Role)
+	if err != nil {
+		return nil, apiError(err)
+	}
+	return &adminv1.ProjectMemberReply{
+		User: item.User,
+		Role: item.Role,
+	}, nil
 }
 
-// RemoveProjectMember maintains project membership boundaries.
-//
-// Parameters: dependencies or request context and project-scoped input.
-// Returns: the requested result or an authorization or persistence error.
-// Throws: none; errors are returned.
+// RemoveProjectMember removes a member from a project.
 func (s *ProjectMemberService) RemoveProjectMember(ctx context.Context, req *adminv1.ProjectMemberTargetRequest) (*emptypb.Empty, error) {
-	result, err := s.logic.RemoveProjectMember(ctx, req)
+	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
 		return nil, apiError(err)
 	}
-	return result, nil
+	if err := s.logic.Remove(ctx, actor, req.ProjectID, req.UserID); err != nil {
+		return nil, apiError(err)
+	}
+	return &emptypb.Empty{}, nil
 }
 
-// SearchProjectUsers maintains project membership boundaries.
-//
-// Parameters: dependencies or request context and project-scoped input.
-// Returns: the requested result or an authorization or persistence error.
-// Throws: none; errors are returned.
+// SearchProjectUsers searches enabled users for project membership.
 func (s *ProjectMemberService) SearchProjectUsers(ctx context.Context, req *adminv1.SearchProjectUsersRequest) (*adminv1.SearchProjectUsersReply, error) {
-	result, err := s.logic.SearchProjectUsers(ctx, req)
+	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
 		return nil, apiError(err)
 	}
-	return result, nil
+	users, err := s.logic.SearchUsers(ctx, actor, req.ProjectID, req.Keyword)
+	if err != nil {
+		return nil, apiError(err)
+	}
+	return &adminv1.SearchProjectUsersReply{List: users}, nil
 }

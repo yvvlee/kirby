@@ -1,4 +1,4 @@
-// Package cachetest provides isolated Redis-backed stores for tests.
+// Package cachetest provides isolated Redis-backed cache and rate limiter instances for tests.
 package cachetest
 
 import (
@@ -14,19 +14,35 @@ import (
 	"github.com/yvvlee/kirby/server/internal/infra"
 )
 
-// New exercises the production Redis adapter against an isolated test server.
-//
-// Parameters: t owns the server and connection lifecycle.
-// Returns: a Redis-backed cache.
-// Throws: fails the test when initialization or cleanup fails.
+// New returns a Redis-backed infra.Cache against an isolated miniredis server.
 func New(t testing.TB) infra.Cache {
 	t.Helper()
+	store, _ := NewPair(t)
+	return store
+}
+
+// NewRateLimiter returns a Redis-backed infra.RateLimiter against an isolated miniredis server.
+func NewRateLimiter(t testing.TB) infra.RateLimiter {
+	t.Helper()
+	_, limiter := NewPair(t)
+	return limiter
+}
+
+// NewPair returns a Cache and RateLimiter sharing the same Redis client and miniredis server.
+func NewPair(t testing.TB) (infra.Cache, infra.RateLimiter) {
+	t.Helper()
 	server := miniredis.RunT(t)
-	store, cleanup, err := infra.NewRedis(context.Background(), &conf.RedisConfig{
+	cfg := &conf.RedisConfig{
 		Address:   server.Addr(),
 		KeyPrefix: "test:",
-	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	}
+	client, cleanup, err := infra.NewRedisClient(context.Background(), cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	require.NoError(t, err)
 	t.Cleanup(cleanup)
-	return store
+
+	store, err := infra.NewRedisCache(client, cfg)
+	require.NoError(t, err)
+	limiter, err := infra.NewRedisRateLimiter(client, cfg)
+	require.NoError(t, err)
+	return store, limiter
 }

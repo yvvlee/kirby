@@ -1,8 +1,8 @@
 package converter
 
 import (
-	commonv1 "github.com/yvvlee/kirby/server/api/common"
 	"github.com/yvvlee/kirby/server/internal/model"
+	commonv1 "github.com/yvvlee/kirby/server/proto/common"
 )
 
 // ProjectToProto converts persisted data to an API message without hiding conversion errors.

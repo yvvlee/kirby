@@ -6,6 +6,7 @@ import (
 	"embed"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -25,7 +26,7 @@ var requiredTables = []string{
 // Returns: the table names required by this server version.
 // Throws: none.
 func RequiredTables() []string {
-	return append([]string(nil), requiredTables...)
+	return slices.Clone(requiredTables)
 }
 
 // InitializeDatabase serializes first-start schema and credential creation so
@@ -45,7 +46,6 @@ func InitializeDatabase(ctx context.Context, database *sql.DB, postgres bool) (e
 		return err
 	}
 	defer func() { err = errors.Join(err, unlock()) }()
-	defer rollbackSchema(connection)
 	return initializeSchema(ctx, connection, postgres)
 }
 

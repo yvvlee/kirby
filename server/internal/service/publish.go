@@ -4,10 +4,10 @@ import (
 	"context"
 
 	adminv1 "github.com/yvvlee/kirby/server/api/admin"
-	commonv1 "github.com/yvvlee/kirby/server/api/common"
 	"github.com/yvvlee/kirby/server/internal/entity"
 	"github.com/yvvlee/kirby/server/internal/logic"
 	"github.com/yvvlee/kirby/server/internal/permission"
+	commonv1 "github.com/yvvlee/kirby/server/proto/common"
 )
 
 type publishLogic interface {

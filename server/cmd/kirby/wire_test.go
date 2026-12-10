@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -25,6 +26,6 @@ func TestInitializeInvalidConfigFile(t *testing.T) {
 
 func TestAdminPasswordResetMissingConfigSourceFails(t *testing.T) {
 	t.Setenv("KIRBY_CONFIG_PATH", "")
-	err := runResetAdminPassword(context.Background(), "admin")
+	err := runResetAdminPassword(context.Background(), io.Discard, "admin")
 	require.EqualError(t, err, "initialize administrator password reset: configuration file required: set KIRBY_CONFIG_PATH")
 }

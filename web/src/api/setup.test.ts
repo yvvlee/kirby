@@ -21,7 +21,13 @@ describe('installation API', () => {
     })
   })
 
-  it.each([null, {}, { initialized: 'false' }])('rejects invalid status: %j', async (data) => {
+  it('treats omitted initialized field as false', async () => {
+    client.get.mockResolvedValue({ data: {} })
+
+    await expect(getSetupStatus()).resolves.toEqual({ initialized: false })
+  })
+
+  it.each([null, [], { initialized: 'false' }])('rejects invalid status: %j', async (data) => {
     client.get.mockResolvedValue({ data })
     await expect(getSetupStatus()).rejects.toThrow('初始化状态响应无效')
   })

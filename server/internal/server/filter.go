@@ -7,17 +7,14 @@ import (
 	"runtime/debug"
 	"strings"
 	"time"
+	"uuid"
 
 	kratoshttp "github.com/go-kratos/kratos/v3/transport/http"
-	"github.com/google/uuid"
 
-	errorsv1 "github.com/yvvlee/kirby/server/api/errors"
-	authsession "github.com/yvvlee/kirby/server/internal/auth/session"
 	"github.com/yvvlee/kirby/server/internal/conf"
-	"github.com/yvvlee/kirby/server/internal/i18n"
+	"github.com/yvvlee/kirby/server/internal/httputil"
+	errorsv1 "github.com/yvvlee/kirby/server/proto/errors"
 )
-
-const requestIDHeader = "X-Request-ID"
 
 type apiRequestContextKey struct{}
 
@@ -32,7 +29,7 @@ func APIPrefix() kratoshttp.FilterFunc {
 		return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 			if request.URL.Path != "/api" && !strings.HasPrefix(request.URL.Path, "/api/") {
 				if reservedManagementPath(request.URL.Path) {
-					localizedErrorEncoder(writer, request, errorsv1.ErrorNotFound("resource not found"))
+					kratoshttp.DefaultErrorEncoder(writer, request, errorsv1.ErrorNotFound("resource not found"))
 					return
 				}
 				next.ServeHTTP(writer, request)
@@ -74,12 +71,12 @@ func HTTPBoundary(logger *slog.Logger, storage conf.S3Config) kratoshttp.FilterF
 	policy := contentSecurityPolicy(storage)
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-			requestID := request.Header.Get(requestIDHeader)
-			if !validRequestID(requestID) {
-				requestID = uuid.NewString()
+			requestID := request.Header.Get(httputil.RequestIDHeader)
+			if !httputil.ValidRequestID(requestID) {
+				requestID = uuid.New().String()
 			}
-			request.Header.Set(requestIDHeader, requestID)
-			writer.Header().Set(requestIDHeader, requestID)
+			request.Header.Set(httputil.RequestIDHeader, requestID)
+			writer.Header().Set(httputil.RequestIDHeader, requestID)
 			writer.Header().Set("X-Content-Type-Options", "nosniff")
 			writer.Header().Set("Content-Security-Policy", policy)
 			writer.Header().Set("Referrer-Policy", "no-referrer")
@@ -91,53 +88,16 @@ func HTTPBoundary(logger *slog.Logger, storage conf.S3Config) kratoshttp.FilterF
 			started := time.Now()
 			defer func() {
 				if recovered := recover(); recovered != nil {
-					logger.Error("HTTP handler panic", "request_id", requestID, "method", request.Method, "path", logRequestPath(request.URL.Path), "stack", string(debug.Stack()))
+					logger.ErrorContext(request.Context(), "HTTP handler panic", "request_id", requestID, "method", request.Method, "path", logRequestPath(request.URL.Path), "stack", string(debug.Stack()))
 					if !statusWriter.wroteHeader {
-						localizedErrorEncoder(statusWriter, request, errorsv1.ErrorInternal("operation failed"))
+						kratoshttp.DefaultErrorEncoder(statusWriter, request, errorsv1.ErrorInternal("operation failed"))
 					}
 				}
-				logger.Info("HTTP request", "request_id", requestID, "method", request.Method, "path", logRequestPath(request.URL.Path), "status", statusWriter.status, "duration", time.Since(started))
+				logger.InfoContext(request.Context(), "HTTP request", "request_id", requestID, "method", request.Method, "path", logRequestPath(request.URL.Path), "status", statusWriter.status, "duration", time.Since(started))
 			}()
 			next.ServeHTTP(statusWriter, request)
 		})
 	}
-}
-
-// SameOrigin rejects browser requests from a different public origin.
-// Parameters: origins resolves the public request address through trusted proxies.
-// Returns: an HTTP filter that keeps non-browser clients usable without CORS.
-// Throws: no errors; invalid browser origins receive HTTP 403.
-func SameOrigin(origins *authsession.OriginValidator) kratoshttp.FilterFunc {
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-			if len(request.Header.Values("Origin")) == 0 {
-				next.ServeHTTP(writer, request)
-				return
-			}
-			if err := origins.Validate(request); err != nil {
-				localizedErrorEncoder(writer, request, errorsv1.ErrorForbidden("request origin is not allowed"))
-				return
-			}
-			next.ServeHTTP(writer, request)
-		})
-	}
-}
-
-func validRequestID(value string) bool {
-	if value == "" || len(value) > 128 {
-		return false
-	}
-	for _, character := range value {
-		if character >= 'a' && character <= 'z' || character >= 'A' && character <= 'Z' || character >= '0' && character <= '9' {
-			continue
-		}
-		switch character {
-		case '.', '_', ':', '-':
-		default:
-			return false
-		}
-	}
-	return true
 }
 
 type responseStatusWriter struct {
@@ -172,41 +132,9 @@ func (w *responseStatusWriter) Write(body []byte) (int, error) {
 	return w.ResponseWriter.Write(body)
 }
 
-func writeLocalizedHTTPError(writer http.ResponseWriter, request *http.Request, status int, message string) {
-	locale := i18n.Negotiate(request.Header.Get("Accept-Language"))
-	writer.Header().Del("Content-Length")
-	writer.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	http.Error(writer, i18n.Translate(locale, message), status)
-}
-
-type localizedHTTPResponseWriter struct {
-	http.ResponseWriter
-	request *http.Request
-	failed  bool
-}
-
-// WriteHeader localizes errors emitted by the standard library file handlers.
-// Parameters: status is the response status from the wrapped handler.
-// Returns: none.
-// Throws: none; the response is written to the underlying writer.
-func (w *localizedHTTPResponseWriter) WriteHeader(status int) {
-	if status >= http.StatusBadRequest {
-		w.failed = true
-		writeLocalizedHTTPError(w.ResponseWriter, w.request, status, http.StatusText(status))
-		return
-	}
-	w.ResponseWriter.WriteHeader(status)
-}
-
-// Write forwards file bytes and discards the standard library's English error body.
-// Parameters: value contains response bytes.
-// Returns: the number of bytes handled and any underlying write error.
-// Throws: none; write failures are returned.
-func (w *localizedHTTPResponseWriter) Write(value []byte) (int, error) {
-	if w.failed {
-		return len(value), nil
-	}
-	return w.ResponseWriter.Write(value)
+// Unwrap exposes the underlying ResponseWriter for http.ResponseController.
+func (w *responseStatusWriter) Unwrap() http.ResponseWriter {
+	return w.ResponseWriter
 }
 
 func logRequestPath(path string) string {

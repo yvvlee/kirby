@@ -26,14 +26,14 @@ service AuthService {
     };
   }
   // Renews the access token using the refresh session.
-  rpc Refresh(google.protobuf.Empty) returns (LoginReply) {
+  rpc Refresh(RefreshRequest) returns (LoginReply) {
     option (google.api.http) = {
       post: "/auth/refresh"
       body: "*"
     };
   }
   // Revokes the current session.
-  rpc Logout(google.protobuf.Empty) returns (google.protobuf.Empty) {
+  rpc Logout(LogoutRequest) returns (google.protobuf.Empty) {
     option (google.api.http) = {
       post: "/auth/logout"
       body: "*"
@@ -86,6 +86,21 @@ message RegisterRequest {
   }];
 }
 
+// Parameters for refresh.
+message RefreshRequest {
+  // Opaque refresh token returned by login, register, or a previous refresh.
+  string refreshToken = 1 [(validate.rules).string = {
+    min_len: 1
+    max_len: 256
+  }];
+}
+
+// Parameters for logout.
+message LogoutRequest {
+  // Opaque refresh token for the session to revoke.
+  string refreshToken = 1 [(validate.rules).string = {max_len: 256}];
+}
+
 // Result of login.
 message LoginReply {
   // Short-lived bearer token for authenticated management requests.
@@ -94,6 +109,8 @@ message LoginReply {
   uint32 expiresIn = 2;
   // The user represented by this response.
   kirby.common.v1.User user = 3;
+  // Opaque refresh token used to renew the access token.
+  string refreshToken = 4;
 }
 
 // Result of me.

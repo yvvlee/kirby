@@ -133,10 +133,6 @@ func (state *environmentAuthorizerFixture) configure(t *testing.T, m *mock_permi
 		}
 		return permission.ErrForbidden
 	}).AnyTimes()
-	m.EXPECT().Invalidate(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, userID, environmentID int64) error {
-		state.invalidated = append(state.invalidated, [2]int64{userID, environmentID})
-		return state.invalidateErr
-	}).AnyTimes()
 }
 func (state *environmentAuditFixture) configure(t *testing.T, m *mock_repository.MockAuditLogRepository) {
 	t.Helper()

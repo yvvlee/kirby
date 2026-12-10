@@ -20,11 +20,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	commonv1 "github.com/yvvlee/kirby/server/api/common"
 	"github.com/yvvlee/kirby/server/internal/entity"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
+	commonv1 "github.com/yvvlee/kirby/server/proto/common"
 )
 
 var importErrAudit = errors.New("audit failed")
@@ -85,7 +85,7 @@ func newImportState(t *testing.T) *importState {
 				ConfigID:  10,
 				ConfigKey: "feature",
 				Content:   sourceContent(t),
-				Status:    model.SnapshotStatusUnreleased,
+				Status:    commonv1.Snapshot_UNRELEASED,
 			},
 		},
 		snapshotEnv:     map[int64]int64{12: 1},

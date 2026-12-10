@@ -6,8 +6,8 @@ import (
 	"errors"
 	"os"
 	"testing"
+	"uuid"
 
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 	"github.com/yvvlee/lorm"
 
@@ -62,6 +62,12 @@ func verifyNullableJSONDatabaseRows(t *testing.T, ctx context.Context, database 
 		text := rawJSON.(string)
 		value = &text
 	}
+	var result *model.ImportResult
+	if rawJSON != nil {
+		result = &model.ImportResult{
+			TargetSnapshotID: 42,
+		}
+	}
 	digest := sha256.Sum256([]byte("nullable-json-fixture"))
 	record := &model.ImportRecord{
 		UserID:              1,
@@ -69,24 +75,24 @@ func verifyNullableJSONDatabaseRows(t *testing.T, ctx context.Context, database 
 		TargetEnvironmentID: 2,
 		SourceSnapshotID:    1,
 		TargetProjectID:     1,
-		IdempotencyKey:      uuid.NewString(),
+		IdempotencyKey:      uuid.New().String(),
 		RequestHash:         digest[:],
 		Status:              model.ImportStatusSucceeded,
-		ResultJSON:          value,
+		Result:              result,
 	}
 	_, err := database.Insert[*model.ImportRecord]().AddModel(record).Exec(ctx)
 	require.NoError(t, err)
 	loaded, err := database.Query[*model.ImportRecord]().ID(record.ID).Get(ctx)
 	require.NoError(t, err)
 	require.NotNil(t, loaded)
-	assertRawJSONValue(t, loaded.ResultJSON, rawJSON)
+	require.Equal(t, result, loaded.Result)
 
 	audit := &model.AuditLog{
 		Action:       "nullable-json.test",
 		ResourceType: "integration-test",
 		ResourceID:   "1",
 		Result:       model.AuditResultSucceeded,
-		RequestID:    uuid.NewString(),
+		RequestID:    uuid.New().String(),
 		DetailsJSON:  value,
 	}
 	_, err = database.Insert[*model.AuditLog]().AddModel(audit).Exec(ctx)

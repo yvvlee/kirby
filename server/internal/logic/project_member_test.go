@@ -10,8 +10,8 @@ import (
 
 	"go.uber.org/mock/gomock"
 
-	adminv1 "github.com/yvvlee/kirby/server/api/admin"
 	"github.com/yvvlee/kirby/server/internal/middleware/mock_middleware"
+	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository/mock_repository"
 	"github.com/yvvlee/kirby/server/internal/testutil/mock_transport"
 
@@ -91,12 +91,13 @@ func TestMemberMutationsRejectUnauthorizedTargets(t *testing.T) {
 				target: tc.target,
 			}).configure(t, container.ProjectMemberLogic.members.(*mock_repository.MockProjectMemberRepository))
 			l := container.ProjectMemberLogic
+			actor := permission.Actor{UserID: 1}
 
-			_, err := l.mutateUpdateProjectMemberRole(ctx, &adminv1.UpdateProjectMemberRoleRequest{ProjectID: tc.project, UserID: 8, Role: "GUEST"})
+			_, err := l.mutateUpdateProjectMemberRole(ctx, actor, tc.project, 8, "GUEST")
 			if err == nil {
 				t.Fatal("role mutation allowed")
 			}
-			_, err = l.mutateRemoveProjectMember(ctx, &adminv1.ProjectMemberTargetRequest{ProjectID: tc.project, UserID: 8})
+			err = l.mutateRemoveProjectMember(ctx, actor, tc.project, 8)
 			if err == nil {
 				t.Fatal("removal allowed")
 			}
@@ -110,7 +111,7 @@ func TestMemberMutationPreservesDatabaseError(t *testing.T) {
 	(&memberRejectRepoFixture{getErr: expected}).configure(t, container.ProjectMemberLogic.members.(*mock_repository.MockProjectMemberRepository))
 	l := container.ProjectMemberLogic
 
-	_, err := l.mutateAddProjectMember(membershipContext(t), &adminv1.AddProjectMemberRequest{ProjectID: 1, UserID: 8, Role: "GUEST"})
+	_, err := l.mutateAddProjectMember(membershipContext(t), permission.Actor{UserID: 1}, 1, 8, "GUEST")
 	if !errors.Is(err, expected) {
 		t.Fatalf("error lost: %v", err)
 	}

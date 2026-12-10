@@ -2,100 +2,73 @@ package service
 
 import (
 	"context"
-	"fmt"
 
 	adminv1 "github.com/yvvlee/kirby/server/api/admin"
-	errorsv1 "github.com/yvvlee/kirby/server/api/errors"
 	"github.com/yvvlee/kirby/server/internal/logic"
 	"github.com/yvvlee/kirby/server/internal/permission"
+	errorsv1 "github.com/yvvlee/kirby/server/proto/errors"
 )
 
-type EnvironmentPermissionService struct {
-	logic *logic.EnvironmentPermissionLogic
+type environmentPermissionLogic interface {
+	Matrix(ctx context.Context, actor permission.Actor, environmentID int64) ([]logic.EnvironmentPermissionRole, error)
+	Update(ctx context.Context, actor permission.Actor, environmentID int64, roles []logic.EnvironmentPermissionRole) ([]logic.EnvironmentPermissionRole, error)
 }
 
-// NewEnvironmentPermissionService enforces environment permission boundaries.
-// Parameters: context and the explicitly scoped input or dependencies.
-// Returns: the requested result or a persistence or authorization error.
-// Throws: none; failures are returned.
+// EnvironmentPermissionService adapts environment permission matrix operations to HTTP handlers.
+type EnvironmentPermissionService struct {
+	logic environmentPermissionLogic
+}
+
+// NewEnvironmentPermissionService constructs EnvironmentPermissionService.
 func NewEnvironmentPermissionService(logicLayer *logic.EnvironmentPermissionLogic) *EnvironmentPermissionService {
 	return &EnvironmentPermissionService{logic: logicLayer}
 }
 
 var _ adminv1.EnvironmentPermissionServiceHTTPServer = (*EnvironmentPermissionService)(nil)
 
-// GetEnvironmentPermissionMatrix enforces environment permission boundaries.
-// Parameters: context and the explicitly scoped input or dependencies.
-// Returns: the requested result or a persistence or authorization error.
-// Throws: none; failures are returned.
+// GetEnvironmentPermissionMatrix returns the environment permission matrix.
 func (s *EnvironmentPermissionService) GetEnvironmentPermissionMatrix(ctx context.Context, req *adminv1.EnvironmentPermissionScopeRequest) (*adminv1.EnvironmentPermissionMatrixReply, error) {
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
-		return nil, permission.APIError(err)
+		return nil, apiError(err)
 	}
 	roles, err := s.logic.Matrix(ctx, actor, req.EnvironmentID)
 	if err != nil {
-		return nil, permission.APIError(err)
+		return nil, apiError(err)
 	}
-	return &adminv1.EnvironmentPermissionMatrixReply{Roles: roles}, nil
+	return &adminv1.EnvironmentPermissionMatrixReply{Roles: environmentPermissionRolesToProto(roles)}, nil
 }
 
-// UpdateEnvironmentPermissionMatrix enforces environment permission boundaries.
-// Parameters: context and the explicitly scoped input or dependencies.
-// Returns: the requested result or a persistence or authorization error.
-// Throws: none; failures are returned.
+// UpdateEnvironmentPermissionMatrix updates the environment permission matrix.
 func (s *EnvironmentPermissionService) UpdateEnvironmentPermissionMatrix(ctx context.Context, req *adminv1.UpdateEnvironmentPermissionMatrixRequest) (*adminv1.EnvironmentPermissionMatrixReply, error) {
-	if err := validateMatrix(req.Roles); err != nil {
-		return nil, errorsv1.ErrorInvalidParam("%s", err)
+	input := make([]logic.EnvironmentPermissionRole, 0, len(req.Roles))
+	for _, role := range req.Roles {
+		if role == nil {
+			return nil, errorsv1.ErrorInvalidParam("missing role")
+		}
+		input = append(input, logic.EnvironmentPermissionRole{
+			Role:        role.Role,
+			Permissions: role.Permissions,
+		})
 	}
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
-		return nil, permission.APIError(err)
+		return nil, apiError(err)
 	}
-	roles, err := s.logic.Update(ctx, actor, req.EnvironmentID, req.Roles)
+	roles, err := s.logic.Update(ctx, actor, req.EnvironmentID, input)
 	if err != nil {
-		return nil, permission.APIError(err)
+		return nil, apiError(err)
 	}
-	return &adminv1.EnvironmentPermissionMatrixReply{Roles: roles}, nil
+	return &adminv1.EnvironmentPermissionMatrixReply{Roles: environmentPermissionRolesToProto(roles)}, nil
 }
 
-func validateMatrix(roles []*adminv1.EnvironmentPermissionRole) error {
-	seen := map[string]bool{}
+func environmentPermissionRolesToProto(roles []logic.EnvironmentPermissionRole) []*adminv1.EnvironmentPermissionRole {
+	result := make([]*adminv1.EnvironmentPermissionRole, 0, len(roles))
 	for _, role := range roles {
-		if role == nil {
-			return fmt.Errorf("missing role")
-		}
-		if seen[role.Role] {
-			return fmt.Errorf("duplicate role")
-		}
-		seen[role.Role] = true
-		if err := validateRolePermissions(role); err != nil {
-			return err
-		}
+		result = append(result, &adminv1.EnvironmentPermissionRole{
+			Role:        role.Role,
+			Permissions: role.Permissions,
+		})
 	}
-	return nil
-}
-
-func validateRolePermissions(role *adminv1.EnvironmentPermissionRole) error {
-	switch role.Role {
-	case "OWNER", "MAINTAINER", "MEMBER", "GUEST":
-	default:
-		return fmt.Errorf("unknown role")
-	}
-	seen := map[string]bool{}
-	for _, point := range role.Permissions {
-		if seen[point] {
-			return fmt.Errorf("duplicate permission")
-		}
-		seen[point] = true
-		switch point {
-		case "READ", "WRITE", "PUBLISH", "API_KEY_MANAGE":
-		default:
-			return fmt.Errorf("unknown permission")
-		}
-	}
-	if role.Role == "OWNER" && len(seen) != 4 {
-		return fmt.Errorf("owner permissions cannot be restricted")
-	}
-	return nil
+	return result
 }

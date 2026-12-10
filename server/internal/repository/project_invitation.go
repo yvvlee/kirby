@@ -23,24 +23,21 @@ type ProjectInvitationRepositoryImpl struct {
 	*lorm.Repository[*model.ProjectInvitation]
 }
 
-// NewProjectInvitationRepository uses the shared database to persist single-use invitation state.
-// Parameters: dependencies provide persistence and authorization.
-// Returns: the configured component.
-// Throws: none; errors are returned.
+// NewProjectInvitationRepository binds ProjectInvitationRepository to the shared database engine.
 func NewProjectInvitationRepository(db *infra.DB) *ProjectInvitationRepositoryImpl {
-	return &ProjectInvitationRepositoryImpl{Repository: db.Repository[*model.ProjectInvitation]()}
+	return &ProjectInvitationRepositoryImpl{
+		Repository: db.Repository[*model.ProjectInvitation](),
+	}
 }
 
-// GetActive rejects consumed, expired and revoked invitation links at lookup.
-// Parameters: ctx carries cancellation and identity; remaining inputs identify the requested operation.
-// Returns: the operation result or an error when authorization or persistence fails.
-// Throws: none; errors are returned.
+// GetActive loads an unconsumed, unexpired, unrevoked invitation by token hash.
 func (r *ProjectInvitationRepositoryImpl) GetActive(ctx context.Context, tokenHash []byte, now time.Time) (*model.ProjectInvitation, error) {
-	f := model.ProjectInvitation_Cols()
-	item, err := r.Engine().Query[*model.ProjectInvitation]().Where(builder.And{
-		builder.Eq{f.TokenHash(): tokenHash},
-		builder.Gt(f.ExpiresAt(), now),
-		builder.IsNull(f.AcceptedAt()), builder.IsNull(f.RevokedAt()),
+	fields := model.ProjectInvitation_Cols()
+	item, err := r.QueryStmt().Where(builder.And{
+		builder.Eq{fields.TokenHash(): tokenHash},
+		builder.Gt(fields.ExpiresAt(), now),
+		builder.IsNull(fields.AcceptedAt()),
+		builder.IsNull(fields.RevokedAt()),
 	}).Get(ctx)
 	if err != nil {
 		return nil, WrapDatabaseError(err)
@@ -48,15 +45,17 @@ func (r *ProjectInvitationRepositoryImpl) GetActive(ctx context.Context, tokenHa
 	return item, nil
 }
 
-// Accept consumes a still-active invitation with a conditional update to prevent reuse.
-// Parameters: ctx carries cancellation and identity; remaining inputs identify the requested operation.
-// Returns: the operation result or an error when authorization or persistence fails.
-// Throws: none; errors are returned.
+// Accept consumes an active invitation with a conditional update to prevent reuse.
 func (r *ProjectInvitationRepositoryImpl) Accept(ctx context.Context, id, userID int64, at time.Time) error {
-	f := model.ProjectInvitation_Cols()
-	rows, err := r.Engine().Update[*model.ProjectInvitation]().Where(builder.And{builder.Eq{f.ID(): id}, builder.IsNull(f.AcceptedAt()), builder.IsNull(f.RevokedAt()), builder.Gt(f.ExpiresAt(), at)}).SetMap(map[string]any{
-		f.AcceptedBy(): userID,
-		f.AcceptedAt(): at,
+	fields := model.ProjectInvitation_Cols()
+	rows, err := r.UpdateStmt().Where(builder.And{
+		builder.Eq{fields.ID(): id},
+		builder.IsNull(fields.AcceptedAt()),
+		builder.IsNull(fields.RevokedAt()),
+		builder.Gt(fields.ExpiresAt(), at),
+	}).SetMap(map[string]any{
+		fields.AcceptedBy(): userID,
+		fields.AcceptedAt(): at,
 	}).Exec(ctx)
 	if err != nil {
 		return WrapDatabaseError(err)

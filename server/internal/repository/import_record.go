@@ -22,23 +22,16 @@ type ImportRecordRepositoryImpl struct {
 }
 
 // NewImportRecordRepository creates ImportRecordRepositoryImpl with its shared database engine.
-//
-// Parameters: db supplies the shared database engine.
-// Returns: *ImportRecordRepositoryImpl.
-// Throws: none.
 func NewImportRecordRepository(db *infra.DB) *ImportRecordRepositoryImpl {
 	return &ImportRecordRepositoryImpl{
 		Repository: db.Repository[*model.ImportRecord](),
 	}
 }
 
-// FindByRequest reads the result associated with an import retry key.
-// Parameters: ctx controls the read; userID, environmentID and key identify the request.
-// Returns: the matching record, nil when absent, or a database error.
-// Throws: none; errors are returned.
+// FindByRequest reads the result associated with an import idempotency key.
 func (r *ImportRecordRepositoryImpl) FindByRequest(ctx context.Context, userID, environmentID int64, key string) (*model.ImportRecord, error) {
 	fields := model.ImportRecord_Cols()
-	record, err := r.Engine().Query[*model.ImportRecord]().Where(builder.Eq{
+	record, err := r.QueryStmt().Where(builder.Eq{
 		fields.UserID():              userID,
 		fields.TargetEnvironmentID(): environmentID,
 		fields.IdempotencyKey():      key,

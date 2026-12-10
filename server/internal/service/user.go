@@ -7,12 +7,12 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	adminv1 "github.com/yvvlee/kirby/server/api/admin"
-	commonv1 "github.com/yvvlee/kirby/server/api/common"
-	errorsv1 "github.com/yvvlee/kirby/server/api/errors"
 	"github.com/yvvlee/kirby/server/internal/auth/passwordpolicy"
 	"github.com/yvvlee/kirby/server/internal/entity"
 	"github.com/yvvlee/kirby/server/internal/logic"
 	"github.com/yvvlee/kirby/server/internal/permission"
+	commonv1 "github.com/yvvlee/kirby/server/proto/common"
+	errorsv1 "github.com/yvvlee/kirby/server/proto/errors"
 )
 
 type userLogic interface {
@@ -44,11 +44,11 @@ var _ adminv1.UserServiceHTTPServer = (*UserService)(nil)
 func (s *UserService) ListUsers(ctx context.Context, _ *emptypb.Empty) (*adminv1.ListUsersReply, error) {
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
-		return nil, permission.APIError(err)
+		return nil, apiError(err)
 	}
 	items, err := s.userLogic.List(ctx, actor)
 	if err != nil {
-		return nil, permission.APIError(err)
+		return nil, apiError(err)
 	}
 	return &adminv1.ListUsersReply{List: items}, nil
 }
@@ -60,11 +60,11 @@ func (s *UserService) ListUsers(ctx context.Context, _ *emptypb.Empty) (*adminv1
 // Throws: none; failures are returned as errors.
 func (s *UserService) CreateUser(ctx context.Context, request *adminv1.CreateUserRequest) (*adminv1.UserReply, error) {
 	if err := passwordpolicy.Validate(request.Password); err != nil {
-		return nil, errorsv1.ErrorBadRequest("%s", err.Error())
+		return nil, errorsv1.ErrorPasswordPolicyViolation("%s", err.Error())
 	}
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
-		return nil, permission.APIError(err)
+		return nil, apiError(err)
 	}
 	created, err := s.userLogic.Create(ctx, &entity.UserCreateParam{
 		Actor:         actor,
@@ -75,7 +75,7 @@ func (s *UserService) CreateUser(ctx context.Context, request *adminv1.CreateUse
 		SystemAdmin:   request.IsSystemAdmin,
 	})
 	if err != nil {
-		return nil, permission.APIError(err)
+		return nil, apiError(err)
 	}
 	return &adminv1.UserReply{User: created}, nil
 }
@@ -88,7 +88,7 @@ func (s *UserService) CreateUser(ctx context.Context, request *adminv1.CreateUse
 func (s *UserService) UpdateUser(ctx context.Context, request *adminv1.UpdateUserRequest) (*adminv1.UserReply, error) {
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
-		return nil, permission.APIError(err)
+		return nil, apiError(err)
 	}
 	updated, err := s.userLogic.Update(ctx, &entity.UserUpdateParam{
 		Actor:       actor,
@@ -98,7 +98,7 @@ func (s *UserService) UpdateUser(ctx context.Context, request *adminv1.UpdateUse
 		Version:     int64(request.Version),
 	})
 	if err != nil {
-		return nil, permission.APIError(err)
+		return nil, apiError(err)
 	}
 	return &adminv1.UserReply{User: updated}, nil
 }
@@ -110,14 +110,14 @@ func (s *UserService) UpdateUser(ctx context.Context, request *adminv1.UpdateUse
 // Throws: none; failures are returned as errors.
 func (s *UserService) UpdateUserPassword(ctx context.Context, request *adminv1.UpdateUserPasswordRequest) (*emptypb.Empty, error) {
 	if err := passwordpolicy.Validate(request.Password); err != nil {
-		return nil, errorsv1.ErrorBadRequest("%s", err.Error())
+		return nil, errorsv1.ErrorPasswordPolicyViolation("%s", err.Error())
 	}
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
-		return nil, permission.APIError(err)
+		return nil, apiError(err)
 	}
 	if err := s.userLogic.UpdatePassword(ctx, actor, request.UserID, request.Password); err != nil {
-		return nil, permission.APIError(err)
+		return nil, apiError(err)
 	}
 	return &emptypb.Empty{}, nil
 }
@@ -130,7 +130,7 @@ func (s *UserService) UpdateUserPassword(ctx context.Context, request *adminv1.U
 func (s *UserService) UpdateUserStatus(ctx context.Context, request *adminv1.UpdateUserStatusRequest) (*adminv1.UserReply, error) {
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
-		return nil, permission.APIError(err)
+		return nil, apiError(err)
 	}
 	updated, err := s.userLogic.UpdateStatus(ctx, &entity.UpdateUserStatusParam{
 		Actor:   actor,
@@ -139,7 +139,7 @@ func (s *UserService) UpdateUserStatus(ctx context.Context, request *adminv1.Upd
 		Version: int64(request.Version),
 	})
 	if err != nil {
-		return nil, permission.APIError(err)
+		return nil, apiError(err)
 	}
 	return &adminv1.UserReply{User: updated}, nil
 }

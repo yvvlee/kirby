@@ -12,11 +12,9 @@ import (
 func TestProjectAPIKeyProtoNeverContainsDigest(t *testing.T) {
 	now := time.Date(2026, time.August, 17, 8, 0, 0, 0, time.UTC)
 	item := model.ProjectAPIKey{
-		RecordMeta: model.RecordMeta{
-			ID:        41,
-			CreatedAt: now,
-			UpdatedAt: now,
-		},
+		ID:           41,
+		CreatedAt:    now,
+		UpdatedAt:    now,
 		ProjectID:    20,
 		Name:         "production",
 		SecretHash:   []byte("database-only-digest"),

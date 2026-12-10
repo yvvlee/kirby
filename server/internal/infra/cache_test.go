@@ -5,6 +5,7 @@ import (
 	"io"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -15,123 +16,164 @@ import (
 	"github.com/yvvlee/kirby/server/internal/conf"
 )
 
-func TestRedisUsesConfiguredPrefix(t *testing.T) {
+func newTestRedisPair(t *testing.T) (*miniredis.Miniredis, *RedisCache, *RedisRateLimiter) {
+	t.Helper()
 	server := miniredis.RunT(t)
-	ctx := context.Background()
-	store, cleanup, err := NewRedis(ctx, &conf.RedisConfig{
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	cfg := &conf.RedisConfig{
 		Address:   server.Addr(),
 		KeyPrefix: "kirby:",
-	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	}
+	client, cleanup, err := NewRedisClient(context.Background(), cfg, logger)
 	require.NoError(t, err)
 	t.Cleanup(cleanup)
 
-	require.NoError(t, store.Set(ctx, "environment:1", []byte("value"), 0))
-	stored, err := server.Get("kirby:environment:1")
+	cacheStore, err := NewRedisCache(client, cfg)
 	require.NoError(t, err)
-	assert.Equal(t, "value", stored)
+	limiter, err := NewRedisRateLimiter(client, cfg)
+	require.NoError(t, err)
+	return server, cacheStore, limiter
 }
 
-func TestRedisIncrementIsAtomicAndKeepsFirstTTL(t *testing.T) {
-	server := miniredis.RunT(t)
+func TestRedisCacheOnceUsesConfiguredPrefixAndCaches(t *testing.T) {
+	server, store, _ := newTestRedisPair(t)
 	ctx := context.Background()
-	store, cleanup, err := NewRedis(ctx, &conf.RedisConfig{
-		Address:   server.Addr(),
-		KeyPrefix: "kirby:",
-	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	require.NoError(t, err)
-	t.Cleanup(cleanup)
 
-	value, err := store.Increment(ctx, "login:user-1", time.Minute)
-	require.NoError(t, err)
-	assert.Equal(t, int64(1), value)
-	assert.Equal(t, time.Minute, server.TTL("kirby:login:user-1"))
+	loads := 0
+	loader := func(context.Context) (any, error) {
+		loads++
+		return "value", nil
+	}
 
-	server.FastForward(30 * time.Second)
-	value, err = store.Increment(ctx, "login:user-1", time.Minute)
-	require.NoError(t, err)
-	assert.Equal(t, int64(2), value)
-	assert.Equal(t, 30*time.Second, server.TTL("kirby:login:user-1"))
+	var got string
+	require.NoError(t, store.Once(ctx, "environment:1", &got, time.Minute, loader))
+	assert.Equal(t, "value", got)
+	assert.Equal(t, 1, loads)
+	assert.True(t, server.Exists("kirby:environment:1"))
 
-	server.FastForward(31 * time.Second)
-	value, err = store.Increment(ctx, "login:user-1", time.Minute)
-	require.NoError(t, err)
-	assert.Equal(t, int64(1), value)
-	assert.Equal(t, time.Minute, server.TTL("kirby:login:user-1"))
+	got = ""
+	require.NoError(t, store.Once(ctx, "environment:1", &got, time.Minute, loader))
+	assert.Equal(t, "value", got)
+	assert.Equal(t, 1, loads)
 }
 
-func TestRedisIncrementIsAtomicUnderConcurrency(t *testing.T) {
-	const workers = 100
-	server := miniredis.RunT(t)
+func TestRedisCacheOnceExpiresAndDeletes(t *testing.T) {
+	server, store, _ := newTestRedisPair(t)
 	ctx := context.Background()
-	store, cleanup, err := NewRedis(ctx, &conf.RedisConfig{
-		Address:   server.Addr(),
-		KeyPrefix: "kirby:",
-	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	loads := 0
+	loader := func(context.Context) (any, error) {
+		loads++
+		return "value", nil
+	}
+
+	var got string
+	require.NoError(t, store.Once(ctx, "key", &got, time.Minute, loader))
+	assert.Equal(t, 1, loads)
+
+	server.FastForward(time.Minute + time.Second)
+	require.NoError(t, store.Once(ctx, "key", &got, time.Minute, loader))
+	assert.Equal(t, 2, loads)
+
+	require.NoError(t, store.Delete(ctx, "key"))
+	require.NoError(t, store.Once(ctx, "key", &got, time.Minute, loader))
+	assert.Equal(t, 3, loads)
+}
+
+func TestRedisAllowsEmptyKeyPrefix(t *testing.T) {
+	server := miniredis.RunT(t)
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	cfg := &conf.RedisConfig{Address: server.Addr()}
+
+	client, cleanup, err := NewRedisClient(context.Background(), cfg, logger)
 	require.NoError(t, err)
 	t.Cleanup(cleanup)
 
-	results := make(chan int64, workers)
-	errors := make(chan error, workers)
-	var group sync.WaitGroup
-	group.Add(workers)
+	store, err := NewRedisCache(client, cfg)
+	require.NoError(t, err)
+	limiter, err := NewRedisRateLimiter(client, cfg)
+	require.NoError(t, err)
+
+	var got string
+	require.NoError(t, store.Once(context.Background(), "plain-key", &got, time.Minute, func(context.Context) (any, error) {
+		return "ok", nil
+	}))
+	assert.Equal(t, "ok", got)
+	assert.True(t, server.Exists("plain-key"))
+
+	res, err := limiter.Allow(context.Background(), "plain-rate", RateLimit{
+		Rate:   1,
+		Burst:  1,
+		Period: time.Minute,
+	})
+	require.NoError(t, err)
+	assert.True(t, res.Allowed)
+}
+
+func TestRedisRateLimiterEnforcesBurstAndResets(t *testing.T) {
+	_, _, limiter := newTestRedisPair(t)
+	ctx := context.Background()
+	quota := RateLimit{
+		Rate:   2,
+		Burst:  2,
+		Period: time.Minute,
+	}
+
+	first, err := limiter.Allow(ctx, "login:user-1", quota)
+	require.NoError(t, err)
+	assert.True(t, first.Allowed)
+
+	second, err := limiter.Allow(ctx, "login:user-1", quota)
+	require.NoError(t, err)
+	assert.True(t, second.Allowed)
+
+	third, err := limiter.Allow(ctx, "login:user-1", quota)
+	require.NoError(t, err)
+	assert.False(t, third.Allowed)
+	assert.Greater(t, third.RetryAfter, time.Duration(0))
+
+	require.NoError(t, limiter.Reset(ctx, "login:user-1"))
+	afterReset, err := limiter.Allow(ctx, "login:user-1", quota)
+	require.NoError(t, err)
+	assert.True(t, afterReset.Allowed)
+}
+
+func TestRedisRateLimiterIsAtomicUnderConcurrency(t *testing.T) {
+	_, _, limiter := newTestRedisPair(t)
+	const workers = 16
+	const burst = 5
+	quota := RateLimit{
+		Rate:   burst,
+		Burst:  burst,
+		Period: time.Minute,
+	}
+
+	var allowed atomic.Int64
+	var wg sync.WaitGroup
+	start := make(chan struct{})
 	for range workers {
+		wg.Add(1)
 		go func() {
-			defer group.Done()
-			value, incrementErr := store.Increment(ctx, "login:user-1", time.Minute)
-			if incrementErr != nil {
-				errors <- incrementErr
-				return
+			defer wg.Done()
+			<-start
+			res, err := limiter.Allow(context.Background(), "concurrent:user-1", quota)
+			require.NoError(t, err)
+			if res.Allowed {
+				allowed.Add(1)
 			}
-			results <- value
 		}()
 	}
-	group.Wait()
-	close(results)
-	close(errors)
-	for incrementErr := range errors {
-		require.NoError(t, incrementErr)
-	}
-	seen := make(map[int64]struct{}, workers)
-	for result := range results {
-		seen[result] = struct{}{}
-	}
-	assert.Len(t, seen, workers)
-	assert.Equal(t, time.Minute, server.TTL("kirby:login:user-1"))
+	close(start)
+	wg.Wait()
+	assert.EqualValues(t, burst, allowed.Load())
 }
 
-func TestIncrementRequiresPositiveTTL(t *testing.T) {
-	server := miniredis.RunT(t)
-	store, cleanup, err := NewRedis(context.Background(), &conf.RedisConfig{
-		Address:   server.Addr(),
-		KeyPrefix: "test:",
-	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	require.NoError(t, err)
-	t.Cleanup(cleanup)
-	_, err = store.Increment(context.Background(), "key", 0)
-	assert.ErrorIs(t, err, ErrInvalidTTL)
-}
-
-func TestRedisValuesExpireAndDelete(t *testing.T) {
-	server := miniredis.RunT(t)
-	ctx := context.Background()
-	store, cleanup, err := NewRedis(ctx, &conf.RedisConfig{
-		Address:   server.Addr(),
-		KeyPrefix: "test:",
-	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	require.NoError(t, err)
-	t.Cleanup(cleanup)
-
-	require.NoError(t, store.Set(ctx, "key", []byte("value"), time.Minute))
-	value, err := store.Get(ctx, "key")
-	require.NoError(t, err)
-	assert.Equal(t, []byte("value"), value)
-
-	server.FastForward(time.Minute)
-	_, err = store.Get(ctx, "key")
-	require.ErrorIs(t, err, ErrNotFound)
-
-	require.NoError(t, store.Set(ctx, "key", []byte("value"), 0))
-	require.NoError(t, store.Delete(ctx, "key"))
-	_, err = store.Get(ctx, "key")
-	require.ErrorIs(t, err, ErrNotFound)
+func TestRedisRateLimiterRejectsInvalidQuota(t *testing.T) {
+	_, _, limiter := newTestRedisPair(t)
+	_, err := limiter.Allow(context.Background(), "key", RateLimit{
+		Rate:   0,
+		Burst:  1,
+		Period: time.Minute,
+	})
+	assert.ErrorIs(t, err, ErrInvalidRateLimit)
 }

@@ -67,22 +67,42 @@ export default function SetupPage() {
         <Typography.Title id="setup-title" level={1}>{t('创建初始管理员')}</Typography.Title>
         {error ? <Alert type="error" showIcon message={getApiErrorMessage(error, t('创建管理员失败'))} /> : null}
         <Form<SetupForm> layout="vertical" onFinish={submit} requiredMark={false}>
-          <Form.Item name="username" label={t('用户名')} rules={[{
-            required: true,
-            whitespace: true,
-            message: t('请输入用户名'),
-          }]}>
+          <Form.Item name="username" label={t('用户名')} rules={[
+            {
+              required: true,
+              whitespace: true,
+              message: t('请输入用户名'),
+            },
+            {
+              max: 128,
+              message: t('用户名不能超过 128 个字符'),
+            },
+            {
+              pattern: /^[A-Za-z0-9][A-Za-z0-9_.-]*$/,
+              message: t('用户名只能包含字母、数字、点、下划线和连字符，且以字母或数字开头'),
+            },
+          ]}>
             <Input prefix={<UserOutlined />} autoComplete="username" autoFocus maxLength={128} />
           </Form.Item>
-          <Form.Item name="nickname" label={t('昵称')} rules={[{
-            required: true,
-            whitespace: true,
-            message: t('请输入昵称'),
-          }]}>
+          <Form.Item name="nickname" label={t('昵称')} rules={[
+            {
+              required: true,
+              whitespace: true,
+              message: t('请输入昵称'),
+            },
+            {
+              max: 128,
+              message: t('昵称不能超过 128 个字符'),
+            },
+          ]}>
             <Input autoComplete="name" maxLength={128} />
           </Form.Item>
-          <Form.Item name="email" label={t('邮箱')} rules={[{ required: true, type: 'email', message: t('请输入有效邮箱') }]}>
-            <Input prefix={<MailOutlined />} autoComplete="email" />
+          <Form.Item name="email" label={t('邮箱')} rules={[
+            { required: true, message: t('请输入邮箱') },
+            { type: 'email', message: t('请输入有效邮箱') },
+            { max: 320, message: t('邮箱不能超过 320 个字符') },
+          ]}>
+            <Input prefix={<MailOutlined />} autoComplete="email" maxLength={320} />
           </Form.Item>
           <Form.Item name="password" label={t('密码')} rules={newPasswordRules()} extra={t(PASSWORD_POLICY_HINT)}>
             <Input.Password prefix={<LockOutlined />} autoComplete="new-password" />

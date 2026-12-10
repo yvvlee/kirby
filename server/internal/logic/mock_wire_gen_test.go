@@ -33,7 +33,8 @@ func buildTestContainer(t *testing.T) (*TestContainer, error) {
 	mockAuthorizer := mock_permission.NewMockAuthorizer(controller)
 	mockAuditLogRepository := mock_repository.NewMockAuditLogRepository(controller)
 	mockTransactor := mock_infra.NewMockTransactor(controller)
-	apiKeyLogic := NewAPIKeyLogic(mockProjectRepository, mockProjectAPIKeyRepository, manager, mockAuthorizer, mockAuditLogRepository, mockTransactor)
+	mockCache := mock_infra.NewMockCache(controller)
+	apiKeyLogic := NewAPIKeyLogic(mockProjectRepository, mockProjectAPIKeyRepository, manager, mockAuthorizer, mockAuditLogRepository, mockTransactor, mockCache)
 	mockUserRepository := mock_repository.NewMockUserRepository(controller)
 	mockRefreshTokenRepository := mock_repository.NewMockRefreshTokenRepository(controller)
 	accountChanges := NewAccountChanges(mockUserRepository, mockRefreshTokenRepository, mockTransactor)
@@ -43,13 +44,13 @@ func buildTestContainer(t *testing.T) (*TestContainer, error) {
 		return nil, err
 	}
 	config := suiteConfig()
-	mockCache := mock_infra.NewMockCache(controller)
+	mockRateLimiter := mock_infra.NewMockRateLimiter(controller)
 	mockHasher := mock_password.NewMockHasher(controller)
 	hasher := suiteHasher(mockHasher)
 	jwtManager := suiteTokens(t)
 	mockApplicationSettingsRepository := mock_repository.NewMockApplicationSettingsRepository(controller)
 	mockEnvironmentRepository := mock_repository.NewMockEnvironmentRepository(controller)
-	authLogic, err := NewAuthLogic(config, mockUserRepository, mockRefreshTokenRepository, mockCache, mockTransactor, hasher, jwtManager, mockApplicationSettingsRepository, mockEnvironmentRepository)
+	authLogic, err := NewAuthLogic(config, mockUserRepository, mockRefreshTokenRepository, mockRateLimiter, mockTransactor, hasher, jwtManager, mockApplicationSettingsRepository, mockEnvironmentRepository)
 	if err != nil {
 		return nil, err
 	}
@@ -69,7 +70,7 @@ func buildTestContainer(t *testing.T) (*TestContainer, error) {
 	logger := suiteLogger()
 	importLogic := NewImportLogic(mockImportRecordRepository, mockProjectRepository, mockConfigRepository, mockStructureRepository, mockConfigEnumRepository, mockSnapshotRepository, mockAuthorizer, mockAuditLogRepository, mockTransactor, runtimeLogic, logger)
 	mockProjectInvitationRepository := mock_repository.NewMockProjectInvitationRepository(controller)
-	projectLogic := NewProjectLogicWithMembers(mockProjectRepository, mockAuthorizer, mockAuditLogRepository, mockTransactor, mockProjectMemberRepository, mockConfigRepository, mockStructureRepository, mockConfigEnumRepository, mockSnapshotRepository, mockEnvironmentRepository, mockEnvironmentPermissionRepository, mockProjectAPIKeyRepository, mockProjectInvitationRepository, mockImportRecordRepository)
+	projectLogic := NewProjectLogic(mockProjectRepository, mockAuthorizer, mockAuditLogRepository, mockTransactor, mockProjectMemberRepository, mockConfigRepository, mockStructureRepository, mockConfigEnumRepository, mockSnapshotRepository, mockEnvironmentRepository, mockEnvironmentPermissionRepository, mockProjectAPIKeyRepository, mockProjectInvitationRepository, mockImportRecordRepository)
 	projectMemberLogic := NewProjectMemberLogic(mockProjectMemberRepository, mockUserRepository, mockTransactor, mockProjectRepository)
 	publishLogic := NewPublishLogic(mockConfigRepository, mockStructureRepository, mockConfigEnumRepository, mockSnapshotRepository, mockAuthorizer, mockAuditLogRepository, mockTransactor, runtimeLogic, logger)
 	mockSetupRepository := mock_repository.NewMockSetupRepository(controller)
@@ -77,7 +78,7 @@ func buildTestContainer(t *testing.T) (*TestContainer, error) {
 	snapshotLogic := NewSnapshotLogic(mockConfigRepository, mockStructureRepository, mockConfigEnumRepository, mockSnapshotRepository, mockAuthorizer, mockAuditLogRepository, mockTransactor)
 	structureLogic := NewStructureLogic(mockStructureRepository, mockConfigRepository, mockConfigEnumRepository, mockAuthorizer, mockAuditLogRepository, mockTransactor)
 	userLogic := NewUserLogic(mockAuditLogRepository, mockUserRepository, mockAuthorizer, hasher, mockTransactor, accountChanges)
-	systemSettingsLogic := NewSystemSettingsLogic(mockApplicationSettingsRepository, mockAuthorizer)
+	systemSettingsLogic := NewSystemSettingsLogic(mockApplicationSettingsRepository, mockAuthorizer, mockTransactor)
 	testContainer := &TestContainer{
 		Controller:                 controller,
 		APIKeyLogic:                apiKeyLogic,

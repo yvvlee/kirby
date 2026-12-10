@@ -3,10 +3,11 @@ package logic
 import (
 	"context"
 
+	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/repository"
 )
 
-// removeChildren runs in ProjectLogic's transaction after the project row has been lockel.
+// removeChildren runs in ProjectLogic's transaction after the project row has been locked.
 func (l *ProjectLogic) removeChildren(ctx context.Context, projectID int64) error {
 	if err := l.removeConfigChildren(ctx, projectID); err != nil {
 		return err
@@ -23,7 +24,10 @@ func (l *ProjectLogic) removeConfigChildren(ctx context.Context, projectID int64
 		return err
 	}
 	for _, config := range configs {
-		if err := deleteScopedRows(ctx, "config_id", config.ID, l.structures.DeleteByField, l.enums.DeleteByField); err != nil {
+		if err := deleteScopedRows(ctx, model.Structure_Cols().ConfigID(), config.ID, l.structures.DeleteByField); err != nil {
+			return err
+		}
+		if err := deleteScopedRows(ctx, model.ConfigEnum_Cols().ConfigID(), config.ID, l.enums.DeleteByField); err != nil {
 			return err
 		}
 	}
@@ -44,20 +48,20 @@ func (l *ProjectLogic) removeEnvironmentChildren(ctx context.Context, projectID 
 }
 
 func (l *ProjectLogic) removeEnvironmentRows(ctx context.Context, id int64) error {
-	if err := deleteScopedRows(ctx, "source_environment_id", id, l.imports.DeleteByField); err != nil {
+	if err := deleteScopedRows(ctx, model.ImportRecord_Cols().SourceEnvironmentID(), id, l.imports.DeleteByField); err != nil {
 		return err
 	}
-	if err := deleteScopedRows(ctx, "target_environment_id", id, l.imports.DeleteByField); err != nil {
+	if err := deleteScopedRows(ctx, model.ImportRecord_Cols().TargetEnvironmentID(), id, l.imports.DeleteByField); err != nil {
 		return err
 	}
-	return deleteScopedRows(ctx, "environment_id", id, l.grants.DeleteByField)
+	return deleteScopedRows(ctx, model.EnvironmentPermissionGrant_Cols().EnvironmentID(), id, l.grants.DeleteByField)
 }
 
 func (l *ProjectLogic) removeProjectRows(ctx context.Context, id int64) error {
-	if err := deleteScopedRows(ctx, "target_project_id", id, l.imports.DeleteByField); err != nil {
+	if err := deleteScopedRows(ctx, model.ImportRecord_Cols().TargetProjectID(), id, l.imports.DeleteByField); err != nil {
 		return err
 	}
-	return deleteScopedRows(ctx, "project_id", id,
+	return deleteScopedRows(ctx, model.Config_Cols().ProjectID(), id,
 		l.snapshots.DeleteByField,
 		l.configs.DeleteByField,
 		l.keys.DeleteByField,

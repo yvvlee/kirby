@@ -49,7 +49,7 @@ func saveStructureReplacement(ctx context.Context, repo repository.StructureRepo
 	}
 	current.Name = item.Name
 	current.Description = item.Description
-	current.FieldsJSON = item.FieldsJSON
+	current.Fields = item.Fields
 	current.UpdatedBy = scope.actorID
 	if err := writeModel("structure", repo.Update, ctx, current); err != nil {
 		return err

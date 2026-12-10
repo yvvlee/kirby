@@ -1,8 +1,8 @@
 package converter
 
 import (
-	commonv1 "github.com/yvvlee/kirby/server/api/common"
 	"github.com/yvvlee/kirby/server/internal/model"
+	commonv1 "github.com/yvvlee/kirby/server/proto/common"
 )
 
 // UserToProto exposes public account fields while excluding password hashes and session data.

@@ -4,11 +4,10 @@ import (
 	"context"
 
 	adminv1 "github.com/yvvlee/kirby/server/api/admin"
-	commonv1 "github.com/yvvlee/kirby/server/api/common"
 	"github.com/yvvlee/kirby/server/internal/entity"
 	"github.com/yvvlee/kirby/server/internal/logic"
 	"github.com/yvvlee/kirby/server/internal/permission"
-	"github.com/yvvlee/kirby/server/internal/repository"
+	commonv1 "github.com/yvvlee/kirby/server/proto/common"
 )
 
 type environmentLogic interface {
@@ -40,11 +39,11 @@ var _ adminv1.EnvironmentServiceHTTPServer = (*EnvironmentService)(nil)
 func (s *EnvironmentService) ListEnvironments(ctx context.Context, request *adminv1.ListEnvironmentsRequest) (*adminv1.ListEnvironmentsReply, error) {
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
-		return nil, permission.APIError(err)
+		return nil, apiError(err)
 	}
 	items, err := s.environmentLogic.List(ctx, actor)
 	if err != nil {
-		return nil, permission.APIError(err)
+		return nil, apiError(err)
 	}
 	items = filterEnvironments(items, request.GetProjectID(), request.ProjectID != nil)
 	return &adminv1.ListEnvironmentsReply{List: items}, nil
@@ -58,7 +57,7 @@ func (s *EnvironmentService) ListEnvironments(ctx context.Context, request *admi
 func (s *EnvironmentService) CreateEnvironment(ctx context.Context, request *adminv1.CreateEnvironmentRequest) (*adminv1.EnvironmentReply, error) {
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
-		return nil, permission.APIError(err)
+		return nil, apiError(err)
 	}
 	created, err := s.environmentLogic.Create(ctx, &entity.CreateEnvironmentParam{
 		Actor:       actor,
@@ -68,7 +67,7 @@ func (s *EnvironmentService) CreateEnvironment(ctx context.Context, request *adm
 		Description: request.Description,
 	})
 	if err != nil {
-		return nil, permission.APIError(err)
+		return nil, apiError(err)
 	}
 	return &adminv1.EnvironmentReply{Environment: created}, nil
 }
@@ -81,15 +80,15 @@ func (s *EnvironmentService) CreateEnvironment(ctx context.Context, request *adm
 func (s *EnvironmentService) UpdateEnvironment(ctx context.Context, request *adminv1.UpdateEnvironmentRequest) (*adminv1.EnvironmentReply, error) {
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
-		return nil, permission.APIError(err)
+		return nil, apiError(err)
 	}
 	if err := s.environmentLogic.VerifyProject(ctx, request.EnvironmentID, request.ProjectID); err != nil {
-		return nil, permission.APIError(err)
+		return nil, apiError(err)
 	}
 	updated, err := s.environmentLogic.Update(ctx, &entity.UpdateEnvironmentParam{
 		Actor:         actor,
 		EnvironmentID: request.EnvironmentID,
-		Update: repository.EnvironmentUpdate{
+		Update: entity.EnvironmentUpdate{
 			Name:        request.Name,
 			Description: request.Description,
 			Enabled:     request.Enabled,
@@ -97,7 +96,7 @@ func (s *EnvironmentService) UpdateEnvironment(ctx context.Context, request *adm
 		},
 	})
 	if err != nil {
-		return nil, permission.APIError(err)
+		return nil, apiError(err)
 	}
 	return &adminv1.EnvironmentReply{Environment: updated}, nil
 }
@@ -110,11 +109,11 @@ func (s *EnvironmentService) UpdateEnvironment(ctx context.Context, request *adm
 func (s *EnvironmentService) MyPermissions(ctx context.Context, request *adminv1.EnvironmentIDRequest) (*adminv1.MyPermissionsReply, error) {
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
-		return nil, permission.APIError(err)
+		return nil, apiError(err)
 	}
 	keys, err := s.environmentLogic.Permissions(ctx, actor, request.EnvironmentID)
 	if err != nil {
-		return nil, permission.APIError(err)
+		return nil, apiError(err)
 	}
 	return &adminv1.MyPermissionsReply{Permissions: keys}, nil
 }

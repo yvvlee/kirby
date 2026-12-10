@@ -30,9 +30,6 @@ linters:
         - G404
         - G407
         - G115
-    govet:
-      disable:
-        - printf
     nestif:
       min-complexity: 5
     revive:

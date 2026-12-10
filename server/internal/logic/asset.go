@@ -9,13 +9,13 @@ import (
 	"strings"
 	"time"
 	"unicode"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"github.com/yvvlee/kirby/server/internal/entity"
 	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
+	errorsv1 "github.com/yvvlee/kirby/server/proto/errors"
 )
 
 const (
@@ -24,13 +24,15 @@ const (
 )
 
 var (
-	ErrInvalidInput    = errors.New("invalid asset input")
-	ErrForbidden       = errors.New("asset operation is forbidden")
-	ErrProjectNotFound = errors.New("project not found in environment")
-	ErrAssetNotFound   = errors.New("asset not found")
-	ErrAssetConflict   = errors.New("asset already published")
-	ErrAssetIntegrity  = errors.New("asset failed integrity validation")
-	ErrDependency      = errors.New("asset dependency failed")
+	ErrInvalidInput    = errorsv1.ErrorInvalidParam("asset request is invalid")
+	ErrForbidden       = errorsv1.ErrorForbidden("asset operation is not permitted")
+	ErrProjectNotFound = errorsv1.ErrorResourceNotFound("project not found in environment").WithMetadata(map[string]string{
+		"resource": "project",
+	})
+	ErrAssetNotFound  = errorsv1.ErrorAssetNotFound("asset not found")
+	ErrAssetConflict  = errorsv1.ErrorAssetAlreadyPublished("asset already published")
+	ErrAssetIntegrity = errorsv1.ErrorAssetIntegrityFailed("uploaded asset failed integrity validation")
+	ErrDependency     = errorsv1.ErrorAssetStorageUnavailable("asset storage unavailable")
 )
 
 // Policy controls accepted extensions, MIME types, and size.
@@ -99,8 +101,7 @@ func NewAssetLogic(
 	projects repository.ProjectRepository,
 ) (*AssetLogic, error) {
 	return newLogic(storage, authorizer, projects, DefaultPolicy(), func() (string, error) {
-		value, err := uuid.NewRandom()
-		return value.String(), err
+		return uuid.New().String(), nil
 	})
 }
 

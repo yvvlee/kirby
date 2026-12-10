@@ -8,20 +8,16 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 
-	commonv1 "github.com/yvvlee/kirby/server/api/common"
-	"github.com/yvvlee/kirby/server/internal/converter"
 	"github.com/yvvlee/kirby/server/internal/entity"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/permission/mock_permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
 	"github.com/yvvlee/kirby/server/internal/repository/mock_repository"
+	commonv1 "github.com/yvvlee/kirby/server/proto/common"
 )
 
 func TestUpdateAllowsSchemaFirstValueSecondEvolution(t *testing.T) {
-	fieldType := &commonv1.Field_Type{Kind: &commonv1.Field_Type_StructureKey{StructureKey: "User"}}
-	typeJSON, err := converter.EncodeFieldType(fieldType)
-	require.NoError(t, err)
 	oldFields := []*commonv1.Field{
 		{
 			Key:  "name",
@@ -29,8 +25,6 @@ func TestUpdateAllowsSchemaFirstValueSecondEvolution(t *testing.T) {
 			Type: baseType(commonv1.Field_STRING),
 		},
 	}
-	fieldsJSON, err := converter.EncodeFields(oldFields)
-	require.NoError(t, err)
 	order := make([]string, 0)
 	structures := &structureRepositoryFixture{
 		order: &order,
@@ -39,10 +33,10 @@ func TestUpdateAllowsSchemaFirstValueSecondEvolution(t *testing.T) {
 				ID:      8,
 				Version: 2,
 			},
-			ConfigID:   7,
-			Key:        "User",
-			Name:       "User",
-			FieldsJSON: fieldsJSON,
+			ConfigID: 7,
+			Key:      "User",
+			Name:     "User",
+			Fields:   oldFields,
 		},
 	}
 	configs := &structureConfigRepositoryFixture{
@@ -54,7 +48,7 @@ func TestUpdateAllowsSchemaFirstValueSecondEvolution(t *testing.T) {
 			},
 			ProjectID: 3,
 			Key:       "user",
-			TypeJSON:  typeJSON,
+			Type:      &commonv1.Field_Type{Kind: &commonv1.Field_Type_StructureKey{StructureKey: "User"}},
 			Value:     `{"name":"Ada"}`,
 		},
 	}
@@ -74,7 +68,7 @@ func TestUpdateAllowsSchemaFirstValueSecondEvolution(t *testing.T) {
 		Name: "Age",
 		Type: baseType(commonv1.Field_INT),
 	})
-	_, err = logicLayer.Update(context.Background(), &entity.UpdateStructureParam{
+	_, err := logicLayer.Update(context.Background(), &entity.UpdateStructureParam{
 		Actor:         permission.Actor{UserID: 9},
 		EnvironmentID: 1,
 		StructureID:   8,
@@ -203,7 +197,7 @@ func (state *structureRepositoryFixture) configure(t *testing.T, m *mock_reposit
 	}).AnyTimes()
 	m.EXPECT().Update(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, update *model.Structure) (rowsAffected int64, err error) {
 		*state.order = append(*state.order, "structure.update")
-		state.item.Key, state.item.Name, state.item.Description, state.item.FieldsJSON = update.Key, update.Name, update.Description, update.FieldsJSON
+		state.item.Key, state.item.Name, state.item.Description, state.item.Fields = update.Key, update.Name, update.Description, update.Fields
 		state.item.Version++
 		return 1, nil
 	}).AnyTimes()

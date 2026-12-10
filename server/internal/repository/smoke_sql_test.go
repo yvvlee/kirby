@@ -4,10 +4,10 @@ import (
 	"context"
 	"database/sql/driver"
 	"testing"
+	"uuid"
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/go-sql-driver/mysql"
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 	"github.com/yvvlee/lorm"
 
@@ -22,7 +22,7 @@ func newSmokeEngine(t *testing.T) (*infra.DB, sqlmock.Sqlmock) {
 
 func newDialectSmokeEngine(t *testing.T, dialect string) (*infra.DB, sqlmock.Sqlmock) {
 	t.Helper()
-	dsn := uuid.NewString()
+	dsn := uuid.New().String()
 	db, mock, err := sqlmock.NewWithDSN(dsn)
 	require.NoError(t, err)
 	engine, err := lorm.NewEngine("sqlmock", dsn, lorm.WithDialectConfig(lorm.DefaultDialectConfig(dialect)), lorm.WithLogger(nil))

@@ -1,5 +1,9 @@
 import { refreshAccessTokenSession } from '@/auth/refresh-coordinator'
-import { getAccessToken } from '@/auth/token'
+import {
+  getAccessToken,
+  getRefreshToken,
+  setRefreshToken,
+} from '@/auth/token'
 
 import client, { type KirbyRequestOptions } from './client'
 import type { ApiObject, User } from './types'
@@ -12,6 +16,7 @@ export type LoginCredentials = {
 
 export type AuthenticationReply = ApiObject & {
   accessToken: string
+  refreshToken?: string
   user: User
 }
 
@@ -26,6 +31,9 @@ export async function register(
 	request: RegistrationRequest,
 ): Promise<AuthenticationReply> {
 	const { data } = await client.post<AuthenticationReply>('/auth/register', request, anonymousRequest)
+	if (data.refreshToken) {
+		setRefreshToken(data.refreshToken)
+	}
 	return data
 }
 
@@ -50,7 +58,7 @@ export async function refreshSession(): Promise<AuthenticationReply> {
   const { reply } = await refreshAccessTokenSession(async () => {
     const { data } = await client.post<AuthenticationReply>(
       '/auth/refresh',
-      null,
+      { refreshToken: getRefreshToken() ?? '' },
       anonymousRequest,
     )
     return data
@@ -60,6 +68,7 @@ export async function refreshSession(): Promise<AuthenticationReply> {
 
 export async function logout(
   accessToken: string | null = getAccessToken(),
+  refreshToken: string | null = getRefreshToken(),
 ): Promise<void> {
   const options: KirbyRequestOptions = {
     skipAuthRefresh: true,
@@ -68,7 +77,7 @@ export async function logout(
   if (accessToken) {
     options.headers = { Authorization: `Bearer ${accessToken}` }
   }
-  await client.post('/auth/logout', null, options)
+  await client.post('/auth/logout', { refreshToken: refreshToken ?? '' }, options)
 }
 
 export async function getCurrentUser(): Promise<User> {
@@ -77,6 +86,9 @@ export async function getCurrentUser(): Promise<User> {
 }
 
 export async function getRegistrationStatus(): Promise<boolean> {
- const {data} = await client.get<{allowSelfRegistration: boolean}>('/auth/registration-status', anonymousRequest)
- return data.allowSelfRegistration
+  const { data } = await client.get<{ allowSelfRegistration?: boolean }>(
+    '/auth/registration-status',
+    anonymousRequest,
+  )
+  return Boolean(data.allowSelfRegistration)
 }

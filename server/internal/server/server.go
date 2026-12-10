@@ -4,23 +4,25 @@ package server
 import (
 	"context"
 	"net/http"
-	"time"
 
 	"github.com/go-kratos/kratos/v3"
 
+	"github.com/yvvlee/kirby/server/internal/conf"
 	"github.com/yvvlee/kirby/server/internal/health"
+	"github.com/yvvlee/kirby/server/internal/infra"
 )
 
 // ApplicationVersion identifies the release supplied by the executable entry point.
 // A distinct type keeps Wire from confusing it with filesystem paths.
 type ApplicationVersion string
 
-const (
-	adminRateLimit   = 600
-	authRateLimit    = 60
-	runtimeRateLimit = 1200
-	rateWindow       = time.Minute
-)
+func rateLimitQuota(rule conf.RateLimitRuleConfig) infra.RateLimit {
+	return infra.RateLimit{
+		Rate:   rule.Rate,
+		Burst:  rule.Burst,
+		Period: rule.WindowDuration(),
+	}
+}
 
 // NewApplication registers every public transport before any listener starts.
 //

@@ -9,20 +9,16 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 
-	commonv1 "github.com/yvvlee/kirby/server/api/common"
-	"github.com/yvvlee/kirby/server/internal/converter"
 	"github.com/yvvlee/kirby/server/internal/entity"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/permission/mock_permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
 	"github.com/yvvlee/kirby/server/internal/repository/mock_repository"
+	commonv1 "github.com/yvvlee/kirby/server/proto/common"
 )
 
 func TestUpdateValueUsesCanonicalTransactionLockOrder(t *testing.T) {
-	fieldType := &commonv1.Field_Type{Kind: &commonv1.Field_Type_BaseType{BaseType: commonv1.Field_STRING}}
-	typeJSON, err := converter.EncodeFieldType(fieldType)
-	require.NoError(t, err)
 	order := make([]string, 0)
 	configs := &configRepositoryFixture{
 		order: &order,
@@ -33,7 +29,7 @@ func TestUpdateValueUsesCanonicalTransactionLockOrder(t *testing.T) {
 			},
 			ProjectID: 2,
 			Key:       "message",
-			TypeJSON:  typeJSON,
+			Type:      &commonv1.Field_Type{Kind: &commonv1.Field_Type_BaseType{BaseType: commonv1.Field_STRING}},
 			Value:     `"old"`,
 		},
 	}
@@ -63,9 +59,6 @@ func TestUpdateValueUsesCanonicalTransactionLockOrder(t *testing.T) {
 }
 
 func TestMetadataUpdateNeverOverwritesConfigValue(t *testing.T) {
-	oldType := &commonv1.Field_Type{Kind: &commonv1.Field_Type_BaseType{BaseType: commonv1.Field_STRING}}
-	oldTypeJSON, err := converter.EncodeFieldType(oldType)
-	require.NoError(t, err)
 	order := make([]string, 0)
 	configs := &configRepositoryFixture{
 		order: &order,
@@ -76,7 +69,7 @@ func TestMetadataUpdateNeverOverwritesConfigValue(t *testing.T) {
 			},
 			ProjectID: 2,
 			Key:       "message",
-			TypeJSON:  oldTypeJSON,
+			Type:      &commonv1.Field_Type{Kind: &commonv1.Field_Type_BaseType{BaseType: commonv1.Field_STRING}},
 			Value:     `"must-survive"`,
 		},
 	}
@@ -93,7 +86,7 @@ func TestMetadataUpdateNeverOverwritesConfigValue(t *testing.T) {
 	container.injectDirectTransactions()
 	logicLayer := container.ConfigLogic
 
-	_, err = logicLayer.Update(context.Background(), &entity.UpdateConfigParam{
+	_, err := logicLayer.Update(context.Background(), &entity.UpdateConfigParam{
 		Actor:         permission.Actor{UserID: 9},
 		EnvironmentID: 1,
 		ConfigID:      7,
@@ -108,16 +101,6 @@ func TestMetadataUpdateNeverOverwritesConfigValue(t *testing.T) {
 }
 
 func TestUpdateValueRevalidatesConcurrentEnumChangeInsideTransaction(t *testing.T) {
-	fieldType := &commonv1.Field_Type{Kind: &commonv1.Field_Type_EnumKey{EnumKey: "Status"}}
-	typeJSON, err := converter.EncodeFieldType(fieldType)
-	require.NoError(t, err)
-	valuesJSON, err := converter.EncodeOptions([]*commonv1.SelectOption{
-		{
-			Label: "Disabled",
-			Value: "DISABLED",
-		},
-	})
-	require.NoError(t, err)
 	order := make([]string, 0)
 	configs := &configRepositoryFixture{
 		order: &order,
@@ -128,7 +111,7 @@ func TestUpdateValueRevalidatesConcurrentEnumChangeInsideTransaction(t *testing.
 			},
 			ProjectID: 2,
 			Key:       "status",
-			TypeJSON:  typeJSON,
+			Type:      &commonv1.Field_Type{Kind: &commonv1.Field_Type_EnumKey{EnumKey: "Status"}},
 			Value:     `"ACTIVE"`,
 		},
 	}
@@ -140,10 +123,15 @@ func TestUpdateValueRevalidatesConcurrentEnumChangeInsideTransaction(t *testing.
 					ID:      8,
 					Version: 4,
 				},
-				ConfigID:   7,
-				Key:        "Status",
-				Name:       "Status",
-				ValuesJSON: valuesJSON,
+				ConfigID: 7,
+				Key:      "Status",
+				Name:     "Status",
+				Values: []*commonv1.SelectOption{
+					{
+						Label: "Disabled",
+						Value: "DISABLED",
+					},
+				},
 			},
 		},
 	}
@@ -160,7 +148,7 @@ func TestUpdateValueRevalidatesConcurrentEnumChangeInsideTransaction(t *testing.
 	container.injectDirectTransactions()
 	logicLayer := container.ConfigLogic
 
-	_, err = logicLayer.UpdateValue(context.Background(), &entity.UpdateConfigValueParam{
+	_, err := logicLayer.UpdateValue(context.Background(), &entity.UpdateConfigValueParam{
 		Actor:         permission.Actor{UserID: 9},
 		EnvironmentID: 1,
 		ConfigID:      7,
@@ -234,7 +222,7 @@ func TestDeleteRejectsConfigWithAnySnapshot(t *testing.T) {
 		any: &model.Snapshot{
 			Meta:     model.Meta{ID: 11},
 			ConfigID: 7,
-			Status:   model.SnapshotStatusUnreleased,
+			Status:   commonv1.Snapshot_UNRELEASED,
 		},
 	}
 

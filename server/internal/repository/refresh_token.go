@@ -21,7 +21,7 @@ var (
 type RefreshTokenRepository interface {
 	Insert(ctx context.Context, token *model.RefreshToken) (int64, error)
 	Update(ctx context.Context, token *model.RefreshToken) (int64, error)
-	LockByHash(ctx context.Context, hash []byte) (*model.RefreshToken, error)
+	LockByField(ctx context.Context, field string, value any) (*model.RefreshToken, error)
 	RevokeSession(ctx context.Context, userID int64, sessionID string, at time.Time) (int64, error)
 	RevokeUser(ctx context.Context, userID int64, at time.Time) (int64, error)
 }
@@ -30,50 +30,38 @@ type RefreshTokenRepositoryImpl struct {
 	*lorm.Repository[*model.RefreshToken]
 }
 
-// NewRefreshTokenRepository binds the RefreshTokenRepository to the application database.
-//
-// Parameters: db supplies the shared database engine and its transaction context.
-// Returns: the configured RefreshTokenRepository.
-// Throws: none.
+// NewRefreshTokenRepository binds RefreshTokenRepository to the shared database engine.
 func NewRefreshTokenRepository(db *infra.DB) *RefreshTokenRepositoryImpl {
 	return &RefreshTokenRepositoryImpl{
 		Repository: db.Repository[*model.RefreshToken](),
 	}
 }
 
-// LockByHash locks a refresh token before a session mutation.
-// Parameters: ctx carries the transaction; hash identifies the token.
-// Returns: the token, nil when absent, or a database error.
-// Throws: none.
-func (r *RefreshTokenRepositoryImpl) LockByHash(ctx context.Context, hash []byte) (*model.RefreshToken, error) {
-	item, err := r.Engine().Query[*model.RefreshToken]().Where(builder.Eq{"token_hash": hash}).Suffix("FOR UPDATE").Get(ctx)
-	return item, WrapDatabaseError(err)
-}
-
-// RevokeSession updates all active tokens belonging to one session.
-// Parameters: ctx carries the transaction; userID and sessionID select tokens; at records revocation time.
-// Returns: affected rows or a database error.
-// Throws: none.
+// RevokeSession revokes all active refresh tokens belonging to one session.
 func (r *RefreshTokenRepositoryImpl) RevokeSession(ctx context.Context, userID int64, sessionID string, at time.Time) (int64, error) {
+	fields := model.RefreshToken_Cols()
 	return r.revoke(ctx, builder.Eq{
-		"user_id":    userID,
-		"session_id": sessionID,
+		fields.UserID():    userID,
+		fields.SessionID(): sessionID,
 	}, at)
 }
 
-// RevokeUser updates all active tokens belonging to an account.
-// Parameters: ctx carries the transaction; userID selects tokens; at records revocation time.
-// Returns: affected rows or a database error.
-// Throws: none.
+// RevokeUser revokes all active refresh tokens belonging to an account.
 func (r *RefreshTokenRepositoryImpl) RevokeUser(ctx context.Context, userID int64, at time.Time) (int64, error) {
-	return r.revoke(ctx, builder.Eq{"user_id": userID}, at)
+	fields := model.RefreshToken_Cols()
+	return r.revoke(ctx, builder.Eq{fields.UserID(): userID}, at)
 }
+
 func (r *RefreshTokenRepositoryImpl) revoke(ctx context.Context, scope builder.Sqlizer, at time.Time) (int64, error) {
-	rows, err := r.Engine().Update[*model.RefreshToken]().Where(scope).Where(builder.IsNull("revoked_at")).SetMap(map[string]any{
-		"revoked_at": at,
-		"updated_at": at,
+	fields := model.RefreshToken_Cols()
+	rows, err := r.UpdateStmt().Where(scope).Where(builder.IsNull(fields.RevokedAt())).SetMap(map[string]any{
+		fields.RevokedAt(): at,
+		fields.UpdatedAt(): at,
 	}).Exec(ctx)
-	return rows, WrapDatabaseError(err)
+	if err != nil {
+		return 0, WrapDatabaseError(err)
+	}
+	return rows, nil
 }
 
 var _ RefreshTokenRepository = (*RefreshTokenRepositoryImpl)(nil)

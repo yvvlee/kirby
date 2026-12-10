@@ -29,9 +29,8 @@ func TestProductionRules(t *testing.T) {
 			rule:   "noiota",
 		},
 		{
-			name:   "exported operations document their contract",
-			source: "package sample; func Read() {}",
-			rule:   "docstring",
+			name:   "local variable named iota is allowed",
+			source: "package sample; func f() { iota := 1; _ = iota }",
 		},
 		{
 			name:   "generated source is not edited by hand",

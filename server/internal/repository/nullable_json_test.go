@@ -9,15 +9,15 @@ import (
 	"github.com/yvvlee/kirby/server/internal/model"
 )
 
-func TestImportReplayReadsNullableJSONResultAsRawText(t *testing.T) {
-	for _, rawJSON := range []any{`{"target_snapshot_id":42}`, nil} {
+func TestImportReplayReadsNullableJSONResult(t *testing.T) {
+	for _, result := range []*model.ImportResult{{TargetSnapshotID: 42}, nil} {
 		engine, mock := newSmokeEngine(t)
 		record := claimRecordForSmoke()
 		mock.ExpectQuery("SELECT .* FROM `import_records` WHERE .* LIMIT 1").
-			WillReturnRows(smokeModelRows(t, importRecordForReplay(501, record.IdempotencyKey, rawJSON)))
+			WillReturnRows(smokeModelRows(t, importRecordForReplay(501, record.IdempotencyKey, result)))
 		claimed, err := NewImportRecordRepository(engine).FindByRequest(context.Background(), record.UserID, record.TargetEnvironmentID, record.IdempotencyKey)
 		require.NoError(t, err)
-		assertRawJSONValue(t, claimed.ResultJSON, rawJSON)
+		require.Equal(t, result, claimed.Result)
 		require.NoError(t, mock.ExpectationsWereMet())
 	}
 }
@@ -45,11 +45,11 @@ func assertRawJSONValue(t *testing.T, actual *string, rawJSON any) {
 	require.JSONEq(t, rawJSON.(string), *actual)
 }
 
-func importRecordForReplay(id int64, key string, rawJSON any) *model.ImportRecord {
+func importRecordForReplay(id int64, key string, result *model.ImportResult) *model.ImportRecord {
 	return &model.ImportRecord{
 		ID:             id,
 		IdempotencyKey: key,
-		ResultJSON:     rawJSONPointer(rawJSON),
+		Result:         result,
 	}
 }
 

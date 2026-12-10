@@ -11,5 +11,6 @@ import (
 var ProviderSet = wire.NewSet(
 	NewMockCache, wire.Bind(new(source.Cache), new(*MockCache)),
 	NewMockObjectStorage, wire.Bind(new(source.ObjectStorage), new(*MockObjectStorage)),
+	NewMockRateLimiter, wire.Bind(new(source.RateLimiter), new(*MockRateLimiter)),
 	NewMockTransactor, wire.Bind(new(source.Transactor), new(*MockTransactor)),
 )

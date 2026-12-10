@@ -47,7 +47,7 @@ func (m *ImportRecord) LormFieldPtr(name string) any {
 	case "status":
 		return &m.Status
 	case "result_json":
-		return &m.ResultJSON
+		return lorm.NewJSONFieldWrapper(&m.Result)
 	case "error_message":
 		return &m.ErrorMessage
 	default:
@@ -72,7 +72,7 @@ func (m *ImportRecord) LormScan(row lorm.RowScanner) error {
 		&m.IdempotencyKey,
 		&m.RequestHash,
 		&m.Status,
-		&m.ResultJSON,
+		lorm.NewJSONFieldWrapper(&m.Result),
 		&m.ErrorMessage,
 	)
 }
@@ -113,10 +113,7 @@ func (m *ImportRecord) LormFieldValue(name string) any {
 	case "status":
 		return m.Status
 	case "result_json":
-		if m.ResultJSON == nil {
-			return nil
-		}
-		return m.ResultJSON
+		return lorm.NewJSONFieldWrapper(&m.Result)
 	case "error_message":
 		return m.ErrorMessage
 	default:
@@ -201,11 +198,7 @@ func (m *ImportRecord) LormBeforeInsert(now lorm.HookTime) lorm.InsertPlan {
 	plan.Values = append(plan.Values, m.IdempotencyKey)
 	plan.Values = append(plan.Values, m.RequestHash)
 	plan.Values = append(plan.Values, m.Status)
-	if m.ResultJSON == nil {
-		plan.Values = append(plan.Values, nil)
-	} else {
-		plan.Values = append(plan.Values, m.ResultJSON)
-	}
+	plan.Values = append(plan.Values, lorm.NewJSONFieldWrapper(&m.Result))
 	plan.Values = append(plan.Values, m.ErrorMessage)
 	return plan
 }
@@ -293,17 +286,10 @@ func (m *ImportRecord) LormBeforeUpdate(now lorm.HookTime) (lorm.UpdatePlan, err
 		Column: "status",
 		Value:  m.Status,
 	})
-	if m.ResultJSON == nil {
-		plan.Set = append(plan.Set, lorm.ColumnValue{
-			Column: "result_json",
-			Value:  nil,
-		})
-	} else {
-		plan.Set = append(plan.Set, lorm.ColumnValue{
-			Column: "result_json",
-			Value:  m.ResultJSON,
-		})
-	}
+	plan.Set = append(plan.Set, lorm.ColumnValue{
+		Column: "result_json",
+		Value:  lorm.NewJSONFieldWrapper(&m.Result),
+	})
 	plan.Set = append(plan.Set, lorm.ColumnValue{
 		Column: "error_message",
 		Value:  m.ErrorMessage,
@@ -440,7 +426,7 @@ func (f *lormFields_ImportRecord) Status() string {
 	}
 	return f.alias + ".status"
 }
-func (f *lormFields_ImportRecord) ResultJSON() string {
+func (f *lormFields_ImportRecord) Result() string {
 	if f.alias == "" {
 		return "result_json"
 	}
@@ -470,7 +456,7 @@ func (f *lormFields_ImportRecord) All() []string {
 		f.IdempotencyKey(),
 		f.RequestHash(),
 		f.Status(),
-		f.ResultJSON(),
+		f.Result(),
 		f.ErrorMessage(),
 	}
 }
@@ -842,7 +828,7 @@ func (f *lormFields_AuditLog) All() []string {
 	}
 }
 
-const _lorm_file_operations_98f5e4af_raw = "{\"Path\":\"operations.go\",\"LormImportAlias\":\"lorm\",\"Package\":\"model\",\"Imports\":[{\"Path\":\"\\\"github.com/yvvlee/lorm\\\"\",\"Alias\":\"\"}],\"Structs\":[{\"Name\":\"ImportRecord\",\"TableName\":\"import_records\",\"Fields\":[{\"Name\":\"ID\",\"FullName\":\"WorkflowMeta.ID\",\"DBField\":\"id\",\"Type\":\"int64\",\"Flag\":3},{\"Name\":\"CreatedBy\",\"FullName\":\"WorkflowMeta.CreatedBy\",\"DBField\":\"created_by\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"UpdatedBy\",\"FullName\":\"WorkflowMeta.UpdatedBy\",\"DBField\":\"updated_by\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"CreatedAt\",\"FullName\":\"WorkflowMeta.CreatedAt\",\"DBField\":\"created_at\",\"Type\":\"time.Time\",\"Flag\":8},{\"Name\":\"UpdatedAt\",\"FullName\":\"WorkflowMeta.UpdatedAt\",\"DBField\":\"updated_at\",\"Type\":\"time.Time\",\"Flag\":16},{\"Name\":\"Version\",\"FullName\":\"WorkflowMeta.Version\",\"DBField\":\"version\",\"Type\":\"int64\",\"Flag\":32},{\"Name\":\"UserID\",\"FullName\":\"UserID\",\"DBField\":\"user_id\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"SourceEnvironmentID\",\"FullName\":\"SourceEnvironmentID\",\"DBField\":\"source_environment_id\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"TargetEnvironmentID\",\"FullName\":\"TargetEnvironmentID\",\"DBField\":\"target_environment_id\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"SourceSnapshotID\",\"FullName\":\"SourceSnapshotID\",\"DBField\":\"source_snapshot_id\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"TargetProjectID\",\"FullName\":\"TargetProjectID\",\"DBField\":\"target_project_id\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"TargetSnapshotID\",\"FullName\":\"TargetSnapshotID\",\"DBField\":\"target_snapshot_id\",\"Type\":\"*int64\",\"Flag\":0},{\"Name\":\"IdempotencyKey\",\"FullName\":\"IdempotencyKey\",\"DBField\":\"idempotency_key\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"RequestHash\",\"FullName\":\"RequestHash\",\"DBField\":\"request_hash\",\"Type\":\"[]byte\",\"Flag\":0},{\"Name\":\"Status\",\"FullName\":\"Status\",\"DBField\":\"status\",\"Type\":\"ImportStatus\",\"Flag\":0},{\"Name\":\"ResultJSON\",\"FullName\":\"ResultJSON\",\"DBField\":\"result_json\",\"Type\":\"*string\",\"Flag\":0},{\"Name\":\"ErrorMessage\",\"FullName\":\"ErrorMessage\",\"DBField\":\"error_message\",\"Type\":\"string\",\"Flag\":0}],\"PrimaryKeys\":[\"id\"]},{\"Name\":\"AuditLog\",\"TableName\":\"audit_logs\",\"Fields\":[{\"Name\":\"ID\",\"FullName\":\"RecordMeta.ID\",\"DBField\":\"id\",\"Type\":\"int64\",\"Flag\":3},{\"Name\":\"CreatedAt\",\"FullName\":\"RecordMeta.CreatedAt\",\"DBField\":\"created_at\",\"Type\":\"time.Time\",\"Flag\":8},{\"Name\":\"UpdatedAt\",\"FullName\":\"RecordMeta.UpdatedAt\",\"DBField\":\"updated_at\",\"Type\":\"time.Time\",\"Flag\":16},{\"Name\":\"ActorUserID\",\"FullName\":\"ActorUserID\",\"DBField\":\"actor_user_id\",\"Type\":\"*int64\",\"Flag\":0},{\"Name\":\"EnvironmentID\",\"FullName\":\"EnvironmentID\",\"DBField\":\"environment_id\",\"Type\":\"*int64\",\"Flag\":0},{\"Name\":\"Action\",\"FullName\":\"Action\",\"DBField\":\"action\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"ResourceType\",\"FullName\":\"ResourceType\",\"DBField\":\"resource_type\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"ResourceID\",\"FullName\":\"ResourceID\",\"DBField\":\"resource_id\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"Result\",\"FullName\":\"Result\",\"DBField\":\"result\",\"Type\":\"AuditResult\",\"Flag\":0},{\"Name\":\"RequestID\",\"FullName\":\"RequestID\",\"DBField\":\"request_id\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"DetailsJSON\",\"FullName\":\"DetailsJSON\",\"DBField\":\"details_json\",\"Type\":\"*string\",\"Flag\":0}],\"PrimaryKeys\":[\"id\"]}]}"
+const _lorm_file_operations_98f5e4af_raw = "{\"Path\":\"operations.go\",\"LormImportAlias\":\"lorm\",\"Package\":\"model\",\"Imports\":[{\"Path\":\"\\\"github.com/yvvlee/lorm\\\"\",\"Alias\":\"\"}],\"Structs\":[{\"Name\":\"ImportRecord\",\"TableName\":\"import_records\",\"Fields\":[{\"Name\":\"ID\",\"FullName\":\"WorkflowMeta.ID\",\"DBField\":\"id\",\"Type\":\"int64\",\"Flag\":3},{\"Name\":\"CreatedBy\",\"FullName\":\"WorkflowMeta.CreatedBy\",\"DBField\":\"created_by\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"UpdatedBy\",\"FullName\":\"WorkflowMeta.UpdatedBy\",\"DBField\":\"updated_by\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"CreatedAt\",\"FullName\":\"WorkflowMeta.CreatedAt\",\"DBField\":\"created_at\",\"Type\":\"time.Time\",\"Flag\":8},{\"Name\":\"UpdatedAt\",\"FullName\":\"WorkflowMeta.UpdatedAt\",\"DBField\":\"updated_at\",\"Type\":\"time.Time\",\"Flag\":16},{\"Name\":\"Version\",\"FullName\":\"WorkflowMeta.Version\",\"DBField\":\"version\",\"Type\":\"int64\",\"Flag\":32},{\"Name\":\"UserID\",\"FullName\":\"UserID\",\"DBField\":\"user_id\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"SourceEnvironmentID\",\"FullName\":\"SourceEnvironmentID\",\"DBField\":\"source_environment_id\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"TargetEnvironmentID\",\"FullName\":\"TargetEnvironmentID\",\"DBField\":\"target_environment_id\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"SourceSnapshotID\",\"FullName\":\"SourceSnapshotID\",\"DBField\":\"source_snapshot_id\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"TargetProjectID\",\"FullName\":\"TargetProjectID\",\"DBField\":\"target_project_id\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"TargetSnapshotID\",\"FullName\":\"TargetSnapshotID\",\"DBField\":\"target_snapshot_id\",\"Type\":\"*int64\",\"Flag\":0},{\"Name\":\"IdempotencyKey\",\"FullName\":\"IdempotencyKey\",\"DBField\":\"idempotency_key\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"RequestHash\",\"FullName\":\"RequestHash\",\"DBField\":\"request_hash\",\"Type\":\"[]byte\",\"Flag\":0},{\"Name\":\"Status\",\"FullName\":\"Status\",\"DBField\":\"status\",\"Type\":\"ImportStatus\",\"Flag\":0},{\"Name\":\"Result\",\"FullName\":\"Result\",\"DBField\":\"result_json\",\"Type\":\"*ImportResult\",\"Flag\":4},{\"Name\":\"ErrorMessage\",\"FullName\":\"ErrorMessage\",\"DBField\":\"error_message\",\"Type\":\"string\",\"Flag\":0}],\"PrimaryKeys\":[\"id\"]},{\"Name\":\"AuditLog\",\"TableName\":\"audit_logs\",\"Fields\":[{\"Name\":\"ID\",\"FullName\":\"RecordMeta.ID\",\"DBField\":\"id\",\"Type\":\"int64\",\"Flag\":3},{\"Name\":\"CreatedAt\",\"FullName\":\"RecordMeta.CreatedAt\",\"DBField\":\"created_at\",\"Type\":\"time.Time\",\"Flag\":8},{\"Name\":\"UpdatedAt\",\"FullName\":\"RecordMeta.UpdatedAt\",\"DBField\":\"updated_at\",\"Type\":\"time.Time\",\"Flag\":16},{\"Name\":\"ActorUserID\",\"FullName\":\"ActorUserID\",\"DBField\":\"actor_user_id\",\"Type\":\"*int64\",\"Flag\":0},{\"Name\":\"EnvironmentID\",\"FullName\":\"EnvironmentID\",\"DBField\":\"environment_id\",\"Type\":\"*int64\",\"Flag\":0},{\"Name\":\"Action\",\"FullName\":\"Action\",\"DBField\":\"action\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"ResourceType\",\"FullName\":\"ResourceType\",\"DBField\":\"resource_type\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"ResourceID\",\"FullName\":\"ResourceID\",\"DBField\":\"resource_id\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"Result\",\"FullName\":\"Result\",\"DBField\":\"result\",\"Type\":\"AuditResult\",\"Flag\":0},{\"Name\":\"RequestID\",\"FullName\":\"RequestID\",\"DBField\":\"request_id\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"DetailsJSON\",\"FullName\":\"DetailsJSON\",\"DBField\":\"details_json\",\"Type\":\"*string\",\"Flag\":0}],\"PrimaryKeys\":[\"id\"]}]}"
 
 var _lorm_file_operations_98f5e4af_model_descriptor_map = func() map[string]*lorm.ModelDescriptor {
 	var file lorm.FileDescriptor

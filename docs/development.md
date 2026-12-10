@@ -2,7 +2,7 @@
 
 ## Toolchain
 
-CI uses Go 1.27.4, Node.js 24.19.0, and npm's committed lock file. Go tools
+CI uses Go 1.27.5, Node.js 24.19.0, and npm's committed lock file. Go tools
 (including Buf, generators, linters, and security scanners) are declared in
 `server/go.mod` with `tool` directives and verified by `server/go.sum`.
 No system protoc installation or globally installed Go tools are required.

@@ -210,4 +210,17 @@ export const uiMessages: Record<string, string> = {
   '正在检查注册状态…': 'Checking registration status…',
   '正在加载邀请…': 'Loading invitation…',
   'Schema 节点 {{key}} 没有可用类型': 'Schema node {{key}} has no usable type',
+  '用户名只能包含字母、数字、点、下划线和连字符，且以字母或数字开头':
+    'Username may contain only letters, digits, dots, underscores, and hyphens, starting with a letter or digit',
+  '邮箱不能超过 320 个字符': 'Email cannot exceed 320 characters',
+  '标识最多 64 个字符': 'Key cannot exceed 64 characters',
+  '显示文本最多 64 个字符': 'Label cannot exceed 64 characters',
+  '枚举值最多 64 个字符': 'Enum value cannot exceed 64 characters',
+  '枚举值只能包含大写字母、数字和下划线，且以大写字母开头':
+    'Enum value may contain only uppercase letters, digits, and underscores, starting with an uppercase letter',
+  '描述最多 255 个字符': 'Description cannot exceed 255 characters',
+  '字段标识最多 64 个字符': 'Field key cannot exceed 64 characters',
+  '字段标识只能包含字母和数字，且以字母开头':
+    'Field key may contain only letters and digits, starting with a letter',
+  '字段名称最多 64 个字符': 'Field name cannot exceed 64 characters',
 }

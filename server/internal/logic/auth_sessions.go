@@ -19,9 +19,9 @@ func (l *AuthLogic) persistSession(ctx context.Context, token *model.RefreshToke
 	return writeModel("refresh token", l.refresh.Insert, ctx, token)
 }
 func (l *AuthLogic) rotateSession(ctx context.Context, hash []byte, next *model.RefreshToken, now time.Time) (*model.RefreshToken, error) {
-	current, err := l.refresh.LockByHash(ctx, hash)
+	current, err := l.refresh.LockByField(ctx, model.RefreshToken_Cols().TokenHash(), hash)
 	if err != nil {
-		return nil, err
+		return nil, repository.WrapDatabaseError(err)
 	}
 	if err := checkRotation(current, now); err != nil {
 		return nil, err
@@ -55,9 +55,9 @@ func checkRotation(current *model.RefreshToken, now time.Time) error {
 	return repository.ErrRefreshTokenReplay
 }
 func (l *AuthLogic) revokeSessionTokens(ctx context.Context, hash []byte, now time.Time) error {
-	current, err := l.refresh.LockByHash(ctx, hash)
+	current, err := l.refresh.LockByField(ctx, model.RefreshToken_Cols().TokenHash(), hash)
 	if err != nil {
-		return err
+		return repository.WrapDatabaseError(err)
 	}
 	if current == nil {
 		return nil

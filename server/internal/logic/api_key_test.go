@@ -11,6 +11,7 @@ import (
 
 	credential "github.com/yvvlee/kirby/server/internal/auth/api_key"
 	"github.com/yvvlee/kirby/server/internal/entity"
+	"github.com/yvvlee/kirby/server/internal/infra/mock_infra"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/permission/mock_permission"
@@ -51,6 +52,7 @@ func newLogicForTest(t *testing.T, repository *repositoryFixture, authorizer *ap
 	authorizer.configure(t, container.APIKeyLogic.permissions.(*mock_permission.MockAuthorizer))
 	audits.configure(t, container.APIKeyLogic.audits.(*mock_repository.MockAuditLogRepository))
 	container.injectDirectTransactions()
+	container.APIKeyLogic.cache.(*mock_infra.MockCache).EXPECT().Delete(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
 	logicLayer := container.APIKeyLogic
 
 	return logicLayer

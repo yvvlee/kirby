@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/yvvlee/kirby/server/internal/model"
+	commonv1 "github.com/yvvlee/kirby/server/proto/common"
 )
 
 func TestCreateInitializesVersionAndTimestamps(t *testing.T) {
@@ -37,13 +38,13 @@ func TestConfigDeleteAndRecreateInsertsFreshRow(t *testing.T) {
 	original := &model.Config{
 		ProjectID: 3,
 		Key:       "feature",
-		TypeJSON:  `{"baseType":"STRING"}`,
+		Type:      &commonv1.Field_Type{Kind: &commonv1.Field_Type_BaseType{BaseType: commonv1.Field_STRING}},
 		Value:     `""`,
 	}
 	replacement := &model.Config{
 		ProjectID: 3,
 		Key:       "feature",
-		TypeJSON:  `{"baseType":"STRING"}`,
+		Type:      &commonv1.Field_Type{Kind: &commonv1.Field_Type_BaseType{BaseType: commonv1.Field_STRING}},
 		Value:     `""`,
 	}
 	err := storage.TX(context.Background(), func(ctx context.Context) error {

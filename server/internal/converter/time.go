@@ -6,10 +6,17 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-// timestamp 转换数据库时间戳；零值保持字段缺席而非 epoch 零点。
+// timestamp converts a database timestamp while leaving zero values absent.
 func timestamp(value time.Time) *timestamppb.Timestamp {
 	if value.IsZero() {
 		return nil
 	}
 	return timestamppb.New(value)
+}
+
+func optionalTime(value *time.Time) *timestamppb.Timestamp {
+	if value == nil {
+		return nil
+	}
+	return timestamp(*value)
 }

@@ -10,8 +10,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	commonv1 "github.com/yvvlee/kirby/server/api/common"
 	"github.com/yvvlee/kirby/server/internal/util/set"
+	commonv1 "github.com/yvvlee/kirby/server/proto/common"
 )
 
 type Schema struct {
@@ -35,8 +35,14 @@ func NewSchema(structures []*commonv1.Structure, enums []*commonv1.ConfigEnum) (
 		enums:      make(map[string]*commonv1.ConfigEnum, len(enums)),
 	}
 	for _, item := range structures {
-		if item == nil || !validKey(item.Key) || !validName(item.Name) || utf8.RuneCountInString(item.Description) > 255 {
+		if item == nil || !validKey(item.Key) {
 			return nil, Invalid("structure key is required")
+		}
+		if !validName(item.Name) {
+			return nil, Invalid("structure name is required")
+		}
+		if utf8.RuneCountInString(item.Description) > 255 {
+			return nil, Invalid("structure description exceeds 255 characters")
 		}
 		if _, exists := result.structures[item.Key]; exists {
 			return nil, Conflict("duplicate structure key %s", item.Key)

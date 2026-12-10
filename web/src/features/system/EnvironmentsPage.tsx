@@ -209,12 +209,16 @@ export default function EnvironmentsPage() {
                 message: t('请输入环境标识'),
               },
               {
+                max: 64,
+                message: t('标识最多 64 个字符'),
+              },
+              {
                 pattern: /^[a-z][a-z0-9-]*$/,
                 message: t('只能使用小写字母、数字和连字符，且必须以字母开头'),
               },
             ]}
           >
-            <Input disabled={Boolean(editing)} placeholder={t('例如 production')} autoComplete="off" />
+            <Input disabled={Boolean(editing)} maxLength={64} placeholder={t('例如 production')} autoComplete="off" />
           </Form.Item>
           <Form.Item
             label={t('名称')}
@@ -224,9 +228,13 @@ export default function EnvironmentsPage() {
                 required: true,
                 message: t('请输入环境名称'),
               },
+              {
+                max: 64,
+                message: t('名称最多 64 个字符'),
+              },
             ]}
           >
-            <Input autoComplete="off" />
+            <Input maxLength={64} autoComplete="off" />
           </Form.Item>
           <Form.Item
             label={t('说明')}

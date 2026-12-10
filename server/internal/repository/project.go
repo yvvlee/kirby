@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"strings"
 
 	"github.com/yvvlee/lorm"
 	"github.com/yvvlee/lorm/builder"
@@ -10,16 +11,8 @@ import (
 	"github.com/yvvlee/kirby/server/internal/model"
 )
 
-type ProjectUpdate struct {
-	Name        string
-	Description string
-	UpdatedBy   int64
-	Version     int64
-}
-
 type ProjectRepository interface {
 	FindRuntimeProject(ctx context.Context, environmentID, projectID int64) (*model.Project, error)
-
 	Insert(ctx context.Context, item *model.Project) (int64, error)
 	Delete(ctx context.Context, id any) (int64, error)
 	FindByID(ctx context.Context, environmentID, projectID int64) (*model.Project, error)
@@ -33,21 +26,13 @@ type ProjectRepositoryImpl struct {
 }
 
 // NewProjectRepository creates ProjectRepositoryImpl with its shared database engine.
-//
-// Parameters: db supplies the shared database engine.
-// Returns: *ProjectRepositoryImpl.
-// Throws: none.
 func NewProjectRepository(db *infra.DB) *ProjectRepositoryImpl {
 	return &ProjectRepositoryImpl{
 		Repository: db.Repository[*model.Project](),
 	}
 }
 
-// FindByID loads a resource only when it belongs to the requested scope.
-//
-// Parameters: ctx carries cancellation and transaction state; environmentID selects the authorized environment; projectID selects the project.
-// Returns: the live row, or nil when the ID is missing, deleted, or outside the environment.
-// Throws: none.
+// FindByID loads a project only when it belongs to the requested scope.
 func (r *ProjectRepositoryImpl) FindByID(ctx context.Context, environmentID, projectID int64) (*model.Project, error) {
 	var query *lorm.SelectStmt[*model.Project]
 	if environmentID > 0 {
@@ -56,7 +41,7 @@ func (r *ProjectRepositoryImpl) FindByID(ctx context.Context, environmentID, pro
 			"p.id": projectID,
 		})
 	} else {
-		query = r.Engine().Query[*model.Project]().ID(projectID)
+		query = r.QueryStmt().ID(projectID)
 	}
 	project, err := query.Get(ctx)
 	if err != nil {
@@ -65,34 +50,33 @@ func (r *ProjectRepositoryImpl) FindByID(ctx context.Context, environmentID, pro
 	return project, nil
 }
 
-// List returns the resources visible in the selected scope.
-//
-// Parameters: ctx carries cancellation and transaction state; environmentID selects the authorized environment; keyword matches project names or descriptions; page contains pagination bounds.
-// Returns: the scoped page, total row count, normalized page number and limit, or a database error.
-// Throws: none.
+// List returns projects visible in the selected scope.
 func (r *ProjectRepositoryImpl) List(ctx context.Context, environmentID int64, keyword string, page PageRequest) (PageResult[model.Project], error) {
-	pattern := "%" + keyword + "%"
-	condition := builder.Or{
-		builder.Like("p.name", pattern),
-		builder.Like("p.description", pattern),
-	}
-	query := r.Engine().Query[*model.Project]().Select("p.*").From("projects AS p")
+	query := r.QueryStmt().Select("p.*").From("projects AS p")
 	if environmentID > 0 {
 		query = r.scope().Where(builder.Eq{"e.id": environmentID})
 	}
+	if keyword != "" {
+		pattern := "%" + escapeLikePattern(keyword) + "%"
+		query = query.Where(builder.Or{
+			builder.Like("p.name", pattern),
+			builder.Like("p.description", pattern),
+		})
+	}
 	page = NormalizePage(page)
-	// #nosec G115 -- NormalizePage guarantees positive page and limit values.
-	rows, total, err := query.Where(condition).Desc("p.id").Page(ctx, uint64(page.Page), uint64(page.Limit))
+	rows, total, err := query.Desc("p.id").Page(ctx, uint64(page.Page), uint64(page.Limit))
 	return pageResult[model.Project](rows, total, page, err)
 }
 
-// LockByID locks a scoped resource so concurrent writes share the same order.
-//
-// Parameters: ctx carries cancellation and transaction state; environmentID selects the authorized environment; projectID selects the project.
-// Returns: the locked live row, or nil for a missing or inaccessible resource; requires the caller’s transaction.
-// Throws: none.
+var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+
+func escapeLikePattern(value string) string {
+	return likeEscaper.Replace(value)
+}
+
+// LockByID locks a scoped project so concurrent writes share the same order.
 func (r *ProjectRepositoryImpl) LockByID(ctx context.Context, environmentID, projectID int64) (*model.Project, error) {
-	query := r.Engine().Query[*model.Project]().ID(projectID)
+	query := r.QueryStmt().ID(projectID)
 	if environmentID > 0 {
 		query = r.scope().Where(builder.Eq{
 			"e.id": environmentID,
@@ -106,23 +90,9 @@ func (r *ProjectRepositoryImpl) LockByID(ctx context.Context, environmentID, pro
 	return project, nil
 }
 
-var _ ProjectRepository = (*ProjectRepositoryImpl)(nil)
-
-// scope selects only this model’s columns so joined rows cannot overwrite its fields.
-func (r *ProjectRepositoryImpl) scope() *lorm.SelectStmt[*model.Project] {
-	return r.Engine().Query[*model.Project]().
-		Select("p.*").
-		From("projects AS p").
-		InnerJoin("environments AS e ON e.project_id = p.id")
-}
-
 // FindRuntimeProject requires a live project with an enabled environment before runtime access.
-//
-// Parameters: ctx carries the runtime transaction; environmentID and projectID select the credential’s environment and project.
-// Returns: the locked project, nil when absent, or a database error.
-// Throws: none; failures are returned as errors.
 func (r *ProjectRepositoryImpl) FindRuntimeProject(ctx context.Context, environmentID, projectID int64) (*model.Project, error) {
-	project, err := r.Engine().Query[*model.Project]().
+	project, err := r.QueryStmt().
 		Select("p.*").
 		From("projects p").
 		InnerJoin("environments e ON e.project_id = p.id AND e.enabled = TRUE").
@@ -135,3 +105,13 @@ func (r *ProjectRepositoryImpl) FindRuntimeProject(ctx context.Context, environm
 	}
 	return project, nil
 }
+
+// scope selects only this model's columns so joined rows cannot overwrite its fields.
+func (r *ProjectRepositoryImpl) scope() *lorm.SelectStmt[*model.Project] {
+	return r.QueryStmt().
+		Select("p.*").
+		From("projects AS p").
+		InnerJoin("environments AS e ON e.project_id = p.id")
+}
+
+var _ ProjectRepository = (*ProjectRepositoryImpl)(nil)

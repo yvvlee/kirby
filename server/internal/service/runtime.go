@@ -5,11 +5,11 @@ import (
 	"errors"
 	"log/slog"
 
-	errorsv1 "github.com/yvvlee/kirby/server/api/errors"
 	runtimev1 "github.com/yvvlee/kirby/server/api/runtime"
 	"github.com/yvvlee/kirby/server/internal/logic"
 	"github.com/yvvlee/kirby/server/internal/middleware"
 	"github.com/yvvlee/kirby/server/internal/repository"
+	errorsv1 "github.com/yvvlee/kirby/server/proto/errors"
 )
 
 type runtimeLogic interface {
@@ -47,14 +47,14 @@ var (
 func (s *RuntimeService) Config(ctx context.Context, request *runtimev1.ConfigRequest) (*runtimev1.ConfigReply, error) {
 	credential, ok := middleware.RuntimeCredentialFromContext(ctx)
 	if !ok {
-		return nil, errorsv1.ErrorUnauthorized("API key authentication failed")
+		return nil, errorsv1.ErrorAPIKeyAuthFailed("API key authentication failed")
 	}
 	result, err := s.runtimeLogic.Read(ctx, credential, request.Key)
 	if err != nil {
 		if isInternalError(err) {
 			s.logger.ErrorContext(ctx, "runtime config read failed", "error", err)
 		}
-		return nil, runtimePublicError(err)
+		return nil, apiError(err)
 	}
 	if result == nil {
 		return nil, errorsv1.ErrorInternal("runtime config read failed")
@@ -69,17 +69,4 @@ func isInternalError(err error) bool {
 	return !errors.Is(err, logic.ErrUnauthenticated) &&
 		!errors.Is(err, repository.ErrInvalidArgument) &&
 		!errors.Is(err, repository.ErrNotFound)
-}
-
-func runtimePublicError(err error) error {
-	switch {
-	case errors.Is(err, logic.ErrUnauthenticated):
-		return errorsv1.ErrorUnauthorized("API key authentication failed")
-	case errors.Is(err, repository.ErrInvalidArgument):
-		return errorsv1.ErrorBadRequest("invalid runtime config request")
-	case errors.Is(err, repository.ErrNotFound):
-		return errorsv1.ErrorNotFound("runtime config was not found")
-	default:
-		return errorsv1.ErrorInternal("runtime config read failed")
-	}
 }

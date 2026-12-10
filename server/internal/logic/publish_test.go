@@ -23,11 +23,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	commonv1 "github.com/yvvlee/kirby/server/api/common"
 	"github.com/yvvlee/kirby/server/internal/entity"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
+	commonv1 "github.com/yvvlee/kirby/server/proto/common"
 )
 
 var (
@@ -64,13 +64,13 @@ func newPublishState(t *testing.T) *publishState {
 			RuntimeVersion: 0,
 		},
 		snapshots: map[int64]model.Snapshot{
-			100: snapshotRecord(100, model.SnapshotStatusUnreleased, 0, content),
-			101: snapshotRecord(101, model.SnapshotStatusUnreleased, 0, content),
+			100: snapshotRecord(100, commonv1.Snapshot_UNRELEASED, 0, content),
+			101: snapshotRecord(101, commonv1.Snapshot_UNRELEASED, 0, content),
 		},
 	}
 }
 
-func snapshotRecord(id int64, status model.SnapshotStatus, version int64, content string) model.Snapshot {
+func snapshotRecord(id int64, status commonv1.Snapshot_Status, version int64, content string) model.Snapshot {
 	return model.Snapshot{
 		Meta: model.Meta{
 			ID:        id,
@@ -85,7 +85,7 @@ func snapshotRecord(id int64, status model.SnapshotStatus, version int64, conten
 		ConfigKey:   "feature",
 		Content:     content,
 		Description: "snapshot",
-		TagsJSON:    "[]",
+		Tags:        []commonv1.Snapshot_Tag{},
 		Status:      status,
 	}
 }
@@ -235,7 +235,7 @@ func publishNewTestLogic(t *testing.T, state *publishState, authorizer *testAuth
 func TestPublishSwitchesReleaseWithStableLockOrder(t *testing.T) {
 	state := newPublishState(t)
 	previous := state.snapshots[100]
-	previous.Status = model.SnapshotStatusReleased
+	previous.Status = commonv1.Snapshot_RELEASED
 	previous.Version = 2
 	state.snapshots[100] = previous
 	target := state.snapshots[101]
@@ -258,7 +258,7 @@ func TestPublishSwitchesReleaseWithStableLockOrder(t *testing.T) {
 	assert.Equal(t, commonv1.Snapshot_RELEASED, result.Status)
 	assert.Equal(t, uint32(4), result.Version)
 	assert.Equal(t, "7", result.UpdatedBy)
-	assert.Equal(t, model.SnapshotStatusUnreleased, state.snapshots[100].Status)
+	assert.Equal(t, commonv1.Snapshot_UNRELEASED, state.snapshots[100].Status)
 	assert.Equal(t, int64(3), state.snapshots[100].Version)
 	assert.Equal(t, int64(1), state.config.RuntimeVersion)
 	assert.Equal(t, []string{"config", "structures", "enums", "snapshots"}, state.lockOrder)
@@ -301,7 +301,7 @@ func TestConcurrentPublishLeavesExactlyOneReleasedSnapshot(t *testing.T) {
 	defer state.mu.Unlock()
 	released := 0
 	for _, snapshot := range state.snapshots {
-		if snapshot.Status == model.SnapshotStatusReleased {
+		if snapshot.Status == commonv1.Snapshot_RELEASED {
 			released++
 		}
 	}
@@ -317,33 +317,33 @@ func TestConcurrentPublishLeavesExactlyOneReleasedSnapshot(t *testing.T) {
 func TestPublishRejectsRepeatedAndStaleOperations(t *testing.T) {
 	tests := []struct {
 		name      string
-		status    model.SnapshotStatus
+		status    commonv1.Snapshot_Status
 		version   int64
 		expected  uint32
 		unpublish bool
 	}{
 		{
 			name:     "already released",
-			status:   model.SnapshotStatusReleased,
+			status:   commonv1.Snapshot_RELEASED,
 			version:  2,
 			expected: 2,
 		},
 		{
 			name:      "already unreleased",
-			status:    model.SnapshotStatusUnreleased,
+			status:    commonv1.Snapshot_UNRELEASED,
 			version:   2,
 			expected:  2,
 			unpublish: true,
 		},
 		{
 			name:     "stale publish",
-			status:   model.SnapshotStatusUnreleased,
+			status:   commonv1.Snapshot_UNRELEASED,
 			version:  2,
 			expected: 1,
 		},
 		{
 			name:      "stale unpublish",
-			status:    model.SnapshotStatusReleased,
+			status:    commonv1.Snapshot_RELEASED,
 			version:   2,
 			expected:  1,
 			unpublish: true,
@@ -438,7 +438,7 @@ func TestPublishRejectsInvalidSnapshotBeforeWrites(t *testing.T) {
 			})
 
 			assert.ErrorIs(t, err, entity.ErrInvalid)
-			assert.Equal(t, model.SnapshotStatusUnreleased, state.snapshots[100].Status)
+			assert.Equal(t, commonv1.Snapshot_UNRELEASED, state.snapshots[100].Status)
 			assert.Equal(t, int64(0), state.config.RuntimeVersion)
 			assert.Empty(t, state.audits)
 		})
@@ -448,10 +448,10 @@ func TestPublishRejectsInvalidSnapshotBeforeWrites(t *testing.T) {
 func TestPublishRejectsMultipleReleasedSnapshots(t *testing.T) {
 	state := newPublishState(t)
 	first := state.snapshots[100]
-	first.Status = model.SnapshotStatusReleased
+	first.Status = commonv1.Snapshot_RELEASED
 	state.snapshots[100] = first
 	second := state.snapshots[101]
-	second.Status = model.SnapshotStatusReleased
+	second.Status = commonv1.Snapshot_RELEASED
 	state.snapshots[101] = second
 	logicLayer := publishNewTestLogic(t, state, &testAuthorizerFixture{}, &testCacheFixture{})
 
@@ -470,7 +470,7 @@ func TestPublishRejectsMultipleReleasedSnapshots(t *testing.T) {
 func TestPublishRejectsUnsupportedSnapshotStatus(t *testing.T) {
 	state := newPublishState(t)
 	target := state.snapshots[100]
-	target.Status = model.SnapshotStatus(2)
+	target.Status = commonv1.Snapshot_Status(2)
 	state.snapshots[100] = target
 	logicLayer := publishNewTestLogic(t, state, &testAuthorizerFixture{}, &testCacheFixture{})
 
@@ -489,7 +489,7 @@ func TestPublishRejectsUnsupportedSnapshotStatus(t *testing.T) {
 func TestPublishRollsBackStateAndAuditTogether(t *testing.T) {
 	state := newPublishState(t)
 	previous := state.snapshots[101]
-	previous.Status = model.SnapshotStatusReleased
+	previous.Status = commonv1.Snapshot_RELEASED
 	previous.Version = 2
 	state.snapshots[101] = previous
 	state.failAudit = publishErrAudit
@@ -504,9 +504,9 @@ func TestPublishRollsBackStateAndAuditTogether(t *testing.T) {
 	})
 
 	assert.ErrorIs(t, err, publishErrAudit)
-	assert.Equal(t, model.SnapshotStatusUnreleased, state.snapshots[100].Status)
+	assert.Equal(t, commonv1.Snapshot_UNRELEASED, state.snapshots[100].Status)
 	assert.Equal(t, int64(0), state.snapshots[100].Version)
-	assert.Equal(t, model.SnapshotStatusReleased, state.snapshots[101].Status)
+	assert.Equal(t, commonv1.Snapshot_RELEASED, state.snapshots[101].Status)
 	assert.Equal(t, int64(2), state.snapshots[101].Version)
 	assert.Equal(t, int64(0), state.config.RuntimeVersion)
 	assert.Empty(t, state.audits)
@@ -526,7 +526,7 @@ func TestPublishRollsBackWhenRuntimeVersionCannotAdvance(t *testing.T) {
 	})
 
 	assert.ErrorIs(t, err, errRuntime)
-	assert.Equal(t, model.SnapshotStatusUnreleased, state.snapshots[100].Status)
+	assert.Equal(t, commonv1.Snapshot_UNRELEASED, state.snapshots[100].Status)
 	assert.Equal(t, int64(0), state.snapshots[100].Version)
 	assert.Equal(t, int64(0), state.config.RuntimeVersion)
 	assert.Empty(t, state.audits)
@@ -550,7 +550,7 @@ func TestCacheCleanupFailureDoesNotChangeCommittedResult(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, commonv1.Snapshot_RELEASED, result.Status)
-	assert.Equal(t, model.SnapshotStatusReleased, state.snapshots[100].Status)
+	assert.Equal(t, commonv1.Snapshot_RELEASED, state.snapshots[100].Status)
 	assert.Equal(t, int64(1), state.config.RuntimeVersion)
 	require.Len(t, state.audits, 1)
 	require.Len(t, cache.calls, 1)
@@ -561,7 +561,7 @@ func TestCacheCleanupFailureDoesNotChangeCommittedResult(t *testing.T) {
 func TestUnpublishCommitsExplicitTargetAndRuntimeVersion(t *testing.T) {
 	state := newPublishState(t)
 	target := state.snapshots[100]
-	target.Status = model.SnapshotStatusReleased
+	target.Status = commonv1.Snapshot_RELEASED
 	target.Version = 3
 	target.PublishedAt = &fixedTestTime
 	publisher := int64(6)

@@ -8,7 +8,7 @@ LDFLAGS := -s -w \
 	-X main.Commit=$(COMMIT) \
 	-X main.BuildDate=$(BUILD_DATE)
 
-.PHONY: tools proto-deps generate generate-models generate-mocks mock generate-wire fmt lint lint-tools test test-race build dev clean
+.PHONY: tools proto-deps generate check-generate generate-models generate-mocks mock generate-wire fmt lint lint-tools test test-race build dev clean
 
 tools:
 	$(GO) build tool
@@ -17,7 +17,7 @@ generate:
 	$(GO) tool buf build
 	@find api -type f -name '*.go' -delete
 	$(GO) tool buf generate
-	$(GO) fmt ./api/...
+	$(GO) fmt ./api/... ./proto/...
 	$(MAKE) generate-models generate-mocks generate-wire
 
 proto-deps:
@@ -45,22 +45,25 @@ fmt:
 lint-tools:
 	$(GO) tool golangci-lint version
 
-lint: generate
+check-generate: generate
+	@git diff --exit-code
+
+lint:
 	@test -z "$$(gofmt -l .)"
 	$(GO) tool golangci-lint run --config .golangci.yml ./...
 	$(GO) run ./tools/stylecheck
 	$(GO) vet ./...
 
-test: generate
+test:
 	$(GO) test ./...
 
-build: generate
+build:
 	$(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(BINARY) ./cmd/kirby
 
-test-race: generate
+test-race:
 	$(GO) test -race ./...
 
-dev: generate
+dev:
 	KIRBY_CONFIG_PATH=../.local/config.yaml $(GO) run ./cmd/kirby serve
 
 clean:

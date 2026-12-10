@@ -3,8 +3,8 @@ package converter
 import (
 	"fmt"
 
-	commonv1 "github.com/yvvlee/kirby/server/api/common"
 	"github.com/yvvlee/kirby/server/internal/model"
+	commonv1 "github.com/yvvlee/kirby/server/proto/common"
 )
 
 // SnapshotToProto converts persisted data to an API message without hiding conversion errors.
@@ -17,11 +17,7 @@ func SnapshotToProto(item *model.Snapshot) (*commonv1.Snapshot, error) {
 	if err != nil {
 		return nil, err
 	}
-	tags, err := DecodeTags(item.TagsJSON)
-	if err != nil {
-		return nil, err
-	}
-	if item.Status != model.SnapshotStatusUnreleased && item.Status != model.SnapshotStatusReleased {
+	if item.Status != commonv1.Snapshot_UNRELEASED && item.Status != commonv1.Snapshot_RELEASED {
 		return nil, fmt.Errorf("invalid snapshot status")
 	}
 	return &commonv1.Snapshot{
@@ -31,8 +27,8 @@ func SnapshotToProto(item *model.Snapshot) (*commonv1.Snapshot, error) {
 		ConfigKey:   item.ConfigKey,
 		Description: item.Description,
 		Content:     item.Content,
-		Status:      commonv1.Snapshot_Status(item.Status),
-		Tags:        tags,
+		Status:      item.Status,
+		Tags:        item.Tags,
 		IsUsing:     item.IsUsing,
 		CreatedBy:   formatActor(item.CreatedBy),
 		UpdatedBy:   formatActor(item.UpdatedBy),

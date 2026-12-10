@@ -3,26 +3,22 @@ package service
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"math"
-	"net/http"
 	"strings"
 	"time"
 
-	"log/slog"
-
-	"github.com/go-kratos/kratos/v3/transport"
 	kratoshttp "github.com/go-kratos/kratos/v3/transport/http"
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	adminv1 "github.com/yvvlee/kirby/server/api/admin"
-	commonv1 "github.com/yvvlee/kirby/server/api/common"
-	errorsv1 "github.com/yvvlee/kirby/server/api/errors"
 	"github.com/yvvlee/kirby/server/internal/auth/passwordpolicy"
-	authsession "github.com/yvvlee/kirby/server/internal/auth/session"
-	"github.com/yvvlee/kirby/server/internal/conf"
+	"github.com/yvvlee/kirby/server/internal/httputil"
 	"github.com/yvvlee/kirby/server/internal/logic"
 	adminmiddleware "github.com/yvvlee/kirby/server/internal/middleware"
 	"github.com/yvvlee/kirby/server/internal/repository"
+	commonv1 "github.com/yvvlee/kirby/server/proto/common"
+	errorsv1 "github.com/yvvlee/kirby/server/proto/errors"
 )
 
 type authLogic interface {
@@ -33,126 +29,79 @@ type authLogic interface {
 	Me(ctx context.Context, userID int64) (*logic.AuthProfile, error)
 }
 
-// Register creates an account only while public registration is enabled.
-// Parameters: ctx carries cancellation and identity; remaining inputs identify the requested operation.
-// Returns: the operation result or an error when authorization or persistence fails.
-// Throws: none; errors are returned.
+// AuthService adapts authentication logic to HTTP handlers.
+type AuthService struct {
+	authLogic authLogic
+	clientIPs *httputil.ClientIPResolver
+}
+
+var _ adminv1.AuthServiceHTTPServer = (*AuthService)(nil)
+
+// NewAuthService wires authentication with the shared client IP resolver.
+func NewAuthService(clientIPs *httputil.ClientIPResolver, authLogic *logic.AuthLogic) *AuthService {
+	return &AuthService{
+		authLogic: authLogic,
+		clientIPs: clientIPs,
+	}
+}
+
+// Register creates an account while public registration is enabled.
 func (s *AuthService) Register(ctx context.Context, request *adminv1.RegisterRequest) (*adminv1.LoginReply, error) {
 	if err := passwordpolicy.Validate(request.Password); err != nil {
-		return nil, errorsv1.ErrorBadRequest("%s", err.Error())
-	}
-	_, origin, err := s.validatedOriginRequest(ctx)
-	if err != nil {
-		return nil, err
+		return nil, errorsv1.ErrorPasswordPolicyViolation("%s", err.Error())
 	}
 	result, err := s.authLogic.Register(ctx, request.Username, request.Nickname, request.Email, request.Password)
 	if err != nil {
 		return nil, authAPIError(ctx, err)
 	}
-	setCookie(ctx, authsession.Cookie(result.RefreshToken, result.RefreshExpiresAt, authsession.SecureForOrigin(origin)))
-	return loginReply(result.AccessToken, result.AccessTTL, result.User)
+	return loginReply(result.AccessToken, result.RefreshToken, result.AccessTTL, result.User)
 }
 
-type AuthService struct {
-	authLogic authLogic
-	origins   *authsession.OriginValidator
-	clientIPs *adminmiddleware.ClientIPResolver
-}
-
-var _ adminv1.AuthServiceHTTPServer = (*AuthService)(nil)
-
-// NewAuthService wires authentication and the shared same-origin policy.
-// Parameters: cfg supplies trusted proxies; authLogic manages authentication state.
-// Returns: the authentication HTTP service.
-// Throws: an error when the configured proxy networks are invalid.
-func NewAuthService(cfg *conf.Config, authLogic *logic.AuthLogic) (*AuthService, error) {
-	origins, err := authsession.NewOriginValidator(cfg.Security.TrustedProxies)
-	if err != nil {
-		return nil, err
-	}
-	clientIPs, err := adminmiddleware.NewClientIPResolver(cfg.Security.TrustedProxies)
-	if err != nil {
-		return nil, err
-	}
-	return &AuthService{
-		authLogic: authLogic,
-		origins:   origins,
-		clientIPs: clientIPs,
-	}, nil
-}
-
-// Login authenticates a browser request from the same public origin.
-// Parameters: ctx contains the HTTP request; request contains credentials.
-// Returns: the access token and account profile, with a refresh cookie.
-// Throws: an API error for invalid origin, credentials, client address, or storage failure.
+// Login authenticates credentials and returns access and refresh tokens.
 func (s *AuthService) Login(ctx context.Context, request *adminv1.LoginRequest) (*adminv1.LoginReply, error) {
-	httpRequest, origin, err := s.validatedOriginRequest(ctx)
-	if err != nil {
-		return nil, err
-	}
 	identifier := strings.TrimSpace(request.Username)
 	if identifier == "" || request.Password == "" {
 		return nil, authenticationFailed()
 	}
-	clientAddress, err := s.clientIPs.Resolve(httpRequest)
-	if err != nil {
-		return nil, errorsv1.ErrorBadRequest("client address is invalid")
+	clientIP := "unknown"
+	if httpRequest, ok := kratoshttp.RequestFromServerContext(ctx); ok {
+		clientAddress, err := s.clientIPs.Resolve(httpRequest)
+		if err != nil {
+			return nil, errorsv1.ErrorBadRequest("client address is invalid")
+		}
+		clientIP = clientAddress.String()
 	}
-	result, err := s.authLogic.Login(ctx, identifier, request.Password, clientAddress.String())
+	result, err := s.authLogic.Login(ctx, identifier, request.Password, clientIP)
 	if err != nil {
 		return nil, authAPIError(ctx, err)
 	}
-	setCookie(ctx, authsession.Cookie(result.RefreshToken, result.RefreshExpiresAt, authsession.SecureForOrigin(origin)))
-	return loginReply(result.AccessToken, result.AccessTTL, result.User)
+	return loginReply(result.AccessToken, result.RefreshToken, result.AccessTTL, result.User)
 }
 
-// Refresh rotates the refresh cookie after confirming the browser origin.
-// Parameters: ctx contains the HTTP request and cookie; the request body is empty.
-// Returns: a fresh access token and replacement refresh cookie.
-// Throws: an API error for an invalid origin, refresh token, or storage failure.
-func (s *AuthService) Refresh(ctx context.Context, _ *emptypb.Empty) (*adminv1.LoginReply, error) {
-	httpRequest, origin, err := s.validatedOriginRequest(ctx)
-	if err != nil {
-		return nil, err
-	}
-	cookie, err := httpRequest.Cookie(authsession.CookieName)
-	if err != nil || cookie.Value == "" {
+// Refresh rotates the refresh token and returns a fresh access token.
+func (s *AuthService) Refresh(ctx context.Context, request *adminv1.RefreshRequest) (*adminv1.LoginReply, error) {
+	token := strings.TrimSpace(request.GetRefreshToken())
+	if token == "" {
 		return nil, authenticationFailed()
 	}
-	result, err := s.authLogic.Refresh(ctx, cookie.Value)
-	if result != nil && result.ClearRefresh {
-		setCookie(ctx, authsession.ClearCookie(authsession.SecureForOrigin(origin)))
-	}
+	result, err := s.authLogic.Refresh(ctx, token)
 	if err != nil {
 		return nil, authAPIError(ctx, err)
 	}
-	setCookie(ctx, authsession.Cookie(result.RefreshToken, result.RefreshExpiresAt, authsession.SecureForOrigin(origin)))
-	return loginReply(result.AccessToken, result.AccessTTL, result.User)
+	return loginReply(result.AccessToken, result.RefreshToken, result.AccessTTL, result.User)
 }
 
-// Logout revokes a same-origin browser session and clears its cookie.
-// Parameters: ctx contains the HTTP request and cookie; the request body is empty.
-// Returns: an empty response with the cleared cookie.
-// Throws: an API error for an invalid origin or failed session revocation.
-func (s *AuthService) Logout(ctx context.Context, _ *emptypb.Empty) (*emptypb.Empty, error) {
-	httpRequest, origin, err := s.validatedOriginRequest(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if cookie, cookieErr := httpRequest.Cookie(authsession.CookieName); cookieErr == nil && cookie.Value != "" {
-		if err := s.authLogic.Logout(ctx, cookie.Value); err != nil {
+// Logout revokes the session associated with the presented refresh token.
+func (s *AuthService) Logout(ctx context.Context, request *adminv1.LogoutRequest) (*emptypb.Empty, error) {
+	if token := strings.TrimSpace(request.GetRefreshToken()); token != "" {
+		if err := s.authLogic.Logout(ctx, token); err != nil {
 			return nil, authAPIError(ctx, err)
 		}
 	}
-	setCookie(ctx, authsession.ClearCookie(authsession.SecureForOrigin(origin)))
 	return &emptypb.Empty{}, nil
 }
 
 // Me returns the authenticated account with its visible environments.
-//
-// Parameters: ctx carries the authenticated transport; the request body is empty.
-// Returns: the public response, or a sanitized authorization or persistence error.
-// Throws: none; failures are returned as errors.
 func (s *AuthService) Me(ctx context.Context, _ *emptypb.Empty) (*adminv1.MeReply, error) {
 	principal, ok := adminmiddleware.PrincipalFromContext(ctx)
 	if !ok {
@@ -167,51 +116,32 @@ func (s *AuthService) Me(ctx context.Context, _ *emptypb.Empty) (*adminv1.MeRepl
 		Environments: profile.Environments,
 	}, nil
 }
-func (s *AuthService) validatedOriginRequest(ctx context.Context) (*http.Request, string, error) {
-	request, ok := kratoshttp.RequestFromServerContext(ctx)
-	if !ok {
-		return nil, "", errorsv1.ErrorBadRequest("HTTP authentication request required")
-	}
-	origin := request.Header.Get("Origin")
-	if err := s.origins.Validate(request); err != nil {
-		return nil, "", errorsv1.ErrorForbidden("request origin is not allowed")
-	}
-	return request, origin, nil
-}
 
 func authenticationFailed() error {
-	return errorsv1.ErrorUnauthorized("authentication failed")
+	return errorsv1.ErrorAuthFailed("authentication failed")
 }
 
-func loginReply(accessToken string, ttl time.Duration, user *commonv1.User) (*adminv1.LoginReply, error) {
+func loginReply(accessToken, refreshToken string, ttl time.Duration, user *commonv1.User) (*adminv1.LoginReply, error) {
 	seconds := ttl / time.Second
 	if seconds < 0 || seconds > math.MaxUint32 {
 		return nil, errorsv1.ErrorInternal("token lifetime exceeds supported range")
 	}
 	return &adminv1.LoginReply{
-		AccessToken: accessToken,
-		ExpiresIn:   uint32(seconds),
-		User:        user,
+		AccessToken:  accessToken,
+		ExpiresIn:    uint32(seconds),
+		User:         user,
+		RefreshToken: refreshToken,
 	}, nil
 }
 
-func setCookie(ctx context.Context, cookie *http.Cookie) {
-	serverTransport, _ := transport.FromServerContext(ctx)
-	serverTransport.ReplyHeader().Add("Set-Cookie", cookie.String())
-}
-
 func authAPIError(ctx context.Context, err error) error {
-	switch {
-	case errors.Is(err, repository.ErrKeyConflict):
-		return errorsv1.ErrorConflict("username or email already exists")
-	case errors.Is(err, logic.ErrRegistrationDisabled):
-		return errorsv1.ErrorForbidden("self registration is disabled")
-	case errors.Is(err, logic.ErrAuthFailed):
-		return authenticationFailed()
-	case errors.Is(err, logic.ErrAuthRateLimited):
-		return errorsv1.ErrorTooManyRequests("too many authentication attempts")
-	default:
+	if errors.Is(err, repository.ErrKeyConflict) {
+		return errorsv1.ErrorUserAlreadyExists("username or email already exists")
+	}
+	mapped := apiError(err)
+	if errorsv1.IsInternal(mapped) || errorsv1.IsDatabaseError(mapped) {
 		slog.ErrorContext(ctx, "authenticate request", "operation", "authenticate request", "error", err)
 		return errorsv1.ErrorInternal("authentication is unavailable")
 	}
+	return mapped
 }

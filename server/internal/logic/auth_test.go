@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
+	"golang.org/x/crypto/bcrypt"
 
 	authjwt "github.com/yvvlee/kirby/server/internal/auth/jwt"
 	"github.com/yvvlee/kirby/server/internal/auth/password"
@@ -24,8 +25,7 @@ import (
 type authTestUsersFixture struct {
 	*mock_repository.MockUserRepository
 
-	user                   *model.User
-	previousHash, nextHash string
+	user *model.User
 }
 
 type authTestRefreshTokensFixture struct {
@@ -40,13 +40,7 @@ type authTestRefreshTokensFixture struct {
 
 func newAuthTestLogic(t *testing.T, users *authTestUsersFixture, refresh *authTestRefreshTokensFixture) *AuthLogic {
 	t.Helper()
-	hasher, err := password.New(password.Params{
-		MemoryKiB:   16 * 1024,
-		Iterations:  1,
-		Parallelism: 1,
-		SaltLength:  16,
-		KeyLength:   32,
-	})
+	hasher, err := password.New(bcrypt.MinCost)
 	require.NoError(t, err)
 	cfg := &conf.Config{
 		JWT: conf.JWTConfig{
@@ -70,7 +64,7 @@ func newAuthTestLogic(t *testing.T, users *authTestUsersFixture, refresh *authTe
 
 	users.configure(t, container.AuthLogic.users.(*mock_repository.MockUserRepository))
 	refresh.configure(t, container.AuthLogic.refresh.(*mock_repository.MockRefreshTokenRepository))
-	container.injectCache(cachetest.New(t))
+	container.injectRateLimiter(cachetest.NewRateLimiter(t))
 	container.injectDirectTransactions()
 	container.AuthLogic.passwords = hasher
 	container.AuthLogic.tokens = tokens
@@ -79,16 +73,10 @@ func newAuthTestLogic(t *testing.T, users *authTestUsersFixture, refresh *authTe
 	return logic
 }
 
-func TestAuthLoginRehashesPasswordAndUsesRefreshClock(t *testing.T) {
-	oldHasher, err := password.New(password.Params{
-		MemoryKiB:   8 * 1024,
-		Iterations:  1,
-		Parallelism: 1,
-		SaltLength:  16,
-		KeyLength:   32,
-	})
+func TestAuthLoginVerifiesPasswordAndUsesRefreshClock(t *testing.T) {
+	hasher, err := password.New(bcrypt.MinCost)
 	require.NoError(t, err)
-	oldHash, err := oldHasher.Hash("correct password")
+	hash, err := hasher.Hash("correct password")
 	require.NoError(t, err)
 	users := &authTestUsersFixture{
 		user: &model.User{
@@ -97,7 +85,7 @@ func TestAuthLoginRehashesPasswordAndUsesRefreshClock(t *testing.T) {
 				Version: 2,
 			},
 			Username:     "alice",
-			PasswordHash: oldHash,
+			PasswordHash: hash,
 			Enabled:      true,
 		},
 	}
@@ -106,13 +94,7 @@ func TestAuthLoginRehashesPasswordAndUsesRefreshClock(t *testing.T) {
 	before := time.Now()
 	result, err := logic.Login(context.Background(), " alice ", "correct password", "192.0.2.1")
 	require.NoError(t, err)
-	require.Equal(t, oldHash, users.previousHash)
-	require.NotEqual(t, oldHash, users.nextHash)
-	matched, rehash, err := logic.passwords.Verify(users.nextHash, "correct password")
-	require.NoError(t, err)
-	require.True(t, matched)
-	require.False(t, rehash)
-	require.Equal(t, uint32(3), result.User.Version)
+	require.Equal(t, uint32(2), result.User.Version)
 	require.True(t, !result.RefreshExpiresAt.Before(before.UTC().Add(7*24*time.Hour)))
 	require.True(t, result.RefreshExpiresAt.Before(time.Now().UTC().Add(7*24*time.Hour).Add(time.Minute)))
 	require.Equal(t, 15*time.Minute, result.AccessTTL)
@@ -130,16 +112,15 @@ func TestAuthRefreshReplayRevokesSessionAndClearsCredential(t *testing.T) {
 	require.False(t, refresh.revokedAt.IsZero())
 }
 
-type authFailingCacheFixture struct {
-	*mock_infra.MockCache
-	Store   infra.Cache
+type authFailingRateLimiterFixture struct {
+	*mock_infra.MockRateLimiter
 	failure error
 }
 
 func TestAuthLoginPreservesRateLimitStorageCause(t *testing.T) {
 	failure := errors.New("rate limit storage unavailable")
 	logic := wireTestContainer(t).AuthLogic
-	(&authFailingCacheFixture{failure: failure}).configure(t, logic.cache.(*mock_infra.MockCache))
+	(&authFailingRateLimiterFixture{failure: failure}).configure(t, logic.rateLimiter.(*mock_infra.MockRateLimiter))
 	_, err := logic.Login(context.Background(), "alice", "plain password", "192.0.2.1")
 	require.ErrorIs(t, err, ErrAuthUnavailable)
 	require.ErrorIs(t, err, failure)
@@ -169,7 +150,8 @@ func (state *authTestRefreshTokensFixture) configure(t *testing.T, m *mock_repos
 		state.created = token
 		return 1, nil
 	}).AnyTimes()
-	m.EXPECT().LockByHash(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, hash []byte) (*model.RefreshToken, error) {
+	m.EXPECT().LockByField(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, _ string, value any) (*model.RefreshToken, error) {
+		hash, _ := value.([]byte)
 		state.revokedHash = hash
 		if state.rotateErr == repository.ErrRefreshTokenReplay {
 			now := time.Now()
@@ -193,12 +175,12 @@ func (state *authTestRefreshTokensFixture) configure(t *testing.T, m *mock_repos
 		return 1, state.revokeErr
 	}).AnyTimes()
 }
-func (state *authFailingCacheFixture) configure(t *testing.T, m *mock_infra.MockCache) {
+func (state *authFailingRateLimiterFixture) configure(t *testing.T, m *mock_infra.MockRateLimiter) {
 	t.Helper()
 
-	state.MockCache = m
-	m.EXPECT().Increment(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, string, time.Duration) (int64, error) {
-		return 0, state.failure
+	state.MockRateLimiter = m
+	m.EXPECT().Allow(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, string, infra.RateLimit) (infra.RateLimitResult, error) {
+		return infra.RateLimitResult{}, state.failure
 	}).AnyTimes()
 }
 func (state *authTestUsersFixture) configure(t *testing.T, m *mock_repository.MockUserRepository) {
@@ -208,14 +190,6 @@ func (state *authTestUsersFixture) configure(t *testing.T, m *mock_repository.Mo
 	m.EXPECT().FindByIdentifier(gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, string) (*model.User, error) {
 		user := *state.user
 		return &user, nil
-	}).AnyTimes()
-	m.EXPECT().UpdatePasswordHash(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(
-		_ context.Context,
-		_ int64,
-		previous, next string,
-	) (rowsAffected int64, err error) {
-		state.previousHash, state.nextHash = previous, next
-		return
 	}).AnyTimes()
 	m.EXPECT().TouchLogin(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, int64, time.Time) (int64, error) {
 		return 1, nil

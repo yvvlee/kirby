@@ -8,32 +8,16 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 
-	commonv1 "github.com/yvvlee/kirby/server/api/common"
-	"github.com/yvvlee/kirby/server/internal/converter"
 	"github.com/yvvlee/kirby/server/internal/entity"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/permission/mock_permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
 	"github.com/yvvlee/kirby/server/internal/repository/mock_repository"
+	commonv1 "github.com/yvvlee/kirby/server/proto/common"
 )
 
 func TestCreateRejectsInvalidDraftThenSucceedsAfterValueRepair(t *testing.T) {
-	typeJSON, err := converter.EncodeFieldType(&commonv1.Field_Type{Kind: &commonv1.Field_Type_StructureKey{StructureKey: "User"}})
-	require.NoError(t, err)
-	fieldsJSON, err := converter.EncodeFields([]*commonv1.Field{
-		{
-			Key:  "name",
-			Name: "Name",
-			Type: &commonv1.Field_Type{Kind: &commonv1.Field_Type_BaseType{BaseType: commonv1.Field_STRING}},
-		},
-		{
-			Key:  "age",
-			Name: "Age",
-			Type: &commonv1.Field_Type{Kind: &commonv1.Field_Type_BaseType{BaseType: commonv1.Field_INT}},
-		},
-	})
-	require.NoError(t, err)
 	order := make([]string, 0)
 	configs := &snapshotConfigRepositoryFixture{
 		order: &order,
@@ -44,7 +28,7 @@ func TestCreateRejectsInvalidDraftThenSucceedsAfterValueRepair(t *testing.T) {
 			},
 			ProjectID: 3,
 			Key:       "user",
-			TypeJSON:  typeJSON,
+			Type:      &commonv1.Field_Type{Kind: &commonv1.Field_Type_StructureKey{StructureKey: "User"}},
 			Value:     `{"name":"Ada"}`,
 		},
 	}
@@ -56,10 +40,21 @@ func TestCreateRejectsInvalidDraftThenSucceedsAfterValueRepair(t *testing.T) {
 					ID:      8,
 					Version: 1,
 				},
-				ConfigID:   7,
-				Key:        "User",
-				Name:       "User",
-				FieldsJSON: fieldsJSON,
+				ConfigID: 7,
+				Key:      "User",
+				Name:     "User",
+				Fields: []*commonv1.Field{
+					{
+						Key:  "name",
+						Name: "Name",
+						Type: &commonv1.Field_Type{Kind: &commonv1.Field_Type_BaseType{BaseType: commonv1.Field_STRING}},
+					},
+					{
+						Key:  "age",
+						Name: "Age",
+						Type: &commonv1.Field_Type{Kind: &commonv1.Field_Type_BaseType{BaseType: commonv1.Field_INT}},
+					},
+				},
 			},
 		},
 	}
@@ -77,7 +72,7 @@ func TestCreateRejectsInvalidDraftThenSucceedsAfterValueRepair(t *testing.T) {
 	container.injectDirectTransactions()
 	logicLayer := container.SnapshotLogic
 
-	_, err = logicLayer.Create(context.Background(), &entity.CreateSnapshotParam{
+	_, err := logicLayer.Create(context.Background(), &entity.CreateSnapshotParam{
 		Actor: permission.Actor{
 			UserID:    9,
 			RequestID: "request-1",
@@ -126,8 +121,8 @@ func TestLoadRejectsSnapshotFromDifferentConfigBeforeWriting(t *testing.T) {
 			},
 			ProjectID: 3,
 			ConfigID:  99,
-			Status:    model.SnapshotStatusUnreleased,
-			TagsJSON:  "[]",
+			Status:    commonv1.Snapshot_UNRELEASED,
+			Tags:      []commonv1.Snapshot_Tag{},
 		},
 	}
 	configs := &snapshotConfigRepositoryFixture{
@@ -195,9 +190,9 @@ func TestDeleteRejectsCurrentSnapshot(t *testing.T) {
 		},
 		ProjectID: 3,
 		ConfigID:  7,
-		Status:    model.SnapshotStatusUnreleased,
+		Status:    commonv1.Snapshot_UNRELEASED,
 		IsUsing:   true,
-		TagsJSON:  "[]",
+		Tags:      []commonv1.Snapshot_Tag{},
 	}
 
 	container := wireTestContainer(t)
@@ -226,8 +221,6 @@ func TestDeleteRejectsCurrentSnapshot(t *testing.T) {
 }
 
 func TestLoadAutoSavesValidDraftWhenCurrentSnapshotIsMissing(t *testing.T) {
-	typeJSON, err := converter.EncodeFieldType(&commonv1.Field_Type{Kind: &commonv1.Field_Type_BaseType{BaseType: commonv1.Field_STRING}})
-	require.NoError(t, err)
 	currentConfig := &model.Config{
 		Meta: model.Meta{
 			ID:      7,
@@ -235,7 +228,7 @@ func TestLoadAutoSavesValidDraftWhenCurrentSnapshotIsMissing(t *testing.T) {
 		},
 		ProjectID: 3,
 		Key:       "message",
-		TypeJSON:  typeJSON,
+		Type:      &commonv1.Field_Type{Kind: &commonv1.Field_Type_BaseType{BaseType: commonv1.Field_STRING}},
 		Value:     `"draft"`,
 	}
 	targetContent, err := entity.EncodeConfigSnapshot(&entity.ConfigSnapshot{
@@ -267,8 +260,8 @@ func TestLoadAutoSavesValidDraftWhenCurrentSnapshotIsMissing(t *testing.T) {
 			ConfigID:  7,
 			ConfigKey: "message",
 			Content:   targetContent,
-			Status:    model.SnapshotStatusUnreleased,
-			TagsJSON:  "[]",
+			Status:    commonv1.Snapshot_UNRELEASED,
+			Tags:      []commonv1.Snapshot_Tag{},
 		},
 	}
 	audits := &snapshotAuditRepositoryFixture{order: &order}
@@ -445,7 +438,7 @@ func (state *snapshotRepositoryFixture) configure(t *testing.T, m *mock_reposito
 		if state.item != nil {
 			item.ID = int64(100 + len(state.createdItems))
 		}
-		item.Version, item.Status = 0, model.SnapshotStatusUnreleased
+		item.Version, item.Status = 0, commonv1.Snapshot_UNRELEASED
 		state.createdItems = append(state.createdItems, item)
 		if state.item == nil {
 			state.item = item

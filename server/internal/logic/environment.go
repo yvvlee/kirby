@@ -2,15 +2,14 @@ package logic
 
 import (
 	"context"
-	"strconv"
 
-	commonv1 "github.com/yvvlee/kirby/server/api/common"
 	"github.com/yvvlee/kirby/server/internal/converter"
 	"github.com/yvvlee/kirby/server/internal/entity"
 	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
+	commonv1 "github.com/yvvlee/kirby/server/proto/common"
 )
 
 type EnvironmentLogic struct {
@@ -194,17 +193,6 @@ func environmentsToProto(items []model.Environment) ([]*commonv1.Environment, er
 	return result, nil
 }
 
-func environmentAudit(actor permission.Actor, action, resourceType string) *model.AuditLog {
-	actorID := actor.UserID
-	return &model.AuditLog{
-		ActorUserID:  &actorID,
-		Action:       action,
-		ResourceType: resourceType,
-		Result:       model.AuditResultSucceeded,
-		RequestID:    actor.RequestID,
-	}
-}
-
 func (l *EnvironmentLogic) requireProjectOwner(ctx context.Context, userID, projectID int64) error {
 	member, err := l.projectMembers.Get(ctx, projectID, userID)
 	if err != nil {
@@ -217,10 +205,7 @@ func (l *EnvironmentLogic) requireProjectOwner(ctx context.Context, userID, proj
 }
 
 func (l *EnvironmentLogic) recordEnvironmentAudit(ctx context.Context, actor permission.Actor, action string, id int64) error {
-	audit := environmentAudit(actor, action, "environment")
-	audit.ResourceID = strconv.FormatInt(id, 10)
-	audit.EnvironmentID = &id
-	_, err := l.audits.Insert(ctx, audit)
+	_, err := l.audits.Insert(ctx, newScopedAuditLog(actor, id, action, "environment", id))
 	return err
 }
 

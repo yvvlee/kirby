@@ -4,16 +4,15 @@ import (
 	"context"
 	"log/slog"
 	"math"
-	"strconv"
 	"time"
 
-	commonv1 "github.com/yvvlee/kirby/server/api/common"
 	"github.com/yvvlee/kirby/server/internal/converter"
 	"github.com/yvvlee/kirby/server/internal/entity"
 	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
+	commonv1 "github.com/yvvlee/kirby/server/proto/common"
 )
 
 type PublishLogic struct {
@@ -70,7 +69,7 @@ func (l *PublishLogic) Publish(ctx context.Context, param *entity.PublishSnapsho
 		environmentID:   param.EnvironmentID,
 		snapshotID:      param.SnapshotID,
 		expectedVersion: param.ExpectedVersion,
-		status:          model.SnapshotStatusReleased,
+		status:          commonv1.Snapshot_RELEASED,
 	})
 	if err != nil {
 		return nil, err
@@ -89,7 +88,7 @@ func (l *PublishLogic) Unpublish(ctx context.Context, param *entity.UnpublishSna
 		environmentID:   param.EnvironmentID,
 		snapshotID:      param.SnapshotID,
 		expectedVersion: param.ExpectedVersion,
-		status:          model.SnapshotStatusUnreleased,
+		status:          commonv1.Snapshot_UNRELEASED,
 	})
 	if err != nil {
 		return nil, err
@@ -102,7 +101,7 @@ type publicationRequest struct {
 	environmentID   int64
 	snapshotID      int64
 	expectedVersion uint32
-	status          model.SnapshotStatus
+	status          commonv1.Snapshot_Status
 }
 
 type publicationChange struct {
@@ -176,7 +175,7 @@ func (change *publicationChange) validate() error {
 	if err := validateRuntimeVersion(change.config.RuntimeVersion); err != nil {
 		return err
 	}
-	if change.request.status == model.SnapshotStatusUnreleased {
+	if change.request.status == commonv1.Snapshot_UNRELEASED {
 		return nil
 	}
 	return validateSnapshot(change.target, change.config)
@@ -195,8 +194,8 @@ func (change *publicationChange) validateTarget() error {
 	return nil
 }
 
-func repeatedPublication(status model.SnapshotStatus) error {
-	if status == model.SnapshotStatusReleased {
+func repeatedPublication(status commonv1.Snapshot_Status) error {
+	if status == commonv1.Snapshot_RELEASED {
 		return entity.Conflict("snapshot is already released")
 	}
 	return entity.Conflict("snapshot is already unreleased")
@@ -219,19 +218,19 @@ func (l *PublishLogic) persistPublication(ctx context.Context, change *publicati
 	if _, err := l.configs.IncrementRuntimeVersion(ctx, change.request.environmentID, change.config.ID); err != nil {
 		return err
 	}
-	_, err := l.audits.Insert(ctx, publishAudit(change.request.actor, change.request.environmentID, change.auditAction(), change.target.ID))
+	_, err := l.audits.Insert(ctx, newScopedAuditLog(change.request.actor, change.request.environmentID, change.auditAction(), "snapshot", change.target.ID))
 	return err
 }
 
 func (l *PublishLogic) applyPublicationStatus(ctx context.Context, change *publicationChange) error {
-	if change.request.status == model.SnapshotStatusUnreleased {
-		err := l.writePublication(ctx, change, change.target, model.SnapshotStatusUnreleased)
+	if change.request.status == commonv1.Snapshot_UNRELEASED {
+		err := l.writePublication(ctx, change, change.target, commonv1.Snapshot_UNRELEASED)
 		return err
 	}
 	if err := l.retireReleasedSnapshot(ctx, change); err != nil {
 		return err
 	}
-	err := l.writePublication(ctx, change, change.target, model.SnapshotStatusReleased)
+	err := l.writePublication(ctx, change, change.target, commonv1.Snapshot_RELEASED)
 	return err
 }
 
@@ -242,17 +241,17 @@ func (l *PublishLogic) retireReleasedSnapshot(ctx context.Context, change *publi
 	if change.released.Version == math.MaxInt64 {
 		return entity.Conflict("released snapshot version is exhausted")
 	}
-	err := l.writePublication(ctx, change, change.released, model.SnapshotStatusUnreleased)
+	err := l.writePublication(ctx, change, change.released, commonv1.Snapshot_UNRELEASED)
 	return err
 }
 
-func (l *PublishLogic) writePublication(ctx context.Context, change *publicationChange, snapshot *model.Snapshot, status model.SnapshotStatus) error {
+func (l *PublishLogic) writePublication(ctx context.Context, change *publicationChange, snapshot *model.Snapshot, status commonv1.Snapshot_Status) error {
 	item := *snapshot
 	item.Status = status
 	item.PublishedAt = nil
 	item.PublishedBy = nil
 	item.UpdatedBy = change.request.actor.UserID
-	if status == model.SnapshotStatusReleased {
+	if status == commonv1.Snapshot_RELEASED {
 		item.PublishedAt = &change.changedAt
 		item.PublishedBy = &item.UpdatedBy
 	}
@@ -260,7 +259,7 @@ func (l *PublishLogic) writePublication(ctx context.Context, change *publication
 }
 
 func (change *publicationChange) auditAction() string {
-	if change.request.status == model.SnapshotStatusReleased {
+	if change.request.status == commonv1.Snapshot_RELEASED {
 		return "snapshot.publish"
 	}
 	return "snapshot.unpublish"
@@ -271,7 +270,7 @@ func (change *publicationChange) result() *model.Snapshot {
 	copy.Status = change.request.status
 	copy.PublishedAt = nil
 	copy.PublishedBy = nil
-	if copy.Status == model.SnapshotStatusReleased {
+	if copy.Status == commonv1.Snapshot_RELEASED {
 		copy.PublishedAt = &change.changedAt
 		publisher := change.request.actor.UserID
 		copy.PublishedBy = &publisher
@@ -321,13 +320,13 @@ func publicationState(snapshots []model.Snapshot, targetID int64) (*model.Snapsh
 	var released *model.Snapshot
 	for index := range snapshots {
 		item := &snapshots[index]
-		if item.Status != model.SnapshotStatusUnreleased && item.Status != model.SnapshotStatusReleased {
+		if item.Status != commonv1.Snapshot_UNRELEASED && item.Status != commonv1.Snapshot_RELEASED {
 			return nil, nil, entity.Conflict("snapshot has unsupported status")
 		}
-		if item.Status == model.SnapshotStatusReleased && released != nil {
+		if item.Status == commonv1.Snapshot_RELEASED && released != nil {
 			return nil, nil, entity.Conflict("config has multiple released snapshots")
 		}
-		if item.Status == model.SnapshotStatusReleased {
+		if item.Status == commonv1.Snapshot_RELEASED {
 			released = item
 		}
 		if item.ID == targetID {
@@ -377,18 +376,5 @@ type cleanupKey struct {
 func (l *PublishLogic) cleanup(ctx context.Context, key cleanupKey) {
 	if err := l.runtime.deletePublishedConfigVersion(ctx, key.configID, key.configKey, key.runtimeVersion); err != nil {
 		l.logger.ErrorContext(ctx, "清理发布后的配置缓存失败", "config_id", key.configID, "config_key", key.configKey, "runtime_version", key.runtimeVersion, "error", err)
-	}
-}
-
-func publishAudit(actor permission.Actor, environmentID int64, action string, snapshotID int64) *model.AuditLog {
-	actorID := actor.UserID
-	return &model.AuditLog{
-		EnvironmentID: &environmentID,
-		ActorUserID:   &actorID,
-		Action:        action,
-		ResourceType:  "snapshot",
-		ResourceID:    strconv.FormatInt(snapshotID, 10),
-		Result:        model.AuditResultSucceeded,
-		RequestID:     actor.RequestID,
 	}
 }

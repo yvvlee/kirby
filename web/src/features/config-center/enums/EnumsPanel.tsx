@@ -101,9 +101,9 @@ export default function EnumsPanel({ projectId, configId, onChanged }: Props) {
               ) : null}
               {fields.map((field, index) => (
                 <div className="editor-row enum-value-row" key={field.key}>
-                  <Form.Item name={[field.name, 'label']} rules={[{ required: true, message: t('请输入显示文本') }]}><Input aria-label={t('第 {{index}} 个显示文本', { index: index + 1 })} placeholder={t('显示文本')} autoComplete="off" /></Form.Item>
-                  <Form.Item name={[field.name, 'value']} rules={[{ required: true, message: t('请输入枚举值标识') }]}><Input aria-label={t('第 {{index}} 个枚举值', { index: index + 1 })} placeholder={t('例如 ENABLED')} autoComplete="off" /></Form.Item>
-                  <Form.Item name={[field.name, 'description']}><Input aria-label={t('第 {{index}} 个描述', { index: index + 1 })} placeholder={t('描述')} autoComplete="off" /></Form.Item>
+                  <Form.Item name={[field.name, 'label']} rules={[{ required: true, message: t('请输入显示文本') }, { max: 64, message: t('显示文本最多 64 个字符') }]}><Input aria-label={t('第 {{index}} 个显示文本', { index: index + 1 })} maxLength={64} placeholder={t('显示文本')} autoComplete="off" /></Form.Item>
+                  <Form.Item name={[field.name, 'value']} rules={[{ required: true, message: t('请输入枚举值标识') }, { max: 64, message: t('枚举值最多 64 个字符') }, { pattern: /^[A-Z][A-Z0-9_]*$/, message: t('枚举值只能包含大写字母、数字和下划线，且以大写字母开头') }]}><Input aria-label={t('第 {{index}} 个枚举值', { index: index + 1 })} maxLength={64} placeholder={t('例如 ENABLED')} autoComplete="off" /></Form.Item>
+                  <Form.Item name={[field.name, 'description']} rules={[{ max: 255, message: t('描述最多 255 个字符') }]}><Input aria-label={t('第 {{index}} 个描述', { index: index + 1 })} maxLength={255} placeholder={t('描述')} autoComplete="off" /></Form.Item>
                   <Tooltip title={t('删除枚举值')}><Button aria-label={t('删除枚举值')} danger type="text" icon={<DeleteOutlined />} onClick={() => removeValue(field.name)} /></Tooltip>
                 </div>
               ))}

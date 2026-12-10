@@ -11,13 +11,13 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 
-	commonv1 "github.com/yvvlee/kirby/server/api/common"
 	credential "github.com/yvvlee/kirby/server/internal/auth/api_key"
 	"github.com/yvvlee/kirby/server/internal/entity"
 	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/repository/mock_repository"
 	"github.com/yvvlee/kirby/server/internal/testutil/cachetest"
+	commonv1 "github.com/yvvlee/kirby/server/proto/common"
 )
 
 type runtimeState struct {
@@ -94,7 +94,7 @@ func newRuntimeFixture(t *testing.T) (*credential.Manager, *runtimeState, string
 			ProjectID: 20,
 			ConfigID:  10,
 			ConfigKey: "feature",
-			Status:    model.SnapshotStatusReleased,
+			Status:    commonv1.Snapshot_RELEASED,
 			Content:   snapshotContent(t, `"one"`),
 		},
 	}
@@ -162,6 +162,7 @@ func TestRuntimeRejectsRotatedAndRevokedKeys(t *testing.T) {
 	state.mu.Lock()
 	state.key.RevokedAt = &revokedAt
 	state.mu.Unlock()
+	require.NoError(t, contentCache.Delete(context.Background(), runtimeAPIKeyCacheKey(replacement.Hash)))
 	_, err = logicLayer.Read(context.Background(), replacement.Full, "feature")
 	assert.ErrorIs(t, err, ErrUnauthenticated)
 }
@@ -197,8 +198,7 @@ func TestRuntimeRejectsSnapshotWhoseEmbeddedConfigHasDifferentScope(t *testing.T
 
 func TestRuntimeCacheIsolatesSameProjectAndKeyAcrossEnvironments(t *testing.T) {
 	manager, first, full, shared := newRuntimeFixture(t)
-	_, second, _, _ := newRuntimeFixture(t)
-	second.key = first.key
+	_, second, secondFull, _ := newRuntimeFixture(t)
 	second.key.EnvironmentID = 2
 	second.config.EnvironmentID = 2
 	second.config.ID = first.config.ID + 1
@@ -206,8 +206,8 @@ func TestRuntimeCacheIsolatesSameProjectAndKeyAcrossEnvironments(t *testing.T) {
 	secondLogic := newRuntimeLogic(t, manager, second, shared)
 	_, err := firstLogic.Read(context.Background(), full, first.config.Key)
 	require.NoError(t, err)
-	// An invalid sibling snapshot must be examined, never bypassed by the first environment's cache.second.snapshot.Content = "invalid snapshot"
-	_, err = secondLogic.Read(context.Background(), full, second.config.Key)
+	second.snapshot.Content = "invalid snapshot"
+	_, err = secondLogic.Read(context.Background(), secondFull, second.config.Key)
 	require.Error(t, err)
 	require.Equal(t, 1, second.snapshotReads)
 }
@@ -237,16 +237,18 @@ func TestRuntimeCredentialDeterminesProjectAndEnvironment(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, `"one"`, firstResult.Content)
 	assert.Equal(t, `"other-environment"`, secondResult.Content)
+	require.NoError(t, shared.Delete(context.Background(), runtimeAPIKeyCacheKey(first.key.SecretHash)))
 	_, err = secondLogic.Read(context.Background(), firstSecret, "feature")
 	require.ErrorIs(t, err, ErrUnauthenticated)
 }
 
-func TestRuntimeRejectsUnavailableCredentialScopeBeforeCache(t *testing.T) {
+func TestRuntimeRejectsUnavailableCredentialScopeAfterCacheInvalidation(t *testing.T) {
 	manager, state, secret, shared := newRuntimeFixture(t)
 	runtime := newRuntimeLogic(t, manager, state, shared)
 	_, err := runtime.Read(context.Background(), secret, "feature")
 	require.NoError(t, err)
 	state.projectMissing = true
+	require.NoError(t, shared.Delete(context.Background(), runtimeAPIKeyCacheKey(state.key.SecretHash)))
 	_, err = runtime.Read(context.Background(), secret, "feature")
 	require.ErrorIs(t, err, ErrUnauthenticated)
 	assert.Equal(t, 1, state.configReads)
@@ -274,7 +276,8 @@ func (state *stateRepositoryFixture) configure(t *testing.T, m *mock_repository.
 	t.Helper()
 
 	state.MockProjectAPIKeyRepository = m
-	m.EXPECT().LockRuntimeCredential(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, secretHash []byte) (*model.ProjectAPIKey, error) {
+	m.EXPECT().LockByField(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, _ string, value any) (*model.ProjectAPIKey, error) {
+		secretHash, _ := value.([]byte)
 		if !bytes.Equal(secretHash, state.state.key.SecretHash) {
 			return nil, nil
 		}

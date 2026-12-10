@@ -81,7 +81,7 @@ Google APIs and PGV use Apache-2.0, and Kratos API options use MIT.
 
 | Input | Fixed version or digest | License |
 |---|---|---|
-| Go toolchain image | `golang:1.27.4-bookworm` tag, resolved at build time | Go BSD-3-Clause; build stage only |
+| Go toolchain image | `golang:1.27.5-bookworm` tag, resolved at build time | Go BSD-3-Clause; build stage only |
 | Node.js toolchain image | `node:24-bookworm-slim` tag, resolved at build time | Node.js MIT; build stage only |
 | Kirby runtime | `scratch` | one Go process, React assets, no operating-system packages |
 | Buf | v1.74.0 | Apache-2.0 |

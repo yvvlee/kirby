@@ -39,10 +39,6 @@ func cacheWebFiles(files http.Handler, cacheControl string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", cacheControl)
 		w.Header().Add("Vary", "Accept-Encoding")
-		localized := localizedHTTPResponseWriter{
-			ResponseWriter: w,
-			request:        r,
-		}
-		files.ServeHTTP(&localized, r)
+		files.ServeHTTP(w, r)
 	})
 }

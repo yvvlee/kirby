@@ -3,10 +3,9 @@ package logic
 import (
 	"context"
 	"crypto/subtle"
-	"strconv"
+	"log/slog"
 	"time"
 
-	commonv1 "github.com/yvvlee/kirby/server/api/common"
 	credential "github.com/yvvlee/kirby/server/internal/auth/api_key"
 	"github.com/yvvlee/kirby/server/internal/converter"
 	"github.com/yvvlee/kirby/server/internal/entity"
@@ -14,6 +13,7 @@ import (
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
+	commonv1 "github.com/yvvlee/kirby/server/proto/common"
 )
 
 type APIKeySecretResult struct {
@@ -28,13 +28,10 @@ type APIKeyLogic struct {
 	permissions  permission.Authorizer
 	audits       repository.AuditLogRepository
 	transactions infra.Transactor
+	cache        infra.Cache
 }
 
-// NewAPIKeyLogic constructs the APIKeyLogic with explicit application dependencies.
-//
-// Parameters: projects locks the parent project; repository persists scoped credentials; credentials generates secrets; permissions authorizes access; audits records changes; transactions commits writes and audit together.
-// Returns: the configured APIKeyLogic.
-// Throws: none.
+// NewAPIKeyLogic constructs APIKeyLogic with explicit application dependencies.
 //
 //revive:disable-next-line:argument-limit Wire constructors list their injected dependencies explicitly.
 func NewAPIKeyLogic(
@@ -44,6 +41,7 @@ func NewAPIKeyLogic(
 	permissions permission.Authorizer,
 	audits repository.AuditLogRepository,
 	transactions infra.Transactor,
+	cache infra.Cache,
 ) *APIKeyLogic {
 	return &APIKeyLogic{
 		projects:     projects,
@@ -52,6 +50,7 @@ func NewAPIKeyLogic(
 		permissions:  permissions,
 		audits:       audits,
 		transactions: transactions,
+		cache:        cache,
 	}
 }
 
@@ -114,7 +113,7 @@ func (l *APIKeyLogic) Create(ctx context.Context, param *entity.CreateAPIKeyPara
 		if err := writeModel("project API key", l.repository.Insert, txctx, item); err != nil {
 			return err
 		}
-		_, err = l.audits.Insert(txctx, apiKeyAudit(actor, environmentID, "project_api_key.create", item.ID))
+		_, err = l.audits.Insert(txctx, newScopedAuditLog(actor, environmentID, "project_api_key.create", "project_api_key", item.ID))
 		return err
 	}); err != nil {
 		return nil, err
@@ -173,7 +172,7 @@ func (l *APIKeyLogic) Rotate(ctx context.Context, param *entity.RotateAPIKeyPara
 		if err := writeModel("API key", l.repository.Update, txctx, &replacement); err != nil {
 			return err
 		}
-		if _, err = l.audits.Insert(txctx, apiKeyAudit(actor, environmentID, "project_api_key.rotate", keyID)); err != nil {
+		if _, err = l.audits.Insert(txctx, newScopedAuditLog(actor, environmentID, "project_api_key.rotate", "project_api_key", keyID)); err != nil {
 			return err
 		}
 		result = &replacement
@@ -182,6 +181,7 @@ func (l *APIKeyLogic) Rotate(ctx context.Context, param *entity.RotateAPIKeyPara
 	if err != nil {
 		return nil, err
 	}
+	l.invalidateCredentialCache(ctx, found.SecretHash)
 	return &APIKeySecretResult{
 		Key:    converter.APIKeyToProto(result),
 		Secret: generated.Full,
@@ -209,7 +209,7 @@ func (l *APIKeyLogic) Revoke(ctx context.Context, param *entity.RevokeAPIKeyPara
 		return entity.Conflict("API key is already revoked")
 	}
 	revokedAt := time.Now().UTC()
-	return l.transactions.TX(ctx, func(txctx context.Context) error {
+	err = l.transactions.TX(ctx, func(txctx context.Context) error {
 		locked, err := l.repository.LockByID(txctx, environmentID, projectID, keyID)
 		if err != nil {
 			return err
@@ -227,24 +227,25 @@ func (l *APIKeyLogic) Revoke(ctx context.Context, param *entity.RevokeAPIKeyPara
 		if err := writeModel("API key", l.repository.Update, txctx, locked); err != nil {
 			return err
 		}
-		_, err = l.audits.Insert(txctx, apiKeyAudit(actor, environmentID, "project_api_key.revoke", keyID))
+		_, err = l.audits.Insert(txctx, newScopedAuditLog(actor, environmentID, "project_api_key.revoke", "project_api_key", keyID))
 		return err
 	})
+	if err != nil {
+		return err
+	}
+	l.invalidateCredentialCache(ctx, found.SecretHash)
+	return nil
+}
+
+func (l *APIKeyLogic) invalidateCredentialCache(ctx context.Context, secretHash []byte) {
+	if l.cache == nil || len(secretHash) == 0 {
+		return
+	}
+	if err := l.cache.Delete(ctx, runtimeAPIKeyCacheKey(secretHash)); err != nil {
+		slog.WarnContext(ctx, "delete runtime API key cache", "error", err)
+	}
 }
 
 func sameSecretHash(left, right []byte) bool {
 	return subtle.ConstantTimeCompare(left, right) == 1
-}
-
-func apiKeyAudit(actor permission.Actor, environmentID int64, action string, keyID int64) *model.AuditLog {
-	actorID := actor.UserID
-	return &model.AuditLog{
-		EnvironmentID: &environmentID,
-		ActorUserID:   &actorID,
-		Action:        action,
-		ResourceType:  "project_api_key",
-		ResourceID:    strconv.FormatInt(keyID, 10),
-		Result:        model.AuditResultSucceeded,
-		RequestID:     actor.RequestID,
-	}
 }

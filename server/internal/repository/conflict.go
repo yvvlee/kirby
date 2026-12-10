@@ -2,22 +2,22 @@ package repository
 
 import (
 	"errors"
-	"fmt"
 
 	"github.com/go-sql-driver/mysql"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	errorsv1 "github.com/yvvlee/kirby/server/proto/errors"
 )
 
-var ErrKeyConflict = errors.New("repository: resource key conflict")
+var ErrKeyConflict = errorsv1.ErrorResourceKeyConflict("resource key conflict")
 
 func keyConflict(resource string) error {
-	return fmt.Errorf("%w: %s", ErrKeyConflict, resource)
+	return errorsv1.ErrorResourceKeyConflict("%s key conflict", resource).WithMetadata(map[string]string{
+		"resource": resource,
+	})
 }
 
 // ClassifyKeyWriteError preserves duplicate-key classification for ORM writes.
-// Parameters: resource identifies the entity; err is the driver error.
-// Returns: a key-conflict or database error, or nil on success.
-// Throws: none.
 func ClassifyKeyWriteError(resource string, err error) error {
 	if err == nil {
 		return nil

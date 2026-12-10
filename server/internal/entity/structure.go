@@ -1,8 +1,8 @@
 package entity
 
 import (
-	commonv1 "github.com/yvvlee/kirby/server/api/common"
 	"github.com/yvvlee/kirby/server/internal/permission"
+	commonv1 "github.com/yvvlee/kirby/server/proto/common"
 )
 
 // CreateStructureParam 创建结构入参

@@ -2,16 +2,15 @@ package logic
 
 import (
 	"context"
-	"fmt"
 	"strings"
 
-	commonv1 "github.com/yvvlee/kirby/server/api/common"
 	"github.com/yvvlee/kirby/server/internal/converter"
 	"github.com/yvvlee/kirby/server/internal/entity"
 	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
+	commonv1 "github.com/yvvlee/kirby/server/proto/common"
 )
 
 type ProjectLogic struct {
@@ -32,14 +31,10 @@ type ProjectLogic struct {
 	transactions infra.Transactor
 }
 
-// NewProjectLogicWithMembers constructs project operations with mandatory membership persistence.
-//
-// Parameters: projects and members persist project ownership; permissions authorizes access; audits records changes; transactions coordinates writes; remaining repositories delete project children.
-// Returns: the configured project operations.
-// Throws: none.
+// NewProjectLogic constructs project operations with mandatory membership persistence.
 //
 //revive:disable-next-line:argument-limit Wire constructors list their injected dependencies explicitly.
-func NewProjectLogicWithMembers(
+func NewProjectLogic(
 	projects repository.ProjectRepository,
 	permissions permission.Authorizer,
 	audits repository.AuditLogRepository,
@@ -98,7 +93,7 @@ func (l *ProjectLogic) Create(ctx context.Context, param *entity.CreateProjectPa
 		}); err != nil {
 			return err
 		}
-		_, err := l.audits.Insert(txctx, projectAudit(actor, "project.create", "project", item.ID))
+		_, err := l.audits.Insert(txctx, newAuditLog(actor, "project.create", "project", item.ID))
 		return err
 	})
 	if err != nil {
@@ -143,7 +138,7 @@ func (l *ProjectLogic) Update(ctx context.Context, param *entity.UpdateProjectPa
 		if err := writeModel("project", l.projects.Update, txctx, current); err != nil {
 			return err
 		}
-		_, err = l.audits.Insert(txctx, projectAudit(actor, "project.update", "project", param.ProjectID))
+		_, err = l.audits.Insert(txctx, newAuditLog(actor, "project.update", "project", param.ProjectID))
 		return err
 	})
 	if err != nil {
@@ -226,18 +221,6 @@ func projectsToProto(items []model.Project) ([]*commonv1.Project, error) {
 	return result, nil
 }
 
-func projectAudit(actor permission.Actor, action, resourceType string, resourceID int64) *model.AuditLog {
-	actorID := actor.UserID
-	return &model.AuditLog{
-		ActorUserID:  &actorID,
-		Action:       action,
-		ResourceType: resourceType,
-		ResourceID:   fmt.Sprintf("%d", resourceID),
-		Result:       model.AuditResultSucceeded,
-		RequestID:    actor.RequestID,
-	}
-}
-
 func (l *ProjectLogic) requireOwner(ctx context.Context, userID, projectID int64) error {
 	member, err := l.members.Get(ctx, projectID, userID)
 	if err != nil {
@@ -285,7 +268,7 @@ func (l *ProjectLogic) deleteOwnedProject(ctx context.Context, actor permission.
 	if err := deleteModel("project", l.projects.Delete, ctx, projectID); err != nil {
 		return err
 	}
-	_, err = l.audits.Insert(ctx, projectAudit(actor, "project.delete", "project", projectID))
+	_, err = l.audits.Insert(ctx, newAuditLog(actor, "project.delete", "project", projectID))
 	return err
 }
 

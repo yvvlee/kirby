@@ -8,7 +8,7 @@ import axios, {
   type InternalAxiosRequestConfig,
 } from 'axios'
 
-import { getAccessTokenSnapshot } from '@/auth/token'
+import { getAccessTokenSnapshot, getRefreshToken } from '@/auth/token'
 import {
   expireAccessTokenSession,
   refreshAccessTokenSession,
@@ -60,7 +60,6 @@ function setAuthorization(config: KirbyRequestConfig, token: string): void {
 export function createApiClient(options: ApiClientOptions = {}): AxiosInstance {
   const commonOptions: CreateAxiosDefaults = {
     baseURL: options.baseURL ?? API_BASE_URL,
-    withCredentials: true,
   }
   if (options.adapter) {
     commonOptions.adapter = options.adapter
@@ -83,7 +82,11 @@ export function createApiClient(options: ApiClientOptions = {}): AxiosInstance {
 
   function refreshAccessToken() {
     return refreshAccessTokenSession(async () => {
-      const { data } = await refreshClient.post<unknown>('/auth/refresh', null, { headers: { 'Accept-Language': getLocale() } })
+      const { data } = await refreshClient.post<unknown>(
+        '/auth/refresh',
+        { refreshToken: getRefreshToken() ?? '' },
+        { headers: { 'Accept-Language': getLocale() } },
+      )
       return data
     })
   }

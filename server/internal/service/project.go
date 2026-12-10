@@ -6,11 +6,10 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	adminv1 "github.com/yvvlee/kirby/server/api/admin"
-	commonv1 "github.com/yvvlee/kirby/server/api/common"
 	"github.com/yvvlee/kirby/server/internal/entity"
 	"github.com/yvvlee/kirby/server/internal/logic"
 	"github.com/yvvlee/kirby/server/internal/permission"
-	"github.com/yvvlee/kirby/server/internal/repository"
+	commonv1 "github.com/yvvlee/kirby/server/proto/common"
 )
 
 type projectLogic interface {
@@ -69,7 +68,7 @@ func (s *ProjectService) UpdateProject(ctx context.Context, request *adminv1.Upd
 	item, err := s.projectLogic.Update(ctx, &entity.UpdateProjectParam{
 		Actor:     actor,
 		ProjectID: request.Id,
-		Update: repository.ProjectUpdate{
+		Update: entity.ProjectUpdate{
 			Name:        request.Name,
 			Description: request.Description,
 			Version:     int64(request.Version),

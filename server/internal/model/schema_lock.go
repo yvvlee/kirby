@@ -55,15 +55,6 @@ func releaseSchemaLock(connection *sql.Conn, postgres bool) error {
 	return nil
 }
 
-func rollbackSchema(connection *sql.Conn) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	// A failed seed must not leave its transaction open on a pooled connection.
-	if _, err := connection.ExecContext(ctx, "ROLLBACK"); err != nil {
-		discardSchemaConnection(connection)
-	}
-}
-
 func discardSchemaConnection(connection *sql.Conn) {
 	_ = connection.Raw(func(any) error { return driver.ErrBadConn })
 }

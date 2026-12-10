@@ -37,6 +37,7 @@ object_storage:
     access_key: CHANGE_ME_MINIO_USER
     secret_key: CHANGE_ME_MINIO_PASSWORD
     use_ssl: false
+    public_base_url: http://127.0.0.1:19000/kirby
 
 log:
   level: info

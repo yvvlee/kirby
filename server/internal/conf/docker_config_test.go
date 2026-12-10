@@ -13,6 +13,7 @@ func setDockerConfigEnvironment(t *testing.T) {
 	t.Setenv("KIRBY_DB_DSN", "kirby:test@tcp(mysql:3306)/kirby")
 	t.Setenv("KIRBY_S3_ACCESS_KEY", "00123")
 	t.Setenv("KIRBY_S3_SECRET_KEY", "false")
+	t.Setenv("KIRBY_S3_PUBLIC_BASE_URL", "https://cdn.example.com/kirby")
 }
 
 func TestDockerConfigDefaults(t *testing.T) {
@@ -92,6 +93,11 @@ func TestDockerConfigRejectsInvalidEnvironment(t *testing.T) {
 			name:  "KIRBY_S3_SECRET_KEY",
 			value: "",
 			want:  "object_storage.s3 access_key and secret_key are required",
+		},
+		{
+			name:  "KIRBY_S3_PUBLIC_BASE_URL",
+			value: "",
+			want:  "object_storage.s3.public_base_url is required",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {

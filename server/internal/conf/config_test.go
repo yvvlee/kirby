@@ -215,21 +215,14 @@ func TestS3ConfigurationRequiresInternalConnection(t *testing.T) {
 	}
 }
 
-// TestS3ConfigurationLoadsWithoutPublicDomain verifies that internal S3 settings
-// suffice when the application serves browser uploads and downloads itself.
-// Parameters: t controls the configuration-loading regression test.
-// Returns: none.
-// Throws: none; invalid configurations fail the test.
-func TestS3ConfigurationLoadsWithoutPublicDomain(t *testing.T) {
+func TestS3ConfigurationRequiresPublicBaseURL(t *testing.T) {
 	base := validConfig()
 	for _, replacement := range []string{"", "    public_base_url: \"\"\n"} {
 		content := strings.Replace(base, "    public_base_url: \"https://cdn.example.com/kirby/assets\"\n", replacement, 1)
 		t.Setenv(ConfigPathEnvironment, writeConfig(t, content))
-		cfg, cleanup, err := NewConfig()
-		require.NoError(t, err)
-		t.Cleanup(cleanup)
-		assert.Equal(t, "minio:9000", cfg.ObjectStorage.S3.Endpoint)
-		assert.Empty(t, cfg.ObjectStorage.S3.PublicBaseURL)
+		_, _, err := NewConfig()
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "object_storage.s3.public_base_url")
 	}
 }
 

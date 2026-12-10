@@ -50,13 +50,12 @@ func (mr *MockHasherMockRecorder) Hash(plainPassword any) *gomock.Call {
 }
 
 // Verify mocks base method.
-func (m *MockHasher) Verify(encoded, plain string) (bool, bool, error) {
+func (m *MockHasher) Verify(encoded, plain string) (bool, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "Verify", encoded, plain)
 	ret0, _ := ret[0].(bool)
-	ret1, _ := ret[1].(bool)
-	ret2, _ := ret[2].(error)
-	return ret0, ret1, ret2
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // Verify indicates an expected call of Verify.

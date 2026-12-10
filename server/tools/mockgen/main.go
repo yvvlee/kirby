@@ -86,6 +86,10 @@ func generate(pkg packageInfo, destination string) error {
 	if len(names) == 0 {
 		return fmt.Errorf("package %s has no exported interface declarations", pkg.ImportPath)
 	}
+	return generateWithNames(pkg, names, destination)
+}
+
+func generateWithNames(pkg packageInfo, names []string, destination string) error {
 	mockPackage := "mock_" + pkg.Name
 	mocks, err := commandOutput("go", "tool", "mockgen",
 		"-package="+mockPackage,
@@ -146,8 +150,11 @@ func declarationInterfaces(declaration ast.Decl) []string {
 }
 
 func interfaceName(spec ast.Spec) string {
-	declaration := spec.(*ast.TypeSpec)
-	if !declaration.Name.IsExported() {
+	declaration, ok := spec.(*ast.TypeSpec)
+	if !ok || !declaration.Name.IsExported() {
+		return ""
+	}
+	if declaration.TypeParams != nil && len(declaration.TypeParams.List) > 0 {
 		return ""
 	}
 	if _, ok := declaration.Type.(*ast.InterfaceType); !ok {
@@ -222,5 +229,5 @@ func generateDiscoveredPackage(pkg packageInfo) error {
 	if len(names) == 0 {
 		return nil
 	}
-	return generate(pkg, "")
+	return generateWithNames(pkg, names, "")
 }

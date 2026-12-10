@@ -2,15 +2,14 @@ package logic
 
 import (
 	"context"
-	"fmt"
 
-	commonv1 "github.com/yvvlee/kirby/server/api/common"
 	"github.com/yvvlee/kirby/server/internal/converter"
 	"github.com/yvvlee/kirby/server/internal/entity"
 	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
+	commonv1 "github.com/yvvlee/kirby/server/proto/common"
 )
 
 type StructureLogic struct {
@@ -62,7 +61,7 @@ func (l *StructureLogic) Create(ctx context.Context, param *entity.CreateStructu
 		Key:         param.Key,
 		Name:        param.Name,
 		Description: param.Description,
-		FieldsJSON:  "[]",
+		Fields:      []*commonv1.Field{},
 		Meta: model.Meta{
 			CreatedBy: actor.UserID,
 			UpdatedBy: actor.UserID,
@@ -84,7 +83,7 @@ func (l *StructureLogic) Create(ctx context.Context, param *entity.CreateStructu
 		if err := writeModel("structure", l.structures.Insert, txctx, item); err != nil {
 			return err
 		}
-		_, err = l.audits.Insert(txctx, structureAudit(actor, environmentID, "structure.create", item.ID))
+		_, err = l.audits.Insert(txctx, newScopedAuditLog(actor, environmentID, "structure.create", "structure", item.ID))
 		return err
 	})
 	if err != nil {
@@ -125,9 +124,9 @@ func (l *StructureLogic) Update(ctx context.Context, param *entity.UpdateStructu
 }
 
 type structureUpdateOperation struct {
-	configID    int64
-	input       *entity.UpdateStructureParam
-	contentJSON string
+	configID int64
+	input    *entity.UpdateStructureParam
+	fields   []*commonv1.Field
 }
 
 func (l *StructureLogic) prepareUpdate(
@@ -142,14 +141,14 @@ func (l *StructureLogic) prepareUpdate(
 	if err != nil {
 		return structureUpdateOperation{}, err
 	}
-	contentJSON, err := converter.EncodeFields(input.Fields)
-	if err != nil {
-		return structureUpdateOperation{}, entity.Invalid("invalid structure fields")
+	fields := input.Fields
+	if fields == nil {
+		fields = []*commonv1.Field{}
 	}
 	return structureUpdateOperation{
-		configID:    current.ConfigID,
-		input:       input,
-		contentJSON: contentJSON,
+		configID: current.ConfigID,
+		input:    input,
+		fields:   fields,
 	}, nil
 }
 
@@ -224,12 +223,12 @@ func (l *StructureLogic) saveUpdate(ctx context.Context, actor permission.Actor,
 	current.Key = input.Key
 	current.Name = input.Name
 	current.Description = input.Description
-	current.FieldsJSON = operation.contentJSON
+	current.Fields = operation.fields
 	current.UpdatedBy = actor.UserID
 	if err := writeModel("structure", l.structures.Update, ctx, current); err != nil {
 		return err
 	}
-	_, err = l.audits.Insert(ctx, structureAudit(actor, environmentID, "structure.update", input.StructureID))
+	_, err = l.audits.Insert(ctx, newScopedAuditLog(actor, environmentID, "structure.update", "structure", input.StructureID))
 	return err
 }
 
@@ -303,7 +302,7 @@ func (l *StructureLogic) Delete(ctx context.Context, actor permission.Actor, env
 		if err := deleteModel("structure", l.structures.Delete, txctx, structureID); err != nil {
 			return err
 		}
-		_, err = l.audits.Insert(txctx, structureAudit(actor, environmentID, "structure.delete", structureID))
+		_, err = l.audits.Insert(txctx, newScopedAuditLog(actor, environmentID, "structure.delete", "structure", structureID))
 		return err
 	})
 }
@@ -355,11 +354,7 @@ func (l *StructureLogic) allStructures(ctx context.Context, environmentID, proje
 }
 
 func referencedStructure(config *model.Config, structures []*commonv1.Structure, key string, ignoredID int64) (bool, error) {
-	typeValue, err := converter.DecodeFieldType(config.TypeJSON)
-	if err != nil {
-		return false, err
-	}
-	if typeValue.GetStructureKey() == key {
+	if config.Type.GetStructureKey() == key {
 		return true, nil
 	}
 	for _, item := range structures {
@@ -371,19 +366,6 @@ func referencedStructure(config *model.Config, structures []*commonv1.Structure,
 		}
 	}
 	return false, nil
-}
-
-func structureAudit(actor permission.Actor, environmentID int64, action string, resourceID int64) *model.AuditLog {
-	actorID := actor.UserID
-	return &model.AuditLog{
-		EnvironmentID: &environmentID,
-		ActorUserID:   &actorID,
-		Action:        action,
-		ResourceType:  "structure",
-		ResourceID:    fmt.Sprintf("%d", resourceID),
-		Result:        model.AuditResultSucceeded,
-		RequestID:     actor.RequestID,
-	}
 }
 
 // findModel keeps environment ownership checks in the logic layer before CRUD.

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"go.uber.org/mock/gomock"
+	"golang.org/x/crypto/bcrypt"
 
 	"github.com/yvvlee/kirby/server/internal/auth/password"
 	"github.com/yvvlee/kirby/server/internal/auth/password/mock_password"
@@ -37,13 +38,7 @@ type setupTestHasherFixture struct {
 
 func setupTestPasswordHasher(t *testing.T) password.Hasher {
 	t.Helper()
-	hasher, err := password.New(password.Params{
-		MemoryKiB:   8 * 1024,
-		Iterations:  1,
-		Parallelism: 1,
-		SaltLength:  16,
-		KeyLength:   32,
-	})
+	hasher, err := password.New(bcrypt.MinCost)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +93,7 @@ func TestSetupCreatesAdminWithHashedPasswordInsideTransaction(t *testing.T) {
 	if user.Username != "owner" || user.Nickname != "Owner" || !user.Enabled || !user.IsSystemAdmin || user.MustChangePassword {
 		t.Fatalf("unexpected initial administrator: %+v", user)
 	}
-	match, _, err := hasher.Verify(user.PasswordHash, "initial-password")
+	match, err := hasher.Verify(user.PasswordHash, "initial-password")
 	if err != nil || !match {
 		t.Fatalf("initial password was not hashed: match=%v err=%v", match, err)
 	}
@@ -173,7 +168,7 @@ func (state *setupTestRepositoryFixture) configure(t *testing.T, m *mock_reposit
 	m.EXPECT().Get(gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, any) (*model.ApplicationSecrets, error) {
 		return &model.ApplicationSecrets{AdminInitialized: state.initialized}, state.statusErr
 	}).AnyTimes()
-	m.EXPECT().Lock(gomock.Any()).DoAndReturn(func(context.Context) (*model.ApplicationSecrets, error) {
+	m.EXPECT().Lock(gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, any) (*model.ApplicationSecrets, error) {
 		return &model.ApplicationSecrets{AdminInitialized: state.initialized}, state.createErr
 	}).AnyTimes()
 	m.EXPECT().Update(gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, *model.ApplicationSecrets) (int64, error) {

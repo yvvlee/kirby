@@ -1,8 +1,8 @@
 package converter
 
 import (
-	commonv1 "github.com/yvvlee/kirby/server/api/common"
 	"github.com/yvvlee/kirby/server/internal/model"
+	commonv1 "github.com/yvvlee/kirby/server/proto/common"
 )
 
 // StructureToProto converts persisted data to an API message without hiding conversion errors.
@@ -15,17 +15,13 @@ func StructureToProto(item *model.Structure) (*commonv1.Structure, error) {
 	if err != nil {
 		return nil, err
 	}
-	fields, err := DecodeFields(item.FieldsJSON)
-	if err != nil {
-		return nil, err
-	}
 	return &commonv1.Structure{
 		Id:          item.ID,
 		ConfigID:    item.ConfigID,
 		Key:         item.Key,
 		Name:        item.Name,
 		Description: item.Description,
-		Fields:      fields,
+		Fields:      item.Fields,
 		CreatedBy:   formatActor(item.CreatedBy),
 		UpdatedBy:   formatActor(item.UpdatedBy),
 		CreatedAt:   timestamp(item.CreatedAt),
