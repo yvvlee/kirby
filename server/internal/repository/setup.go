@@ -7,11 +7,11 @@ import (
 
 	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/model"
-	errorsv1 "github.com/yvvlee/kirby/server/proto/errors"
+	"github.com/yvvlee/kirby/server/proto/errs"
 )
 
 // ErrAlreadyInitialized prevents the public setup endpoint from reopening.
-var ErrAlreadyInitialized = errorsv1.ErrorSetupAlreadyInitialized("administrator setup is already complete")
+var ErrAlreadyInitialized = errs.ErrorSetupAlreadyInitialized("administrator setup is already complete")
 
 // SetupRepository persists the installation's permanent initialization state.
 type SetupRepository interface {

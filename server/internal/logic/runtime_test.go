@@ -17,7 +17,7 @@ import (
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/repository/mock_repository"
 	"github.com/yvvlee/kirby/server/internal/testutil/cachetest"
-	commonv1 "github.com/yvvlee/kirby/server/proto/common"
+	"github.com/yvvlee/kirby/server/proto/common"
 )
 
 type runtimeState struct {
@@ -46,17 +46,17 @@ type stateRepositoryFixture struct {
 
 func snapshotContent(t *testing.T, value string) string {
 	t.Helper()
-	fieldType := &commonv1.Field_Type{Kind: &commonv1.Field_Type_BaseType{BaseType: commonv1.Field_STRING}}
+	fieldType := &common.Field_Type{Kind: &common.Field_Type_BaseType{BaseType: common.Field_STRING}}
 	content, err := entity.EncodeConfigSnapshot(&entity.ConfigSnapshot{
-		Config: &commonv1.Config{
+		Config: &common.Config{
 			Id:        10,
 			ProjectID: 20,
 			Key:       "feature",
 			Type:      fieldType,
 			Value:     value,
 		},
-		Tree: &commonv1.TreeNode{
-			Value: &commonv1.Field{
+		Tree: &common.TreeNode{
+			Value: &common.Field{
 				Key:  "feature",
 				Name: "Feature",
 				Type: fieldType,
@@ -94,7 +94,7 @@ func newRuntimeFixture(t *testing.T) (*credential.Manager, *runtimeState, string
 			ProjectID: 20,
 			ConfigID:  10,
 			ConfigKey: "feature",
-			Status:    commonv1.Snapshot_RELEASED,
+			Status:    common.Snapshot_RELEASED,
 			Content:   snapshotContent(t, `"one"`),
 		},
 	}

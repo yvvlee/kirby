@@ -6,7 +6,7 @@ import (
 
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	adminv1 "github.com/yvvlee/kirby/server/api/admin"
+	"github.com/yvvlee/kirby/server/api/admin"
 	"github.com/yvvlee/kirby/server/internal/logic"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
@@ -24,7 +24,7 @@ type ProjectInvitationService struct {
 	logic projectInvitationLogic
 }
 
-var _ adminv1.ProjectInvitationServiceHTTPServer = (*ProjectInvitationService)(nil)
+var _ admin.ProjectInvitationServiceHTTPServer = (*ProjectInvitationService)(nil)
 
 // NewProjectInvitationService constructs ProjectInvitationService.
 func NewProjectInvitationService(logicLayer *logic.ProjectInvitationLogic) *ProjectInvitationService {
@@ -36,8 +36,8 @@ func NewProjectInvitationService(logicLayer *logic.ProjectInvitationLogic) *Proj
 // CreateProjectInvitation generates a single-use link.
 func (s *ProjectInvitationService) CreateProjectInvitation(
 	ctx context.Context,
-	req *adminv1.CreateProjectInvitationRequest,
-) (*adminv1.ProjectInvitationReply, error) {
+	req *admin.CreateProjectInvitationRequest,
+) (*admin.ProjectInvitationReply, error) {
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
 		return nil, apiError(err)
@@ -54,8 +54,8 @@ func (s *ProjectInvitationService) CreateProjectInvitation(
 // GetProjectInvitation previews a link without joining.
 func (s *ProjectInvitationService) GetProjectInvitation(
 	ctx context.Context,
-	req *adminv1.ProjectInvitationTokenRequest,
-) (*adminv1.ProjectInvitationReply, error) {
+	req *admin.ProjectInvitationTokenRequest,
+) (*admin.ProjectInvitationReply, error) {
 	item, err := s.logic.Get(ctx, req.Token)
 	if err != nil {
 		return nil, apiError(err)
@@ -66,8 +66,8 @@ func (s *ProjectInvitationService) GetProjectInvitation(
 // AcceptProjectInvitation consumes a token and creates membership atomically.
 func (s *ProjectInvitationService) AcceptProjectInvitation(
 	ctx context.Context,
-	req *adminv1.ProjectInvitationTokenRequest,
-) (*adminv1.ProjectInvitationReply, error) {
+	req *admin.ProjectInvitationTokenRequest,
+) (*admin.ProjectInvitationReply, error) {
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
 		return nil, apiError(err)
@@ -82,7 +82,7 @@ func (s *ProjectInvitationService) AcceptProjectInvitation(
 // RevokeProjectInvitation invalidates an invitation immediately.
 func (s *ProjectInvitationService) RevokeProjectInvitation(
 	ctx context.Context,
-	req *adminv1.ProjectInvitationTokenRequest,
+	req *admin.ProjectInvitationTokenRequest,
 ) (*emptypb.Empty, error) {
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
@@ -94,8 +94,8 @@ func (s *ProjectInvitationService) RevokeProjectInvitation(
 	return &emptypb.Empty{}, nil
 }
 
-func invitationReply(item *model.ProjectInvitation) *adminv1.ProjectInvitationReply {
-	return &adminv1.ProjectInvitationReply{
+func invitationReply(item *model.ProjectInvitation) *admin.ProjectInvitationReply {
+	return &admin.ProjectInvitationReply{
 		ProjectID: item.ProjectID,
 		Role:      item.Role,
 		ExpiresAt: item.ExpiresAt.Format(time.RFC3339),

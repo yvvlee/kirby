@@ -10,13 +10,13 @@ import (
 
 	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/model"
-	commonv1 "github.com/yvvlee/kirby/server/proto/common"
+	"github.com/yvvlee/kirby/server/proto/common"
 )
 
 type SnapshotFilter struct {
 	ProjectID int64
 	ConfigID  int64
-	Status    *commonv1.Snapshot_Status
+	Status    *common.Snapshot_Status
 	IsUsing   *bool
 }
 
@@ -85,7 +85,7 @@ func (r *SnapshotRepositoryImpl) List(
 
 // FindReleasedForConfig finds the latest released snapshot in the requested configuration scope.
 func (r *SnapshotRepositoryImpl) FindReleasedForConfig(ctx context.Context, environmentID, configID int64) (*model.Snapshot, error) {
-	return r.findForConfig(ctx, environmentID, configID, builder.Eq{"s.status": commonv1.Snapshot_RELEASED})
+	return r.findForConfig(ctx, environmentID, configID, builder.Eq{"s.status": common.Snapshot_RELEASED})
 }
 
 // FindCurrentForConfig finds the current snapshot in the requested configuration scope.
@@ -118,7 +118,7 @@ func (r *SnapshotRepositoryImpl) ListReleasedConfigIDs(ctx context.Context, envi
 	ids, err := r.scope().Select("s.config_id").Distinct().Where(builder.Eq{
 		"e.id":     environmentID,
 		"p.id":     projectID,
-		"s.status": commonv1.Snapshot_RELEASED,
+		"s.status": common.Snapshot_RELEASED,
 	}).Asc("s.config_id").FindCols[int64](ctx)
 	if err != nil {
 		return nil, WrapDatabaseError(err)
@@ -165,7 +165,7 @@ func (r *SnapshotRepositoryImpl) FindReleasedSnapshot(ctx context.Context, proje
 	snapshot, err := r.QueryStmt().Where(builder.Eq{
 		fields.ProjectID(): projectID,
 		fields.ConfigID():  configID,
-		fields.Status():    commonv1.Snapshot_RELEASED,
+		fields.Status():    common.Snapshot_RELEASED,
 	}).Desc(fields.ID()).Suffix("FOR UPDATE").Get(ctx)
 	if err != nil {
 		return nil, WrapDatabaseError(err)

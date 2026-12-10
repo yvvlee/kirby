@@ -13,6 +13,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useParams } from 'react-router-dom'
 import { useState } from 'react'
+import { queryKeys } from '@/app/query-keys'
 import { useAuth } from '@/auth/auth-state'
 import { getApiErrorMessage } from '@/api/errors'
 import {
@@ -42,7 +43,7 @@ export default function ProjectMembersPage() {
   const [keyword, setKeyword] = useState('')
   const [inviteRole, setInviteRole] = useState('GUEST')
   const [form] = Form.useForm()
-  const queryKey = ['project-members', String(projectId)]
+  const queryKey = queryKeys.projectMembers(projectId)
   const members = useQuery({
     queryKey,
     queryFn: () => listProjectMembers(projectId),
@@ -58,7 +59,7 @@ export default function ProjectMembersPage() {
       label: projectRoleLabel(value),
     }))
   const users = useQuery({
-    queryKey: ['project-user-search', projectId, keyword],
+    queryKey: queryKeys.projectUserSearch(projectId, keyword),
     queryFn: () => searchProjectUsers(projectId, keyword),
     enabled: canManage,
   })
@@ -69,7 +70,7 @@ export default function ProjectMembersPage() {
   const editable = (member: ProjectMember) =>
     canManage && roles.indexOf(member.role) >= roles.indexOf(ownRole ?? 'GUEST')
   const registration = useQuery({
-    queryKey: ['registration-status'],
+    queryKey: queryKeys.registrationStatus,
     queryFn: getRegistrationStatus,
   })
   const invitation = useMutation({

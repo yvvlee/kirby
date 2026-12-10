@@ -1,7 +1,8 @@
-import { Skeleton } from 'antd'
+import { Alert, Button, Skeleton } from 'antd'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import type * as Monaco from 'monaco-editor/editor/editor.api'
 
+import { getApiErrorMessage } from '@/api/errors'
 import { formatDiffValue } from '@/domain/format-diff'
 import { useTranslation } from '@/i18n'
 import { loadMonaco } from '@/components/MonacoEditor/monaco-runtime'
@@ -30,9 +31,9 @@ export default function DiffEditor({ leftValue, rightValue, leftTitle, rightTitl
   const latestLeftValue = useRef(leftValue)
   const latestRightValue = useRef(rightValue)
   const [loading, setLoading] = useState(true)
-  const { locale } = useTranslation()
-  latestLeftValue.current = leftValue
-  latestRightValue.current = rightValue
+  const [loadError, setLoadError] = useState<unknown>(null)
+  const [retryCount, setRetryCount] = useState(0)
+  const { locale, t } = useTranslation()
 
   useEffect(() => {
     let active = true
@@ -41,6 +42,7 @@ export default function DiffEditor({ leftValue, rightValue, leftTitle, rightTitl
     let original: Monaco.editor.ITextModel | null = null
     let modified: Monaco.editor.ITextModel | null = null
     setLoading(true)
+    setLoadError(null)
     void loadMonaco(locale).then(
       (monaco) => {
         if (!active || !container.current) return
@@ -60,9 +62,13 @@ export default function DiffEditor({ leftValue, rightValue, leftTitle, rightTitl
         modifiedModel.current = modified
         diffEditor.setModel({ original, modified })
         setLoading(false)
+        setLoadError(null)
       },
-      () => {
-        if (active) setLoading(false)
+      (error: unknown) => {
+        if (active) {
+          setLoading(false)
+          setLoadError(error)
+        }
       },
     )
     return () => {
@@ -74,13 +80,15 @@ export default function DiffEditor({ leftValue, rightValue, leftTitle, rightTitl
       originalModel.current = null
       modifiedModel.current = null
     }
-  }, [locale])
+  }, [locale, retryCount])
 
   useEffect(() => {
+    latestLeftValue.current = leftValue
     originalModel.current?.setValue(formatDiffValue(leftValue))
   }, [leftValue])
 
   useEffect(() => {
+    latestRightValue.current = rightValue
     modifiedModel.current?.setValue(formatDiffValue(rightValue))
   }, [rightValue])
 
@@ -99,6 +107,19 @@ export default function DiffEditor({ leftValue, rightValue, leftTitle, rightTitl
           <div className="diff-editor-skeleton">
             <Skeleton active title={false} paragraph={{ rows: 8 }} />
           </div>
+        ) : null}
+        {loadError ? (
+          <Alert
+            type="error"
+            showIcon
+            message={t('编辑器加载失败')}
+            description={getApiErrorMessage(loadError, t('编辑器加载失败'))}
+            action={(
+              <Button size="small" onClick={() => setRetryCount((count) => count + 1)}>
+                {t('重试')}
+              </Button>
+            )}
+          />
         ) : null}
         <div ref={container} className="diff-editor" />
       </div>

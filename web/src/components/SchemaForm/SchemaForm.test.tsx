@@ -67,6 +67,31 @@ describe('SchemaForm', () => {
     await user.type(input, 'live')
     await waitFor(() => expect(onChange).toHaveBeenCalledWith('live'))
   })
+
+  it('keeps unsaved user edits when models or enums array references change', async () => {
+    const user = userEvent.setup()
+    const { rerender } = render(
+      <SchemaForm config={config} value={'"saved"'} models={[]} enums={[]} />,
+    )
+
+    const input = await screen.findByRole('textbox')
+    expect(input).toHaveValue('saved')
+
+    await user.clear(input)
+    await user.type(input, 'unsaved edit')
+    expect(input).toHaveValue('unsaved edit')
+
+    rerender(
+      <SchemaForm
+        config={config}
+        value={'"saved"'}
+        models={[{ key: 'Server', fields: [] }]}
+        enums={[{ key: 'Mode', values: [{ label: '开', value: 'ON' }] }]}
+      />,
+    )
+
+    expect(screen.getByRole('textbox')).toHaveValue('unsaved edit')
+  })
 })
 
 it('keeps unsaved configuration data when the language changes', async () => {

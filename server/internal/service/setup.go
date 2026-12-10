@@ -8,10 +8,10 @@ import (
 
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	adminv1 "github.com/yvvlee/kirby/server/api/admin"
+	"github.com/yvvlee/kirby/server/api/admin"
 	"github.com/yvvlee/kirby/server/internal/auth/passwordpolicy"
 	"github.com/yvvlee/kirby/server/internal/logic"
-	errorsv1 "github.com/yvvlee/kirby/server/proto/errors"
+	"github.com/yvvlee/kirby/server/proto/errs"
 )
 
 type setupLogic interface {
@@ -24,7 +24,7 @@ type SetupService struct {
 	logic setupLogic
 }
 
-var _ adminv1.SetupServiceHTTPServer = (*SetupService)(nil)
+var _ admin.SetupServiceHTTPServer = (*SetupService)(nil)
 
 // NewSetupService constructs SetupService.
 func NewSetupService(logicLayer *logic.SetupLogic) *SetupService {
@@ -34,16 +34,16 @@ func NewSetupService(logicLayer *logic.SetupLogic) *SetupService {
 }
 
 // GetSetupStatus exposes persistent setup state without requiring a login.
-func (s *SetupService) GetSetupStatus(ctx context.Context, _ *emptypb.Empty) (*adminv1.SetupStatusReply, error) {
+func (s *SetupService) GetSetupStatus(ctx context.Context, _ *emptypb.Empty) (*admin.SetupStatusReply, error) {
 	initialized, err := s.logic.GetSetupStatus(ctx)
 	if err != nil {
-		return nil, errorsv1.ErrorInternal("setup status is unavailable")
+		return nil, errs.ErrorInternal("setup status is unavailable")
 	}
-	return &adminv1.SetupStatusReply{Initialized: initialized}, nil
+	return &admin.SetupStatusReply{Initialized: initialized}, nil
 }
 
 // CreateInitialAdmin creates the initial system administrator account.
-func (s *SetupService) CreateInitialAdmin(ctx context.Context, request *adminv1.CreateInitialAdminRequest) (*emptypb.Empty, error) {
+func (s *SetupService) CreateInitialAdmin(ctx context.Context, request *admin.CreateInitialAdminRequest) (*emptypb.Empty, error) {
 	if err := validateInitialAdmin(request); err != nil {
 		return nil, err
 	}
@@ -54,18 +54,18 @@ func (s *SetupService) CreateInitialAdmin(ctx context.Context, request *adminv1.
 	return &emptypb.Empty{}, nil
 }
 
-func validateInitialAdmin(request *adminv1.CreateInitialAdminRequest) error {
+func validateInitialAdmin(request *admin.CreateInitialAdminRequest) error {
 	if request == nil {
-		return errorsv1.ErrorBadRequest("administrator credentials are required")
+		return errs.ErrorBadRequest("administrator credentials are required")
 	}
 	if err := request.Validate(); err != nil {
-		return errorsv1.ErrorBadRequest("administrator credentials are invalid")
+		return errs.ErrorBadRequest("administrator credentials are invalid")
 	}
 	if !validSetupName(request.Username) || !validSetupName(request.Nickname) {
-		return errorsv1.ErrorBadRequest("administrator name is invalid")
+		return errs.ErrorBadRequest("administrator name is invalid")
 	}
 	if err := passwordpolicy.Validate(request.Password); err != nil {
-		return errorsv1.ErrorPasswordPolicyViolation("%s", err.Error())
+		return errs.ErrorPasswordPolicyViolation("%s", err.Error())
 	}
 	return nil
 }

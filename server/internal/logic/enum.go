@@ -9,7 +9,7 @@ import (
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
-	commonv1 "github.com/yvvlee/kirby/server/proto/common"
+	"github.com/yvvlee/kirby/server/proto/common"
 )
 
 type EnumLogic struct {
@@ -51,14 +51,14 @@ func NewEnumLogic(
 // Parameters: ctx carries cancellation and transaction state; param carries the caller identity, scope, and the parent configuration, enum key, labels, and options.
 // Returns: the created resource; returns permission, schema-validation, or transactional write failures.
 // Throws: none.
-func (l *EnumLogic) Create(ctx context.Context, param *entity.CreateEnumParam) (*commonv1.ConfigEnum, error) {
+func (l *EnumLogic) Create(ctx context.Context, param *entity.CreateEnumParam) (*common.ConfigEnum, error) {
 	actor, environmentID := param.Actor, param.EnvironmentID
 	if err := l.permissions.Require(ctx, actor.UserID, environmentID, permission.EnumWrite); err != nil {
 		return nil, err
 	}
 	values := param.Values
 	if values == nil {
-		values = []*commonv1.SelectOption{}
+		values = []*common.SelectOption{}
 	}
 	item := &model.ConfigEnum{
 		ConfigID:    param.ConfigID,
@@ -76,7 +76,7 @@ func (l *EnumLogic) Create(ctx context.Context, param *entity.CreateEnumParam) (
 		if err != nil {
 			return err
 		}
-		enums = append(enums, &commonv1.ConfigEnum{
+		enums = append(enums, &common.ConfigEnum{
 			Key:         param.Key,
 			Name:        param.Name,
 			Description: param.Description,
@@ -106,7 +106,7 @@ func (l *EnumLogic) Create(ctx context.Context, param *entity.CreateEnumParam) (
 // Parameters: ctx carries cancellation and transaction state; param carries the caller identity, scope, the enum ID, replacement key and options, and expected version.
 // Returns: the reloaded resource after commit; returns permission, schema, dependency-conflict, or stale-version errors.
 // Throws: none.
-func (l *EnumLogic) Update(ctx context.Context, param *entity.UpdateEnumParam) (*commonv1.ConfigEnum, error) {
+func (l *EnumLogic) Update(ctx context.Context, param *entity.UpdateEnumParam) (*common.ConfigEnum, error) {
 	actor := param.Actor
 	operation, err := l.prepareUpdate(ctx, actor, param)
 	if err != nil {
@@ -131,7 +131,7 @@ func (l *EnumLogic) Update(ctx context.Context, param *entity.UpdateEnumParam) (
 type enumUpdateOperation struct {
 	configID int64
 	input    *entity.UpdateEnumParam
-	values   []*commonv1.SelectOption
+	values   []*common.SelectOption
 }
 
 func (l *EnumLogic) prepareUpdate(ctx context.Context, actor permission.Actor, input *entity.UpdateEnumParam) (enumUpdateOperation, error) {
@@ -144,7 +144,7 @@ func (l *EnumLogic) prepareUpdate(ctx context.Context, actor permission.Actor, i
 	}
 	values := input.Values
 	if values == nil {
-		values = []*commonv1.SelectOption{}
+		values = []*common.SelectOption{}
 	}
 	return enumUpdateOperation{
 		configID: current.ConfigID,
@@ -167,10 +167,10 @@ func (l *EnumLogic) validateUpdate(ctx context.Context, environmentID int64, ope
 
 func enumForUpdate(
 	config *model.Config,
-	structures []*commonv1.Structure,
-	enums []*commonv1.ConfigEnum,
+	structures []*common.Structure,
+	enums []*common.ConfigEnum,
 	input *entity.UpdateEnumParam,
-) (*commonv1.ConfigEnum, error) {
+) (*common.ConfigEnum, error) {
 	locked, err := findEnum(enums, input.EnumID)
 	if err != nil {
 		return nil, err
@@ -186,9 +186,9 @@ func enumForUpdate(
 }
 
 func validateEnumReplacement(
-	structures []*commonv1.Structure,
-	enums []*commonv1.ConfigEnum,
-	locked *commonv1.ConfigEnum,
+	structures []*common.Structure,
+	enums []*common.ConfigEnum,
+	locked *common.ConfigEnum,
 	input *entity.UpdateEnumParam,
 ) error {
 	candidate, err := enumUpdateCandidate(locked, input)
@@ -205,8 +205,8 @@ func validateEnumReplacement(
 	return err
 }
 
-func enumUpdateCandidate(locked *commonv1.ConfigEnum, input *entity.UpdateEnumParam) (*commonv1.ConfigEnum, error) {
-	return &commonv1.ConfigEnum{
+func enumUpdateCandidate(locked *common.ConfigEnum, input *entity.UpdateEnumParam) (*common.ConfigEnum, error) {
+	return &common.ConfigEnum{
 		Id:          locked.Id,
 		ConfigID:    locked.ConfigID,
 		Key:         input.Key,
@@ -243,7 +243,7 @@ func (l *EnumLogic) saveUpdate(ctx context.Context, actor permission.Actor, envi
 // Parameters: ctx carries cancellation and transaction state; actor identifies the authenticated caller; environmentID selects the authorized environment; projectID selects the project; configID selects the configuration.
 // Returns: the authorized records, or a permission, repository, or conversion error.
 // Throws: none.
-func (l *EnumLogic) List(ctx context.Context, actor permission.Actor, environmentID, projectID, configID int64) ([]*commonv1.ConfigEnum, error) {
+func (l *EnumLogic) List(ctx context.Context, actor permission.Actor, environmentID, projectID, configID int64) ([]*common.ConfigEnum, error) {
 	if err := l.permissions.Require(ctx, actor.UserID, environmentID, permission.EnumRead); err != nil {
 		return nil, err
 	}
@@ -305,7 +305,7 @@ func (l *EnumLogic) Delete(ctx context.Context, actor permission.Actor, environm
 		if referenced {
 			return entity.Conflict("referenced enum cannot be deleted")
 		}
-		candidate := make([]*commonv1.ConfigEnum, 0, len(enums)-1)
+		candidate := make([]*common.ConfigEnum, 0, len(enums)-1)
 		for _, item := range enums {
 			if item.Id != enumID {
 				candidate = append(candidate, item)
@@ -325,7 +325,7 @@ func (l *EnumLogic) Delete(ctx context.Context, actor permission.Actor, environm
 func (l *EnumLogic) lockedResources(
 	ctx context.Context,
 	environmentID, configID int64,
-) (*model.Config, []*commonv1.Structure, []*commonv1.ConfigEnum, error) {
+) (*model.Config, []*common.Structure, []*common.ConfigEnum, error) {
 	resources := configResources{
 		configs:    l.configs,
 		structures: l.structures,
@@ -334,7 +334,7 @@ func (l *EnumLogic) lockedResources(
 	return resources.lock(ctx, environmentID, configID)
 }
 
-func findEnum(items []*commonv1.ConfigEnum, id int64) (*commonv1.ConfigEnum, error) {
+func findEnum(items []*common.ConfigEnum, id int64) (*common.ConfigEnum, error) {
 	for _, item := range items {
 		if item.Id == id {
 			return item, nil
@@ -343,7 +343,7 @@ func findEnum(items []*commonv1.ConfigEnum, id int64) (*commonv1.ConfigEnum, err
 	return nil, repository.Missing("config enum")
 }
 
-func referencedEnum(config *model.Config, structures []*commonv1.Structure, key string) (bool, error) {
+func referencedEnum(config *model.Config, structures []*common.Structure, key string) (bool, error) {
 	if config.Type.GetEnumKey() == key {
 		return true, nil
 	}

@@ -5,11 +5,11 @@ import (
 	"errors"
 	"log/slog"
 
-	runtimev1 "github.com/yvvlee/kirby/server/api/runtime"
+	"github.com/yvvlee/kirby/server/api/runtime"
 	"github.com/yvvlee/kirby/server/internal/logic"
 	"github.com/yvvlee/kirby/server/internal/middleware"
 	"github.com/yvvlee/kirby/server/internal/repository"
-	errorsv1 "github.com/yvvlee/kirby/server/proto/errors"
+	"github.com/yvvlee/kirby/server/proto/errs"
 )
 
 type runtimeLogic interface {
@@ -17,7 +17,7 @@ type runtimeLogic interface {
 }
 
 type RuntimeService struct {
-	runtimev1.UnimplementedApiServer
+	runtime.UnimplementedApiServer
 	runtimeLogic runtimeLogic
 	logger       *slog.Logger
 }
@@ -35,19 +35,19 @@ func NewRuntimeService(logicLayer *logic.RuntimeLogic, logger *slog.Logger) *Run
 }
 
 var (
-	_ runtimev1.ApiHTTPServer = (*RuntimeService)(nil)
-	_ runtimev1.ApiServer     = (*RuntimeService)(nil)
+	_ runtime.ApiHTTPServer = (*RuntimeService)(nil)
+	_ runtime.ApiServer     = (*RuntimeService)(nil)
 )
 
 // Config maps the authenticated API request to the application operation.
 //
 // Parameters: ctx carries cancellation and transaction state; request contains the validated request fields.
-// Returns: *runtimev1.ConfigReply on success, or an API error translated from authentication, validation, or application failure.
+// Returns: *runtime.ConfigReply on success, or an API error translated from authentication, validation, or application failure.
 // Throws: none.
-func (s *RuntimeService) Config(ctx context.Context, request *runtimev1.ConfigRequest) (*runtimev1.ConfigReply, error) {
+func (s *RuntimeService) Config(ctx context.Context, request *runtime.ConfigRequest) (*runtime.ConfigReply, error) {
 	credential, ok := middleware.RuntimeCredentialFromContext(ctx)
 	if !ok {
-		return nil, errorsv1.ErrorAPIKeyAuthFailed("API key authentication failed")
+		return nil, errs.ErrorAPIKeyAuthFailed("API key authentication failed")
 	}
 	result, err := s.runtimeLogic.Read(ctx, credential, request.Key)
 	if err != nil {
@@ -57,9 +57,9 @@ func (s *RuntimeService) Config(ctx context.Context, request *runtimev1.ConfigRe
 		return nil, apiError(err)
 	}
 	if result == nil {
-		return nil, errorsv1.ErrorInternal("runtime config read failed")
+		return nil, errs.ErrorInternal("runtime config read failed")
 	}
-	return &runtimev1.ConfigReply{
+	return &runtime.ConfigReply{
 		Content: result.Content,
 		Version: result.Version,
 	}, nil

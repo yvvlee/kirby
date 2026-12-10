@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	errorsv1 "github.com/yvvlee/kirby/server/proto/errors"
+	"github.com/yvvlee/kirby/server/proto/errs"
 )
 
 // WrapDatabaseError preserves cancellation and wraps storage failures with ErrDatabase.
@@ -15,7 +15,7 @@ func WrapDatabaseError(err error) error {
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return err
 	}
-	return errorsv1.ErrorDatabaseError("database error").WithCause(err)
+	return errs.ErrorDatabaseError("database error").WithCause(err)
 }
 
 func modelValues[T any](rows []*T) []T {

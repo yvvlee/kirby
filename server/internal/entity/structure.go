@@ -2,7 +2,7 @@ package entity
 
 import (
 	"github.com/yvvlee/kirby/server/internal/permission"
-	commonv1 "github.com/yvvlee/kirby/server/proto/common"
+	"github.com/yvvlee/kirby/server/proto/common"
 )
 
 // CreateStructureParam 创建结构入参
@@ -23,7 +23,7 @@ type UpdateStructureParam struct {
 	Key           string
 	Name          string
 	Description   string
-	Fields        []*commonv1.Field
+	Fields        []*common.Field
 	Version       int64
 }
 

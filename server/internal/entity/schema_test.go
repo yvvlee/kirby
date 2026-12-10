@@ -7,26 +7,26 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	commonv1 "github.com/yvvlee/kirby/server/proto/common"
+	"github.com/yvvlee/kirby/server/proto/common"
 )
 
 func TestSchemaValidatesReferencesCyclesAndValues(t *testing.T) {
-	status := &commonv1.ConfigEnum{
+	status := &common.ConfigEnum{
 		Key:  "Status",
 		Name: "Status",
-		Values: []*commonv1.SelectOption{{
+		Values: []*common.SelectOption{{
 			Label: "Active",
 			Value: "ACTIVE",
 		}},
 	}
-	user := &commonv1.Structure{
+	user := &common.Structure{
 		Key:  "User",
 		Name: "User",
-		Fields: []*commonv1.Field{
+		Fields: []*common.Field{
 			{
 				Key:  "name",
 				Name: "Name",
-				Type: baseType(commonv1.Field_STRING),
+				Type: baseType(common.Field_STRING),
 			},
 			{
 				Key:  "status",
@@ -35,10 +35,10 @@ func TestSchemaValidatesReferencesCyclesAndValues(t *testing.T) {
 			},
 		},
 	}
-	schema, err := NewSchema([]*commonv1.Structure{user}, []*commonv1.ConfigEnum{status})
+	schema, err := NewSchema([]*common.Structure{user}, []*common.ConfigEnum{status})
 	require.NoError(t, err)
 
-	valid := &commonv1.Config{
+	valid := &common.Config{
 		Key:     "users",
 		Type:    structureType("User"),
 		IsArray: true,
@@ -46,7 +46,7 @@ func TestSchemaValidatesReferencesCyclesAndValues(t *testing.T) {
 	}
 	require.NoError(t, schema.ValidateConfig(valid))
 
-	invalid := &commonv1.Config{
+	invalid := &common.Config{
 		Key:   "users",
 		Type:  structureType("User"),
 		Value: `{"name":"Ada","status":"DISABLED"}`,
@@ -57,11 +57,11 @@ func TestSchemaValidatesReferencesCyclesAndValues(t *testing.T) {
 	invalid.Value = `{"name":"Ada","status":"ACTIVE"} trailing`
 	assert.ErrorIs(t, schema.ValidateConfig(invalid), ErrInvalid)
 
-	_, err = NewSchema([]*commonv1.Structure{
+	_, err = NewSchema([]*common.Structure{
 		{
 			Key:  "A",
 			Name: "A",
-			Fields: []*commonv1.Field{{
+			Fields: []*common.Field{{
 				Key:  "b",
 				Name: "B",
 				Type: structureType("B"),
@@ -70,7 +70,7 @@ func TestSchemaValidatesReferencesCyclesAndValues(t *testing.T) {
 		{
 			Key:  "B",
 			Name: "B",
-			Fields: []*commonv1.Field{{
+			Fields: []*common.Field{{
 				Key:  "a",
 				Name: "A",
 				Type: structureType("A"),
@@ -79,10 +79,10 @@ func TestSchemaValidatesReferencesCyclesAndValues(t *testing.T) {
 	}, nil)
 	assert.ErrorIs(t, err, ErrConflict)
 
-	_, err = NewSchema([]*commonv1.Structure{{
+	_, err = NewSchema([]*common.Structure{{
 		Key:  "A",
 		Name: "A",
-		Fields: []*commonv1.Field{{
+		Fields: []*common.Field{{
 			Key:  "missing",
 			Name: "Missing",
 			Type: enumType("Missing"),
@@ -92,36 +92,36 @@ func TestSchemaValidatesReferencesCyclesAndValues(t *testing.T) {
 }
 
 func TestSchemaEditCanTemporarilyInvalidateDraftButSnapshotGateRejectsIt(t *testing.T) {
-	before, err := NewSchema([]*commonv1.Structure{{
+	before, err := NewSchema([]*common.Structure{{
 		Key:  "User",
 		Name: "User",
-		Fields: []*commonv1.Field{{
+		Fields: []*common.Field{{
 			Key:  "name",
 			Name: "Name",
-			Type: baseType(commonv1.Field_STRING),
+			Type: baseType(common.Field_STRING),
 		}},
 	}}, nil)
 	require.NoError(t, err)
-	draft := &commonv1.Config{
+	draft := &common.Config{
 		Key:   "user",
 		Type:  structureType("User"),
 		Value: `{"name":"Ada"}`,
 	}
 	require.NoError(t, before.ValidateConfig(draft))
 
-	after, err := NewSchema([]*commonv1.Structure{{
+	after, err := NewSchema([]*common.Structure{{
 		Key:  "User",
 		Name: "User",
-		Fields: []*commonv1.Field{
+		Fields: []*common.Field{
 			{
 				Key:  "name",
 				Name: "Name",
-				Type: baseType(commonv1.Field_STRING),
+				Type: baseType(common.Field_STRING),
 			},
 			{
 				Key:  "age",
 				Name: "Age",
-				Type: baseType(commonv1.Field_INT),
+				Type: baseType(common.Field_INT),
 			},
 		},
 	}}, nil)
@@ -132,7 +132,7 @@ func TestSchemaEditCanTemporarilyInvalidateDraftButSnapshotGateRejectsIt(t *test
 }
 
 func TestFilterStructureChoicesRemovesDependents(t *testing.T) {
-	items := []*commonv1.Structure{
+	items := []*common.Structure{
 		{
 			Id:   1,
 			Key:  "A",
@@ -142,7 +142,7 @@ func TestFilterStructureChoicesRemovesDependents(t *testing.T) {
 			Id:   2,
 			Key:  "B",
 			Name: "B",
-			Fields: []*commonv1.Field{{
+			Fields: []*common.Field{{
 				Key:  "a",
 				Name: "A",
 				Type: structureType("A"),
@@ -152,7 +152,7 @@ func TestFilterStructureChoicesRemovesDependents(t *testing.T) {
 			Id:   3,
 			Key:  "C",
 			Name: "C",
-			Fields: []*commonv1.Field{{
+			Fields: []*common.Field{{
 				Key:  "b",
 				Name: "B",
 				Type: structureType("B"),
@@ -171,15 +171,15 @@ func TestFilterStructureChoicesRemovesDependents(t *testing.T) {
 }
 
 func TestSchemaRejectsUnboundedNestedMetadata(t *testing.T) {
-	_, err := NewSchema([]*commonv1.Structure{{
+	_, err := NewSchema([]*common.Structure{{
 		Key:  "bad-key",
 		Name: "Valid",
 	}}, nil)
 	assert.True(t, errors.Is(err, ErrInvalid))
-	_, err = NewSchema(nil, []*commonv1.ConfigEnum{{
+	_, err = NewSchema(nil, []*common.ConfigEnum{{
 		Key:  "Status",
 		Name: "Status",
-		Values: []*commonv1.SelectOption{{
+		Values: []*common.SelectOption{{
 			Label: "bad",
 			Value: "not_upper",
 		}},
@@ -187,12 +187,12 @@ func TestSchemaRejectsUnboundedNestedMetadata(t *testing.T) {
 	assert.ErrorIs(t, err, ErrInvalid)
 }
 
-func baseType(value commonv1.Field_BaseType) *commonv1.Field_Type {
-	return &commonv1.Field_Type{Kind: &commonv1.Field_Type_BaseType{BaseType: value}}
+func baseType(value common.Field_BaseType) *common.Field_Type {
+	return &common.Field_Type{Kind: &common.Field_Type_BaseType{BaseType: value}}
 }
-func structureType(key string) *commonv1.Field_Type {
-	return &commonv1.Field_Type{Kind: &commonv1.Field_Type_StructureKey{StructureKey: key}}
+func structureType(key string) *common.Field_Type {
+	return &common.Field_Type{Kind: &common.Field_Type_StructureKey{StructureKey: key}}
 }
-func enumType(key string) *commonv1.Field_Type {
-	return &commonv1.Field_Type{Kind: &commonv1.Field_Type_EnumKey{EnumKey: key}}
+func enumType(key string) *common.Field_Type {
+	return &common.Field_Type{Kind: &common.Field_Type_EnumKey{EnumKey: key}}
 }

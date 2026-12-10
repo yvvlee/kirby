@@ -12,11 +12,11 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/metadata"
 
-	runtimev1 "github.com/yvvlee/kirby/server/api/runtime"
+	"github.com/yvvlee/kirby/server/api/runtime"
 )
 
 func TestRuntimeEntryPointsRequireExactlyOneCredential(t *testing.T) {
-	request := &runtimev1.ConfigRequest{
+	request := &runtime.ConfigRequest{
 		Key: "feature",
 	}
 

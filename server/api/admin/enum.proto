@@ -8,7 +8,7 @@ import "google/api/annotations.proto";
 import "google/protobuf/empty.proto";
 import "validate/validate.proto";
 
-option go_package = "github.com/yvvlee/kirby/server/api/admin;adminv1";
+option go_package = "github.com/yvvlee/kirby/server/api/admin;admin";
 
 // Operations for enum.
 service EnumService {

@@ -12,7 +12,7 @@ import (
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
-	commonv1 "github.com/yvvlee/kirby/server/proto/common"
+	"github.com/yvvlee/kirby/server/proto/common"
 )
 
 type PublishLogic struct {
@@ -63,13 +63,13 @@ func NewPublishLogic(
 // Parameters: ctx carries cancellation and transaction state; param carries the caller identity, scope, the target snapshot, and the expected version guarding against concurrent changes.
 // Returns: the committed released snapshot; stale versions, invalid content, and transaction failures are returned. Cache cleanup failures are logged.
 // Throws: none.
-func (l *PublishLogic) Publish(ctx context.Context, param *entity.PublishSnapshotParam) (*commonv1.Snapshot, error) {
+func (l *PublishLogic) Publish(ctx context.Context, param *entity.PublishSnapshotParam) (*common.Snapshot, error) {
 	item, err := l.changePublication(ctx, publicationRequest{
 		actor:           param.Actor,
 		environmentID:   param.EnvironmentID,
 		snapshotID:      param.SnapshotID,
 		expectedVersion: param.ExpectedVersion,
-		status:          commonv1.Snapshot_RELEASED,
+		status:          common.Snapshot_RELEASED,
 	})
 	if err != nil {
 		return nil, err
@@ -82,13 +82,13 @@ func (l *PublishLogic) Publish(ctx context.Context, param *entity.PublishSnapsho
 // Parameters: ctx carries cancellation and transaction state; param carries the caller identity, scope, the target snapshot, and the expected version guarding against concurrent changes.
 // Returns: the committed unreleased snapshot; stale versions and transaction failures are returned. Cache cleanup failures are logged.
 // Throws: none.
-func (l *PublishLogic) Unpublish(ctx context.Context, param *entity.UnpublishSnapshotParam) (*commonv1.Snapshot, error) {
+func (l *PublishLogic) Unpublish(ctx context.Context, param *entity.UnpublishSnapshotParam) (*common.Snapshot, error) {
 	item, err := l.changePublication(ctx, publicationRequest{
 		actor:           param.Actor,
 		environmentID:   param.EnvironmentID,
 		snapshotID:      param.SnapshotID,
 		expectedVersion: param.ExpectedVersion,
-		status:          commonv1.Snapshot_UNRELEASED,
+		status:          common.Snapshot_UNRELEASED,
 	})
 	if err != nil {
 		return nil, err
@@ -101,7 +101,7 @@ type publicationRequest struct {
 	environmentID   int64
 	snapshotID      int64
 	expectedVersion uint32
-	status          commonv1.Snapshot_Status
+	status          common.Snapshot_Status
 }
 
 type publicationChange struct {
@@ -175,7 +175,7 @@ func (change *publicationChange) validate() error {
 	if err := validateRuntimeVersion(change.config.RuntimeVersion); err != nil {
 		return err
 	}
-	if change.request.status == commonv1.Snapshot_UNRELEASED {
+	if change.request.status == common.Snapshot_UNRELEASED {
 		return nil
 	}
 	return validateSnapshot(change.target, change.config)
@@ -194,8 +194,8 @@ func (change *publicationChange) validateTarget() error {
 	return nil
 }
 
-func repeatedPublication(status commonv1.Snapshot_Status) error {
-	if status == commonv1.Snapshot_RELEASED {
+func repeatedPublication(status common.Snapshot_Status) error {
+	if status == common.Snapshot_RELEASED {
 		return entity.Conflict("snapshot is already released")
 	}
 	return entity.Conflict("snapshot is already unreleased")
@@ -223,14 +223,14 @@ func (l *PublishLogic) persistPublication(ctx context.Context, change *publicati
 }
 
 func (l *PublishLogic) applyPublicationStatus(ctx context.Context, change *publicationChange) error {
-	if change.request.status == commonv1.Snapshot_UNRELEASED {
-		err := l.writePublication(ctx, change, change.target, commonv1.Snapshot_UNRELEASED)
+	if change.request.status == common.Snapshot_UNRELEASED {
+		err := l.writePublication(ctx, change, change.target, common.Snapshot_UNRELEASED)
 		return err
 	}
 	if err := l.retireReleasedSnapshot(ctx, change); err != nil {
 		return err
 	}
-	err := l.writePublication(ctx, change, change.target, commonv1.Snapshot_RELEASED)
+	err := l.writePublication(ctx, change, change.target, common.Snapshot_RELEASED)
 	return err
 }
 
@@ -241,17 +241,17 @@ func (l *PublishLogic) retireReleasedSnapshot(ctx context.Context, change *publi
 	if change.released.Version == math.MaxInt64 {
 		return entity.Conflict("released snapshot version is exhausted")
 	}
-	err := l.writePublication(ctx, change, change.released, commonv1.Snapshot_UNRELEASED)
+	err := l.writePublication(ctx, change, change.released, common.Snapshot_UNRELEASED)
 	return err
 }
 
-func (l *PublishLogic) writePublication(ctx context.Context, change *publicationChange, snapshot *model.Snapshot, status commonv1.Snapshot_Status) error {
+func (l *PublishLogic) writePublication(ctx context.Context, change *publicationChange, snapshot *model.Snapshot, status common.Snapshot_Status) error {
 	item := *snapshot
 	item.Status = status
 	item.PublishedAt = nil
 	item.PublishedBy = nil
 	item.UpdatedBy = change.request.actor.UserID
-	if status == commonv1.Snapshot_RELEASED {
+	if status == common.Snapshot_RELEASED {
 		item.PublishedAt = &change.changedAt
 		item.PublishedBy = &item.UpdatedBy
 	}
@@ -259,7 +259,7 @@ func (l *PublishLogic) writePublication(ctx context.Context, change *publication
 }
 
 func (change *publicationChange) auditAction() string {
-	if change.request.status == commonv1.Snapshot_RELEASED {
+	if change.request.status == common.Snapshot_RELEASED {
 		return "snapshot.publish"
 	}
 	return "snapshot.unpublish"
@@ -270,7 +270,7 @@ func (change *publicationChange) result() *model.Snapshot {
 	copy.Status = change.request.status
 	copy.PublishedAt = nil
 	copy.PublishedBy = nil
-	if copy.Status == commonv1.Snapshot_RELEASED {
+	if copy.Status == common.Snapshot_RELEASED {
 		copy.PublishedAt = &change.changedAt
 		publisher := change.request.actor.UserID
 		copy.PublishedBy = &publisher
@@ -320,13 +320,13 @@ func publicationState(snapshots []model.Snapshot, targetID int64) (*model.Snapsh
 	var released *model.Snapshot
 	for index := range snapshots {
 		item := &snapshots[index]
-		if item.Status != commonv1.Snapshot_UNRELEASED && item.Status != commonv1.Snapshot_RELEASED {
+		if item.Status != common.Snapshot_UNRELEASED && item.Status != common.Snapshot_RELEASED {
 			return nil, nil, entity.Conflict("snapshot has unsupported status")
 		}
-		if item.Status == commonv1.Snapshot_RELEASED && released != nil {
+		if item.Status == common.Snapshot_RELEASED && released != nil {
 			return nil, nil, entity.Conflict("config has multiple released snapshots")
 		}
-		if item.Status == commonv1.Snapshot_RELEASED {
+		if item.Status == common.Snapshot_RELEASED {
 			released = item
 		}
 		if item.ID == targetID {

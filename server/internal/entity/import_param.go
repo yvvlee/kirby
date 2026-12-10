@@ -2,7 +2,7 @@ package entity
 
 import (
 	"github.com/yvvlee/kirby/server/internal/permission"
-	commonv1 "github.com/yvvlee/kirby/server/proto/common"
+	"github.com/yvvlee/kirby/server/proto/common"
 )
 
 // ConflictStrategy 导入冲突处理策略
@@ -24,7 +24,7 @@ type ImportSnapshotParam struct {
 	TargetProjectID     int64
 	TargetConfigID      *int64
 	Description         string
-	Tags                []commonv1.Snapshot_Tag
+	Tags                []common.Snapshot_Tag
 	IdempotencyKey      string
 	ConflictStrategy    ConflictStrategy
 }

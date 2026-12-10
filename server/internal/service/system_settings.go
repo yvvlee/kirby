@@ -3,7 +3,7 @@ package service
 import (
 	"context"
 
-	adminv1 "github.com/yvvlee/kirby/server/api/admin"
+	"github.com/yvvlee/kirby/server/api/admin"
 	"github.com/yvvlee/kirby/server/internal/logic"
 	"github.com/yvvlee/kirby/server/internal/permission"
 )
@@ -22,7 +22,7 @@ func NewSystemSettingsService(logicLayer *logic.SystemSettingsLogic) *SystemSett
 // Parameters: ctx carries cancellation and identity; remaining inputs identify the requested operation.
 // Returns: the operation result or an error when authorization or persistence fails.
 // Throws: none; errors are returned.
-func (s *SystemSettingsService) GetSystemSettings(ctx context.Context, _ *adminv1.GetSystemSettingsRequest) (*adminv1.SystemSettingsReply, error) {
+func (s *SystemSettingsService) GetSystemSettings(ctx context.Context, _ *admin.GetSystemSettingsRequest) (*admin.SystemSettingsReply, error) {
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
 		return nil, apiError(err)
@@ -31,14 +31,14 @@ func (s *SystemSettingsService) GetSystemSettings(ctx context.Context, _ *adminv
 	if err != nil {
 		return nil, apiError(err)
 	}
-	return &adminv1.SystemSettingsReply{AllowSelfRegistration: enabled}, nil
+	return &admin.SystemSettingsReply{AllowSelfRegistration: enabled}, nil
 }
 
 // UpdateSystemSettings checks administrator authority before updating the registration switch.
 // Parameters: ctx carries cancellation and identity; remaining inputs identify the requested operation.
 // Returns: the operation result or an error when authorization or persistence fails.
 // Throws: none; errors are returned.
-func (s *SystemSettingsService) UpdateSystemSettings(ctx context.Context, req *adminv1.UpdateSystemSettingsRequest) (*adminv1.SystemSettingsReply, error) {
+func (s *SystemSettingsService) UpdateSystemSettings(ctx context.Context, req *admin.UpdateSystemSettingsRequest) (*admin.SystemSettingsReply, error) {
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
 		return nil, apiError(err)
@@ -47,17 +47,17 @@ func (s *SystemSettingsService) UpdateSystemSettings(ctx context.Context, req *a
 	if err != nil {
 		return nil, apiError(err)
 	}
-	return &adminv1.SystemSettingsReply{AllowSelfRegistration: enabled}, nil
+	return &admin.SystemSettingsReply{AllowSelfRegistration: enabled}, nil
 }
 
 // GetRegistrationStatus returns the public registration switch without exposing privileged settings.
 // Parameters: ctx carries cancellation and identity; remaining inputs identify the requested operation.
 // Returns: the operation result or an error when authorization or persistence fails.
 // Throws: none; errors are returned.
-func (s *SystemSettingsService) GetRegistrationStatus(ctx context.Context, _ *adminv1.GetSystemSettingsRequest) (*adminv1.SystemSettingsReply, error) {
+func (s *SystemSettingsService) GetRegistrationStatus(ctx context.Context, _ *admin.GetSystemSettingsRequest) (*admin.SystemSettingsReply, error) {
 	enabled, err := s.logic.RegistrationStatus(ctx)
 	if err != nil {
 		return nil, apiError(err)
 	}
-	return &adminv1.SystemSettingsReply{AllowSelfRegistration: enabled}, nil
+	return &admin.SystemSettingsReply{AllowSelfRegistration: enabled}, nil
 }

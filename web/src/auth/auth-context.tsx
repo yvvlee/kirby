@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import {
   type PropsWithChildren,
   useCallback,
@@ -47,10 +48,13 @@ function isAnonymousResponse(error: unknown): boolean {
 }
 
 export function AuthProvider({ children }: PropsWithChildren) {
+  const queryClient = useQueryClient()
   const [user, setUser] = useState<User | null>(null)
   const [initialized, setInitialized] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
+  const userRef = useRef<User | null>(null)
+  const initializedRef = useRef(false)
   const bootstrapOperation = useRef<Promise<boolean> | null>(null)
 
   const expire = useCallback(() => {
@@ -58,9 +62,12 @@ export function AuthProvider({ children }: PropsWithChildren) {
     if (current.sessionActive || current.refreshAllowed) {
       clearAccessToken()
     }
+    userRef.current = null
+    initializedRef.current = true
     setUser(null)
     setInitialized(true)
-  }, [])
+    queryClient.clear()
+  }, [queryClient])
 
   const login = useCallback(async (credentials: LoginCredentials) => {
     setBusy(true)
@@ -68,10 +75,13 @@ export function AuthProvider({ children }: PropsWithChildren) {
     try {
       const reply = requireAuthenticationReply(await loginRequest(credentials))
       startAccessTokenSession(reply.accessToken, reply.refreshToken)
+      userRef.current = reply.user
+      initializedRef.current = true
       setUser(reply.user)
       setInitialized(true)
     } catch (error: unknown) {
       clearAccessToken()
+      userRef.current = null
       setUser(null)
       setError(error)
       throw error
@@ -85,14 +95,17 @@ export function AuthProvider({ children }: PropsWithChildren) {
     const refreshToken = getRefreshToken()
     const request = logoutRequest(accessToken, refreshToken)
     clearAccessToken()
+    userRef.current = null
+    initializedRef.current = true
     setUser(null)
     setInitialized(true)
+    queryClient.clear()
     await request
-  }, [])
+  }, [queryClient])
 
   const bootstrap = useCallback((): Promise<boolean> => {
-    if (initialized) {
-      return Promise.resolve(Boolean(user && getAccessToken()))
+    if (initializedRef.current) {
+      return Promise.resolve(Boolean(userRef.current && getAccessToken()))
     }
     if (bootstrapOperation.current) {
       return bootstrapOperation.current
@@ -107,6 +120,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
         if (getAccessToken() !== reply.accessToken) {
           throw new Error('refresh reply does not match the active access token')
         }
+        userRef.current = reply.user
+        initializedRef.current = true
         setUser(reply.user)
         setInitialized(true)
         return true
@@ -126,6 +141,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
         ) {
           clearAccessToken()
         }
+        userRef.current = null
+        initializedRef.current = true
         setUser(null)
         setInitialized(true)
         if (isAnonymousResponse(error)) return false
@@ -136,7 +153,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     })()
     bootstrapOperation.current = operation
     return operation
-  }, [initialized, user])
+  }, [])
 
   useEffect(() => {
     const unsubscribe = onSessionExpired(() => expire())

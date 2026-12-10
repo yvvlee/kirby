@@ -5,7 +5,7 @@ package kirby.runtime.v1;
 import "google/api/annotations.proto";
 import "validate/validate.proto";
 
-option go_package = "github.com/yvvlee/kirby/server/api/runtime;runtimev1";
+option go_package = "github.com/yvvlee/kirby/server/api/runtime;runtime";
 
 // Runtime access to published configurations.
 service Api {

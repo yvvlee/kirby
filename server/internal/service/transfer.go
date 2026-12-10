@@ -1,6 +1,6 @@
 package service
 
-import adminv1 "github.com/yvvlee/kirby/server/api/admin"
+import "github.com/yvvlee/kirby/server/api/admin"
 
 type TransferService struct {
 	*ExportService
@@ -19,4 +19,4 @@ func NewTransferService(exporter *ExportService, importer *ImportService) *Trans
 	}
 }
 
-var _ adminv1.SnapshotTransferServiceHTTPServer = (*TransferService)(nil)
+var _ admin.SnapshotTransferServiceHTTPServer = (*TransferService)(nil)

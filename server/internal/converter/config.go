@@ -4,15 +4,15 @@ import (
 	"fmt"
 
 	"github.com/yvvlee/kirby/server/internal/model"
-	commonv1 "github.com/yvvlee/kirby/server/proto/common"
+	"github.com/yvvlee/kirby/server/proto/common"
 )
 
 // ConfigToProto converts persisted data to an API message without hiding conversion errors.
 //
 // Parameters: item contains the persisted record.
-// Returns: *commonv1.Config with persisted IDs and metadata; malformed JSON or out-of-range metadata returns an error.
+// Returns: *common.Config with persisted IDs and metadata; malformed JSON or out-of-range metadata returns an error.
 // Throws: none.
-func ConfigToProto(item *model.Config) (*commonv1.Config, error) {
+func ConfigToProto(item *model.Config) (*common.Config, error) {
 	version, err := validMeta(item.ID, item.Version)
 	if err != nil {
 		return nil, err
@@ -23,7 +23,7 @@ func ConfigToProto(item *model.Config) (*commonv1.Config, error) {
 	if item.RuntimeVersion < 0 {
 		return nil, fmt.Errorf("invalid runtime version")
 	}
-	return &commonv1.Config{
+	return &common.Config{
 		Id:             item.ID,
 		ProjectID:      item.ProjectID,
 		Key:            item.Key,

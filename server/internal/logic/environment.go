@@ -9,7 +9,7 @@ import (
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
-	commonv1 "github.com/yvvlee/kirby/server/proto/common"
+	"github.com/yvvlee/kirby/server/proto/common"
 )
 
 type EnvironmentLogic struct {
@@ -54,7 +54,7 @@ func NewEnvironmentLogic(
 // Parameters: ctx controls reads; actor identifies the requester.
 // Returns: visible environments, or an authorization, database, or conversion error.
 // Throws: none; failures are returned as errors.
-func (l *EnvironmentLogic) List(ctx context.Context, actor permission.Actor) ([]*commonv1.Environment, error) {
+func (l *EnvironmentLogic) List(ctx context.Context, actor permission.Actor) ([]*common.Environment, error) {
 	user, err := l.users.Get(ctx, actor.UserID)
 	if err != nil {
 		return nil, err
@@ -74,7 +74,7 @@ func (l *EnvironmentLogic) List(ctx context.Context, actor permission.Actor) ([]
 // Parameters: ctx controls the operation; param carries the caller identity and the requested environment fields.
 // Returns: the persisted environment, or an authorization, transaction, or conversion error.
 // Throws: none; failures are returned as errors.
-func (l *EnvironmentLogic) Create(ctx context.Context, param *entity.CreateEnvironmentParam) (*commonv1.Environment, error) {
+func (l *EnvironmentLogic) Create(ctx context.Context, param *entity.CreateEnvironmentParam) (*common.Environment, error) {
 	actor := param.Actor
 	if err := l.requireProjectOwner(ctx, actor.UserID, param.ProjectID); err != nil {
 		return nil, err
@@ -114,7 +114,7 @@ func (l *EnvironmentLogic) Create(ctx context.Context, param *entity.CreateEnvir
 // Parameters: ctx controls the operation; param carries the caller identity, target environment, and guarded changes.
 // Returns: the persisted environment, or an authorization, version, transaction, or conversion error.
 // Throws: none; failures are returned as errors.
-func (l *EnvironmentLogic) Update(ctx context.Context, param *entity.UpdateEnvironmentParam) (*commonv1.Environment, error) {
+func (l *EnvironmentLogic) Update(ctx context.Context, param *entity.UpdateEnvironmentParam) (*common.Environment, error) {
 	actor := param.Actor
 	current, err := l.environments.Get(ctx, param.EnvironmentID)
 	if err != nil {
@@ -181,8 +181,8 @@ func (l *EnvironmentLogic) Permissions(ctx context.Context, actor permission.Act
 	return keys, err
 }
 
-func environmentsToProto(items []model.Environment) ([]*commonv1.Environment, error) {
-	result := make([]*commonv1.Environment, 0, len(items))
+func environmentsToProto(items []model.Environment) ([]*common.Environment, error) {
+	result := make([]*common.Environment, 0, len(items))
 	for index := range items {
 		converted, err := converter.EnvironmentToProto(&items[index])
 		if err != nil {

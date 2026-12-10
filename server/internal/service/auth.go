@@ -11,14 +11,14 @@ import (
 	kratoshttp "github.com/go-kratos/kratos/v3/transport/http"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	adminv1 "github.com/yvvlee/kirby/server/api/admin"
+	"github.com/yvvlee/kirby/server/api/admin"
 	"github.com/yvvlee/kirby/server/internal/auth/passwordpolicy"
 	"github.com/yvvlee/kirby/server/internal/httputil"
 	"github.com/yvvlee/kirby/server/internal/logic"
 	adminmiddleware "github.com/yvvlee/kirby/server/internal/middleware"
 	"github.com/yvvlee/kirby/server/internal/repository"
-	commonv1 "github.com/yvvlee/kirby/server/proto/common"
-	errorsv1 "github.com/yvvlee/kirby/server/proto/errors"
+	"github.com/yvvlee/kirby/server/proto/common"
+	"github.com/yvvlee/kirby/server/proto/errs"
 )
 
 type authLogic interface {
@@ -35,7 +35,7 @@ type AuthService struct {
 	clientIPs *httputil.ClientIPResolver
 }
 
-var _ adminv1.AuthServiceHTTPServer = (*AuthService)(nil)
+var _ admin.AuthServiceHTTPServer = (*AuthService)(nil)
 
 // NewAuthService wires authentication with the shared client IP resolver.
 func NewAuthService(clientIPs *httputil.ClientIPResolver, authLogic *logic.AuthLogic) *AuthService {
@@ -46,9 +46,9 @@ func NewAuthService(clientIPs *httputil.ClientIPResolver, authLogic *logic.AuthL
 }
 
 // Register creates an account while public registration is enabled.
-func (s *AuthService) Register(ctx context.Context, request *adminv1.RegisterRequest) (*adminv1.LoginReply, error) {
+func (s *AuthService) Register(ctx context.Context, request *admin.RegisterRequest) (*admin.LoginReply, error) {
 	if err := passwordpolicy.Validate(request.Password); err != nil {
-		return nil, errorsv1.ErrorPasswordPolicyViolation("%s", err.Error())
+		return nil, errs.ErrorPasswordPolicyViolation("%s", err.Error())
 	}
 	result, err := s.authLogic.Register(ctx, request.Username, request.Nickname, request.Email, request.Password)
 	if err != nil {
@@ -58,7 +58,7 @@ func (s *AuthService) Register(ctx context.Context, request *adminv1.RegisterReq
 }
 
 // Login authenticates credentials and returns access and refresh tokens.
-func (s *AuthService) Login(ctx context.Context, request *adminv1.LoginRequest) (*adminv1.LoginReply, error) {
+func (s *AuthService) Login(ctx context.Context, request *admin.LoginRequest) (*admin.LoginReply, error) {
 	identifier := strings.TrimSpace(request.Username)
 	if identifier == "" || request.Password == "" {
 		return nil, authenticationFailed()
@@ -67,7 +67,7 @@ func (s *AuthService) Login(ctx context.Context, request *adminv1.LoginRequest) 
 	if httpRequest, ok := kratoshttp.RequestFromServerContext(ctx); ok {
 		clientAddress, err := s.clientIPs.Resolve(httpRequest)
 		if err != nil {
-			return nil, errorsv1.ErrorBadRequest("client address is invalid")
+			return nil, errs.ErrorBadRequest("client address is invalid")
 		}
 		clientIP = clientAddress.String()
 	}
@@ -79,7 +79,7 @@ func (s *AuthService) Login(ctx context.Context, request *adminv1.LoginRequest) 
 }
 
 // Refresh rotates the refresh token and returns a fresh access token.
-func (s *AuthService) Refresh(ctx context.Context, request *adminv1.RefreshRequest) (*adminv1.LoginReply, error) {
+func (s *AuthService) Refresh(ctx context.Context, request *admin.RefreshRequest) (*admin.LoginReply, error) {
 	token := strings.TrimSpace(request.GetRefreshToken())
 	if token == "" {
 		return nil, authenticationFailed()
@@ -92,7 +92,7 @@ func (s *AuthService) Refresh(ctx context.Context, request *adminv1.RefreshReque
 }
 
 // Logout revokes the session associated with the presented refresh token.
-func (s *AuthService) Logout(ctx context.Context, request *adminv1.LogoutRequest) (*emptypb.Empty, error) {
+func (s *AuthService) Logout(ctx context.Context, request *admin.LogoutRequest) (*emptypb.Empty, error) {
 	if token := strings.TrimSpace(request.GetRefreshToken()); token != "" {
 		if err := s.authLogic.Logout(ctx, token); err != nil {
 			return nil, authAPIError(ctx, err)
@@ -102,7 +102,7 @@ func (s *AuthService) Logout(ctx context.Context, request *adminv1.LogoutRequest
 }
 
 // Me returns the authenticated account with its visible environments.
-func (s *AuthService) Me(ctx context.Context, _ *emptypb.Empty) (*adminv1.MeReply, error) {
+func (s *AuthService) Me(ctx context.Context, _ *emptypb.Empty) (*admin.MeReply, error) {
 	principal, ok := adminmiddleware.PrincipalFromContext(ctx)
 	if !ok {
 		return nil, authenticationFailed()
@@ -111,22 +111,22 @@ func (s *AuthService) Me(ctx context.Context, _ *emptypb.Empty) (*adminv1.MeRepl
 	if err != nil {
 		return nil, authAPIError(ctx, err)
 	}
-	return &adminv1.MeReply{
+	return &admin.MeReply{
 		User:         profile.User,
 		Environments: profile.Environments,
 	}, nil
 }
 
 func authenticationFailed() error {
-	return errorsv1.ErrorAuthFailed("authentication failed")
+	return errs.ErrorAuthFailed("authentication failed")
 }
 
-func loginReply(accessToken, refreshToken string, ttl time.Duration, user *commonv1.User) (*adminv1.LoginReply, error) {
+func loginReply(accessToken, refreshToken string, ttl time.Duration, user *common.User) (*admin.LoginReply, error) {
 	seconds := ttl / time.Second
 	if seconds < 0 || seconds > math.MaxUint32 {
-		return nil, errorsv1.ErrorInternal("token lifetime exceeds supported range")
+		return nil, errs.ErrorInternal("token lifetime exceeds supported range")
 	}
-	return &adminv1.LoginReply{
+	return &admin.LoginReply{
 		AccessToken:  accessToken,
 		ExpiresIn:    uint32(seconds),
 		User:         user,
@@ -136,12 +136,12 @@ func loginReply(accessToken, refreshToken string, ttl time.Duration, user *commo
 
 func authAPIError(ctx context.Context, err error) error {
 	if errors.Is(err, repository.ErrKeyConflict) {
-		return errorsv1.ErrorUserAlreadyExists("username or email already exists")
+		return errs.ErrorUserAlreadyExists("username or email already exists")
 	}
 	mapped := apiError(err)
-	if errorsv1.IsInternal(mapped) || errorsv1.IsDatabaseError(mapped) {
+	if errs.IsInternal(mapped) || errs.IsDatabaseError(mapped) {
 		slog.ErrorContext(ctx, "authenticate request", "operation", "authenticate request", "error", err)
-		return errorsv1.ErrorInternal("authentication is unavailable")
+		return errs.ErrorInternal("authentication is unavailable")
 	}
 	return mapped
 }

@@ -7,32 +7,32 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 
-	commonv1 "github.com/yvvlee/kirby/server/proto/common"
+	"github.com/yvvlee/kirby/server/proto/common"
 )
 
 func TestConfigSnapshotRoundTripsProtobufOneofs(t *testing.T) {
 	value := &ConfigSnapshot{
-		Config: &commonv1.Config{
+		Config: &common.Config{
 			Id:        1,
 			ProjectID: 2,
 			Key:       "user",
 			Type:      structureType("User"),
 			Value:     `{"name":"Ada"}`,
 		},
-		Structures: []*commonv1.Structure{{
+		Structures: []*common.Structure{{
 			Id:       3,
 			ConfigID: 1,
 			Key:      "User",
 			Name:     "User",
-			Fields: []*commonv1.Field{{
+			Fields: []*common.Field{{
 				Key:  "name",
 				Name: "Name",
-				Type: baseType(commonv1.Field_STRING),
+				Type: baseType(common.Field_STRING),
 			}},
 		}},
-		Enums: []*commonv1.ConfigEnum{},
-		Tree: &commonv1.TreeNode{
-			Value: &commonv1.Field{
+		Enums: []*common.ConfigEnum{},
+		Tree: &common.TreeNode{
+			Value: &common.Field{
 				Key:  "user",
 				Name: "User",
 				Type: structureType("User"),

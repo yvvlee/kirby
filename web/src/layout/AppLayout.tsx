@@ -3,8 +3,8 @@ import {
   LogoutOutlined,
   SettingOutlined,
 } from '@ant-design/icons'
-import { Alert, Avatar, Button, Dropdown, type MenuProps } from 'antd'
-import { useState } from 'react'
+import { App as AntdApp, Avatar, Button, Dropdown, Spin, type MenuProps } from 'antd'
+import { Suspense } from 'react'
 import { Link, Outlet, useNavigate } from 'react-router-dom'
 
 import { getApiErrorMessage } from '@/api/errors'
@@ -16,20 +16,18 @@ export default function AppLayout() {
   const { t } = useTranslation()
   const auth = useAuth()
   const navigate = useNavigate()
-  const [failure, setFailure] = useState('')
+  const { message } = AntdApp.useApp()
   const showAdministration = auth.systemAdmin
   const displayName = auth.user?.nickname || auth.user?.username || ''
   const initial = displayName.trim().charAt(0).toUpperCase() || 'K'
 
   const logout = async () => {
-    let error: unknown = null
     try {
       await auth.logout()
     } catch (reason: unknown) {
-      error = reason
+      void message?.error?.(t('服务端退出失败：{{error}}', { error: getApiErrorMessage(reason) }))
     }
     navigate('/login', { replace: true })
-    if (error) setFailure(t('服务端退出失败：{{error}}', { error: getApiErrorMessage(error) }))
   }
 
   const userMenuItems: MenuProps['items'] = [
@@ -94,8 +92,11 @@ export default function AppLayout() {
           </Dropdown>
         </div>
       </header>
-      {failure ? <Alert className="shell-alert" type="error" showIcon closable message={failure} onClose={() => setFailure('')} /> : null}
-      <main className="app-content"><Outlet /></main>
+      <main className="app-content">
+        <Suspense fallback={<div className="route-loading"><Spin size="large" /></div>}>
+          <Outlet />
+        </Suspense>
+      </main>
     </div>
   )
 }

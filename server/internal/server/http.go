@@ -12,12 +12,12 @@ import (
 	"github.com/go-kratos/kratos/v3/middleware/selector"
 	kratoshttp "github.com/go-kratos/kratos/v3/transport/http"
 
-	adminv1 "github.com/yvvlee/kirby/server/api/admin"
-	runtimev1 "github.com/yvvlee/kirby/server/api/runtime"
+	"github.com/yvvlee/kirby/server/api/admin"
+	"github.com/yvvlee/kirby/server/api/runtime"
 	"github.com/yvvlee/kirby/server/internal/health"
 	"github.com/yvvlee/kirby/server/internal/httputil"
 	adminmiddleware "github.com/yvvlee/kirby/server/internal/middleware"
-	errorsv1 "github.com/yvvlee/kirby/server/proto/errors"
+	"github.com/yvvlee/kirby/server/proto/errs"
 )
 
 // NewHTTPServer registers management, setup, runtime, health, and web routes.
@@ -39,8 +39,8 @@ func NewHTTPServer(deps *Dependencies, webHandler http.Handler, probe *health.Pr
 	adminSelector := selector.Server(adminRate, adminAuth).Match(func(_ context.Context, operation string) bool {
 		return strings.HasPrefix(operation, "/kirby.admin.v1.") && !publicManagementOperation(operation)
 	}).Build()
-	authSelector := selector.Server(authRate).Path(adminv1.OperationAuthServiceRegister, adminv1.OperationAuthServiceLogin, adminv1.OperationAuthServiceRefresh, adminv1.OperationSetupServiceCreateInitialAdmin).Build()
-	runtimeHTTPSelector := selector.Server(runtimeRate, adminmiddleware.HTTPAPIKey).Path(runtimev1.OperationApiConfig).Build()
+	authSelector := selector.Server(authRate).Path(admin.OperationAuthServiceRegister, admin.OperationAuthServiceLogin, admin.OperationAuthServiceRefresh, admin.OperationSetupServiceCreateInitialAdmin).Build()
+	runtimeHTTPSelector := selector.Server(runtimeRate, adminmiddleware.HTTPAPIKey).Path(runtime.OperationApiConfig).Build()
 
 	httpServer := kratoshttp.NewServer(
 		kratoshttp.Address(":"+strconv.Itoa(deps.Config.HTTP.Port)),
@@ -58,7 +58,7 @@ func NewHTTPServer(deps *Dependencies, webHandler http.Handler, probe *health.Pr
 }
 
 func notFoundHandler(writer http.ResponseWriter, request *http.Request) {
-	kratoshttp.DefaultErrorEncoder(writer, request, errorsv1.ErrorNotFound("resource not found"))
+	kratoshttp.DefaultErrorEncoder(writer, request, errs.ErrorNotFound("resource not found"))
 }
 
 func methodNotAllowedHandler(writer http.ResponseWriter, request *http.Request) {
@@ -68,14 +68,14 @@ func methodNotAllowedHandler(writer http.ResponseWriter, request *http.Request) 
 
 func publicManagementOperation(operation string) bool {
 	switch operation {
-	case adminv1.OperationSystemSettingsServiceGetRegistrationStatus,
-		adminv1.OperationProjectInvitationServiceGetProjectInvitation,
-		adminv1.OperationAuthServiceLogin,
-		adminv1.OperationAuthServiceRegister,
-		adminv1.OperationAuthServiceRefresh,
-		adminv1.OperationAuthServiceLogout,
-		adminv1.OperationSetupServiceGetSetupStatus,
-		adminv1.OperationSetupServiceCreateInitialAdmin:
+	case admin.OperationSystemSettingsServiceGetRegistrationStatus,
+		admin.OperationProjectInvitationServiceGetProjectInvitation,
+		admin.OperationAuthServiceLogin,
+		admin.OperationAuthServiceRegister,
+		admin.OperationAuthServiceRefresh,
+		admin.OperationAuthServiceLogout,
+		admin.OperationSetupServiceGetSetupStatus,
+		admin.OperationSetupServiceCreateInitialAdmin:
 		return true
 	default:
 		return false
@@ -83,24 +83,24 @@ func publicManagementOperation(operation string) bool {
 }
 
 func registerHTTP(server *kratoshttp.Server, deps *Dependencies) {
-	adminv1.RegisterProjectInvitationServiceHTTPServer(server, deps.ProjectInvitations)
-	adminv1.RegisterAuthServiceHTTPServer(server, deps.Auth)
-	adminv1.RegisterSetupServiceHTTPServer(server, deps.Setup)
-	adminv1.RegisterEnvironmentServiceHTTPServer(server, deps.Environments)
-	adminv1.RegisterEnvironmentPermissionServiceHTTPServer(server, deps.EnvironmentPermissions)
-	adminv1.RegisterUserServiceHTTPServer(server, deps.UsersService)
-	adminv1.RegisterSystemSettingsServiceHTTPServer(server, deps.SystemSettings)
-	adminv1.RegisterProjectMemberServiceHTTPServer(server, deps.ProjectMembers)
-	adminv1.RegisterProjectServiceHTTPServer(server, deps.Projects)
-	adminv1.RegisterConfigServiceHTTPServer(server, deps.Configs)
-	adminv1.RegisterStructureServiceHTTPServer(server, deps.Structures)
-	adminv1.RegisterEnumServiceHTTPServer(server, deps.Enums)
-	adminv1.RegisterSnapshotServiceHTTPServer(server, deps.Snapshots)
-	adminv1.RegisterPublicationServiceHTTPServer(server, deps.Publications)
-	adminv1.RegisterAssetServiceHTTPServer(server, deps.Assets)
-	adminv1.RegisterProjectApiKeyServiceHTTPServer(server, deps.APIKeys)
-	adminv1.RegisterSnapshotTransferServiceHTTPServer(server, deps.Transfers)
-	runtimev1.RegisterApiHTTPServer(server, deps.Runtime)
+	admin.RegisterProjectInvitationServiceHTTPServer(server, deps.ProjectInvitations)
+	admin.RegisterAuthServiceHTTPServer(server, deps.Auth)
+	admin.RegisterSetupServiceHTTPServer(server, deps.Setup)
+	admin.RegisterEnvironmentServiceHTTPServer(server, deps.Environments)
+	admin.RegisterEnvironmentPermissionServiceHTTPServer(server, deps.EnvironmentPermissions)
+	admin.RegisterUserServiceHTTPServer(server, deps.UsersService)
+	admin.RegisterSystemSettingsServiceHTTPServer(server, deps.SystemSettings)
+	admin.RegisterProjectMemberServiceHTTPServer(server, deps.ProjectMembers)
+	admin.RegisterProjectServiceHTTPServer(server, deps.Projects)
+	admin.RegisterConfigServiceHTTPServer(server, deps.Configs)
+	admin.RegisterStructureServiceHTTPServer(server, deps.Structures)
+	admin.RegisterEnumServiceHTTPServer(server, deps.Enums)
+	admin.RegisterSnapshotServiceHTTPServer(server, deps.Snapshots)
+	admin.RegisterPublicationServiceHTTPServer(server, deps.Publications)
+	admin.RegisterAssetServiceHTTPServer(server, deps.Assets)
+	admin.RegisterProjectApiKeyServiceHTTPServer(server, deps.APIKeys)
+	admin.RegisterSnapshotTransferServiceHTTPServer(server, deps.Transfers)
+	runtime.RegisterApiHTTPServer(server, deps.Runtime)
 }
 
 func registerWebRoutes(server *kratoshttp.Server, files http.Handler) {

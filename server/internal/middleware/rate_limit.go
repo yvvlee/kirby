@@ -13,7 +13,7 @@ import (
 
 	"github.com/yvvlee/kirby/server/internal/httputil"
 	"github.com/yvvlee/kirby/server/internal/infra"
-	errorsv1 "github.com/yvvlee/kirby/server/proto/errors"
+	"github.com/yvvlee/kirby/server/proto/errs"
 )
 
 type RateIdentity func(context.Context) string
@@ -23,15 +23,15 @@ func RateLimit(limiter infra.RateLimiter, namespace string, quota infra.RateLimi
 	return func(next kratosmiddleware.Handler) kratosmiddleware.Handler {
 		return func(ctx context.Context, request any) (any, error) {
 			if limiter == nil || namespace == "" || quota.Rate <= 0 || quota.Burst <= 0 || quota.Period <= 0 {
-				return nil, errorsv1.ErrorInternal("rate limiting is unavailable")
+				return nil, errs.ErrorInternal("rate limiting is unavailable")
 			}
 			key := "rate:" + namespace + ":" + digestIdentity(identity(ctx))
 			result, err := limiter.Allow(ctx, key, quota)
 			if err != nil {
-				return nil, errorsv1.ErrorInternal("rate limiting is unavailable")
+				return nil, errs.ErrorInternal("rate limiting is unavailable")
 			}
 			if !result.Allowed {
-				return nil, errorsv1.ErrorTooManyRequests("request rate limit exceeded")
+				return nil, errs.ErrorTooManyRequests("request rate limit exceeded")
 			}
 			return next(ctx, request)
 		}

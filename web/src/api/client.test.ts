@@ -182,4 +182,9 @@ describe('getApiErrorMessage', () => {
 
     expect(getApiErrorMessage(error)).toBe('项目不存在')
   })
+
+  it('configures a default 30s request timeout', () => {
+    const client = createApiClient()
+    expect(client.defaults.timeout).toBe(30_000)
+  })
 })

@@ -15,7 +15,7 @@ tools:
 
 generate:
 	$(GO) tool buf build
-	@find api -type f -name '*.go' -delete
+	@find api proto -type f -name '*.go' -delete
 	$(GO) tool buf generate
 	$(GO) fmt ./api/... ./proto/...
 	$(MAKE) generate-models generate-mocks generate-wire

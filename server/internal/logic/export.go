@@ -9,7 +9,7 @@ import (
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
-	commonv1 "github.com/yvvlee/kirby/server/proto/common"
+	"github.com/yvvlee/kirby/server/proto/common"
 )
 
 type ExportLogic struct {
@@ -37,7 +37,7 @@ func NewExportLogic(
 // Parameters: ctx carries cancellation and transaction state; param carries the caller identity, the source environment, and the snapshot.
 // Returns: the validated source snapshot, or a source-permission, missing-resource, content-validation, or conversion error.
 // Throws: none.
-func (l *ExportLogic) Export(ctx context.Context, param *entity.ExportSnapshotParam) (*commonv1.Snapshot, error) {
+func (l *ExportLogic) Export(ctx context.Context, param *entity.ExportSnapshotParam) (*common.Snapshot, error) {
 	if err := RequireSourceRead(ctx, l.permissions, param.Actor.UserID, param.SourceEnvironmentID); err != nil {
 		return nil, err
 	}

@@ -15,6 +15,7 @@ import { useParams } from 'react-router-dom'
 import { listProjectMembers } from '@/api/project-members'
 import { createEnvironment, updateEnvironment } from '@/api/environments'
 import type { Environment } from '@/api/types'
+import { queryKeys } from '@/app/query-keys'
 import { useAuth } from '@/auth/auth-state'
 import { useEnvironment } from '@/auth/environment-state'
 import ProjectWorkspaceHeader from '@/features/config-center/projects/ProjectWorkspaceHeader'
@@ -37,7 +38,7 @@ export default function EnvironmentsPage() {
   if (!Number.isSafeInteger(projectId) || projectId <= 0)
     throw new Error(t('项目标识无效'))
   const members = useQuery({
-    queryKey: ['project-members', String(projectId)],
+    queryKey: queryKeys.projectMembers(projectId),
     queryFn: () => listProjectMembers(projectId),
   })
   const isOwner = members.data?.list.some(

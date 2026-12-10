@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	adminv1 "github.com/yvvlee/kirby/server/api/admin"
+	"github.com/yvvlee/kirby/server/api/admin"
 	"github.com/yvvlee/kirby/server/internal/entity"
 	"github.com/yvvlee/kirby/server/internal/logic"
 	"github.com/yvvlee/kirby/server/internal/permission"
@@ -30,9 +30,9 @@ func NewImportService(logicLayer *logic.ImportLogic) *ImportService {
 // ImportSnapshot maps the authenticated API request to the application operation.
 //
 // Parameters: ctx carries cancellation and transaction state; request contains the validated request fields.
-// Returns: *adminv1.ImportSnapshotReply on success, or an API error translated from authentication, validation, or application failure.
+// Returns: *admin.ImportSnapshotReply on success, or an API error translated from authentication, validation, or application failure.
 // Throws: none.
-func (s *ImportService) ImportSnapshot(ctx context.Context, request *adminv1.ImportSnapshotRequest) (*adminv1.ImportSnapshotReply, error) {
+func (s *ImportService) ImportSnapshot(ctx context.Context, request *admin.ImportSnapshotRequest) (*admin.ImportSnapshotReply, error) {
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
 		return nil, apiError(err)
@@ -55,7 +55,7 @@ func (s *ImportService) ImportSnapshot(ctx context.Context, request *adminv1.Imp
 	if result == nil || result.Snapshot == nil {
 		return nil, apiError(fmt.Errorf("snapshot import returned no result"))
 	}
-	return &adminv1.ImportSnapshotReply{
+	return &admin.ImportSnapshotReply{
 		Snapshot: result.Snapshot,
 		Replayed: result.Replayed,
 	}, nil

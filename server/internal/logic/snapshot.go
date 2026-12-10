@@ -10,7 +10,7 @@ import (
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
-	commonv1 "github.com/yvvlee/kirby/server/proto/common"
+	"github.com/yvvlee/kirby/server/proto/common"
 )
 
 type SnapshotLogic struct {
@@ -55,7 +55,7 @@ func NewSnapshotLogic(
 // Parameters: ctx carries cancellation and transaction state; param carries the caller identity, scope, and the source project and configuration plus snapshot description and tags.
 // Returns: the created resource; returns permission, schema-validation, or transactional write failures.
 // Throws: none.
-func (l *SnapshotLogic) Create(ctx context.Context, param *entity.CreateSnapshotParam) (*commonv1.Snapshot, error) {
+func (l *SnapshotLogic) Create(ctx context.Context, param *entity.CreateSnapshotParam) (*common.Snapshot, error) {
 	actor, environmentID := param.Actor, param.EnvironmentID
 	if err := l.permissions.Require(ctx, actor.UserID, environmentID, permission.SnapshotWrite, permission.ConfigRead, permission.StructureRead, permission.EnumRead); err != nil {
 		return nil, err
@@ -65,10 +65,10 @@ func (l *SnapshotLogic) Create(ctx context.Context, param *entity.CreateSnapshot
 	}
 	tags := param.Tags
 	if tags == nil {
-		tags = []commonv1.Snapshot_Tag{}
+		tags = []common.Snapshot_Tag{}
 	}
 	item := &model.Snapshot{
-		Status:      commonv1.Snapshot_UNRELEASED,
+		Status:      common.Snapshot_UNRELEASED,
 		IsUsing:     false,
 		ProjectID:   param.ProjectID,
 		ConfigID:    param.ConfigID,
@@ -173,7 +173,7 @@ func (l *SnapshotLogic) Delete(ctx context.Context, actor permission.Actor, envi
 		if locked.IsUsing {
 			return entity.Conflict("current snapshot cannot be deleted")
 		}
-		if locked.Status == commonv1.Snapshot_RELEASED {
+		if locked.Status == common.Snapshot_RELEASED {
 			return entity.Conflict("released snapshot cannot be deleted")
 		}
 		if err := deleteModel("snapshot", l.snapshots.Delete, txctx, snapshotID); err != nil {
@@ -189,7 +189,7 @@ func (l *SnapshotLogic) Delete(ctx context.Context, actor permission.Actor, envi
 // Parameters: ctx carries cancellation and transaction state; actor identifies the authenticated caller; environmentID selects the authorized environment; snapshotID selects the snapshot.
 // Returns: the authorized snapshot, or a permission, missing-resource, or conversion error.
 // Throws: none.
-func (l *SnapshotLogic) Get(ctx context.Context, actor permission.Actor, environmentID, snapshotID int64) (*commonv1.Snapshot, error) {
+func (l *SnapshotLogic) Get(ctx context.Context, actor permission.Actor, environmentID, snapshotID int64) (*common.Snapshot, error) {
 	if err := l.permissions.Require(ctx, actor.UserID, environmentID, permission.SnapshotRead); err != nil {
 		return nil, err
 	}
@@ -208,7 +208,7 @@ func (l *SnapshotLogic) Get(ctx context.Context, actor permission.Actor, environ
 // Parameters: ctx carries cancellation and transaction state; param selects the authorized environment, configuration, and snapshot.
 // Returns: the selected snapshot after saving the draft and restoring its configuration; all writes roll back together on failure.
 // Throws: none.
-func (l *SnapshotLogic) Load(ctx context.Context, param *entity.LoadSnapshotParam) (*commonv1.Snapshot, error) {
+func (l *SnapshotLogic) Load(ctx context.Context, param *entity.LoadSnapshotParam) (*common.Snapshot, error) {
 	actor, environmentID, configID, snapshotID := param.Actor, param.EnvironmentID, param.ConfigID, param.SnapshotID
 	if err := l.permissions.Require(ctx, actor.UserID, environmentID,
 		permission.SnapshotWrite, permission.ConfigWrite, permission.StructureWrite, permission.EnumWrite,
@@ -300,14 +300,14 @@ func (l *SnapshotLogic) autoSave(
 		return nil
 	}
 	saved := &model.Snapshot{
-		Status:      commonv1.Snapshot_UNRELEASED,
+		Status:      common.Snapshot_UNRELEASED,
 		IsUsing:     false,
 		ProjectID:   current.ProjectID,
 		ConfigID:    current.ID,
 		ConfigKey:   current.Key,
 		Description: "AutoSave-" + time.Now().UTC().Format("20060102T150405.000000000Z"),
 		Content:     content,
-		Tags:        []commonv1.Snapshot_Tag{},
+		Tags:        []common.Snapshot_Tag{},
 		Meta: model.Meta{
 			CreatedBy: actor.UserID,
 			UpdatedBy: actor.UserID,
@@ -359,7 +359,7 @@ func (l *SnapshotLogic) restoreConfig(
 // Parameters: ctx carries cancellation and transaction state; actor identifies the authenticated caller; environmentID selects the authorized environment; configID selects the configuration.
 // Returns: the current authorized snapshot, or a permission, missing-resource, or conversion error.
 // Throws: none.
-func (l *SnapshotLogic) Current(ctx context.Context, actor permission.Actor, environmentID, configID int64) (*commonv1.Snapshot, error) {
+func (l *SnapshotLogic) Current(ctx context.Context, actor permission.Actor, environmentID, configID int64) (*common.Snapshot, error) {
 	if err := l.permissions.Require(ctx, actor.UserID, environmentID, permission.SnapshotRead); err != nil {
 		return nil, err
 	}
@@ -378,7 +378,7 @@ func (l *SnapshotLogic) Current(ctx context.Context, actor permission.Actor, env
 // Parameters: ctx carries cancellation and transaction state; actor identifies the authenticated caller; environmentID selects the authorized environment; configID selects the configuration.
 // Returns: the published authorized snapshot, or a permission, missing-resource, or conversion error.
 // Throws: none.
-func (l *SnapshotLogic) Released(ctx context.Context, actor permission.Actor, environmentID, configID int64) (*commonv1.Snapshot, error) {
+func (l *SnapshotLogic) Released(ctx context.Context, actor permission.Actor, environmentID, configID int64) (*common.Snapshot, error) {
 	if err := l.permissions.Require(ctx, actor.UserID, environmentID, permission.SnapshotRead); err != nil {
 		return nil, err
 	}
@@ -397,37 +397,37 @@ func (l *SnapshotLogic) Released(ctx context.Context, actor permission.Actor, en
 // Parameters: ctx carries cancellation and transaction state; param carries the caller identity, scope, and the project, configuration, and requested page.
 // Returns: the authorized records, or a permission, repository, or conversion error.
 // Throws: none.
-func (l *SnapshotLogic) List(ctx context.Context, param *entity.ListSnapshotParam) (repository.PageResult[*commonv1.SimpleSnapshot], error) {
+func (l *SnapshotLogic) List(ctx context.Context, param *entity.ListSnapshotParam) (repository.PageResult[*common.SimpleSnapshot], error) {
 	environmentID := param.EnvironmentID
 	if err := l.permissions.Require(ctx, param.Actor.UserID, environmentID, permission.SnapshotRead); err != nil {
-		return repository.PageResult[*commonv1.SimpleSnapshot]{}, err
+		return repository.PageResult[*common.SimpleSnapshot]{}, err
 	}
 	config, err := l.configs.FindByID(ctx, environmentID, param.ConfigID)
 	if err != nil {
-		return repository.PageResult[*commonv1.SimpleSnapshot]{}, err
+		return repository.PageResult[*common.SimpleSnapshot]{}, err
 	}
 	if config == nil {
-		return repository.PageResult[*commonv1.SimpleSnapshot]{}, repository.Missing("config")
+		return repository.PageResult[*common.SimpleSnapshot]{}, repository.Missing("config")
 	}
 	if config.ProjectID != param.ProjectID {
-		return repository.PageResult[*commonv1.SimpleSnapshot]{}, repository.Missing("config")
+		return repository.PageResult[*common.SimpleSnapshot]{}, repository.Missing("config")
 	}
 	page, err := l.snapshots.List(ctx, environmentID, repository.SnapshotFilter{
 		ProjectID: param.ProjectID,
 		ConfigID:  param.ConfigID,
 	}, param.Page)
 	if err != nil {
-		return repository.PageResult[*commonv1.SimpleSnapshot]{}, err
+		return repository.PageResult[*common.SimpleSnapshot]{}, err
 	}
-	items := make([]*commonv1.SimpleSnapshot, 0, len(page.Items))
+	items := make([]*common.SimpleSnapshot, 0, len(page.Items))
 	for index := range page.Items {
 		converted, err := converter.SimpleSnapshotToProto(&page.Items[index])
 		if err != nil {
-			return repository.PageResult[*commonv1.SimpleSnapshot]{}, err
+			return repository.PageResult[*common.SimpleSnapshot]{}, err
 		}
 		items = append(items, converted)
 	}
-	return repository.PageResult[*commonv1.SimpleSnapshot]{
+	return repository.PageResult[*common.SimpleSnapshot]{
 		Items: items,
 		Total: page.Total,
 		Page:  page.Page,
@@ -443,7 +443,7 @@ func (l *SnapshotLogic) lockedPreview(ctx context.Context, environmentID, config
 	return buildPreview(config, structures, enums)
 }
 
-func buildPreview(config *model.Config, structures []*commonv1.Structure, enums []*commonv1.ConfigEnum) (*entity.ConfigSnapshot, error) {
+func buildPreview(config *model.Config, structures []*common.Structure, enums []*common.ConfigEnum) (*entity.ConfigSnapshot, error) {
 	schema, err := entity.NewSchema(structures, enums)
 	if err != nil {
 		return nil, err
@@ -470,7 +470,7 @@ func buildPreview(config *model.Config, structures []*commonv1.Structure, enums 
 func (l *SnapshotLogic) lockedResources(
 	ctx context.Context,
 	environmentID, configID int64,
-) (*model.Config, []*commonv1.Structure, []*commonv1.ConfigEnum, error) {
+) (*model.Config, []*common.Structure, []*common.ConfigEnum, error) {
 	resources := configResources{
 		configs:    l.configs,
 		structures: l.structures,
@@ -503,12 +503,12 @@ func validateSnapshotContent(content *entity.ConfigSnapshot, current *model.Conf
 	return schema.ValidateConfig(content.Config)
 }
 
-func snapshotStructures(items []*commonv1.Structure, configID, actorID int64) []*model.Structure {
+func snapshotStructures(items []*common.Structure, configID, actorID int64) []*model.Structure {
 	result := make([]*model.Structure, 0, len(items))
 	for _, item := range items {
 		fields := item.Fields
 		if fields == nil {
-			fields = []*commonv1.Field{}
+			fields = []*common.Field{}
 		}
 		result = append(result, &model.Structure{
 			ConfigID:    configID,
@@ -525,12 +525,12 @@ func snapshotStructures(items []*commonv1.Structure, configID, actorID int64) []
 	return result
 }
 
-func snapshotEnums(items []*commonv1.ConfigEnum, configID, actorID int64) []*model.ConfigEnum {
+func snapshotEnums(items []*common.ConfigEnum, configID, actorID int64) []*model.ConfigEnum {
 	result := make([]*model.ConfigEnum, 0, len(items))
 	for _, item := range items {
 		values := item.Values
 		if values == nil {
-			values = []*commonv1.SelectOption{}
+			values = []*common.SelectOption{}
 		}
 		result = append(result, &model.ConfigEnum{
 			ConfigID:    configID,
@@ -547,10 +547,10 @@ func snapshotEnums(items []*commonv1.ConfigEnum, configID, actorID int64) []*mod
 	return result
 }
 
-func validateTags(tags []commonv1.Snapshot_Tag) error {
-	seen := make(map[commonv1.Snapshot_Tag]struct{}, len(tags))
+func validateTags(tags []common.Snapshot_Tag) error {
+	seen := make(map[common.Snapshot_Tag]struct{}, len(tags))
 	for _, tag := range tags {
-		if tag < commonv1.Snapshot_RELEASE || tag > commonv1.Snapshot_REUSE {
+		if tag < common.Snapshot_RELEASE || tag > common.Snapshot_REUSE {
 			return entity.Invalid("invalid snapshot tag")
 		}
 		if _, duplicate := seen[tag]; duplicate {

@@ -15,7 +15,7 @@ import (
 	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
-	errorsv1 "github.com/yvvlee/kirby/server/proto/errors"
+	"github.com/yvvlee/kirby/server/proto/errs"
 )
 
 const (
@@ -24,15 +24,15 @@ const (
 )
 
 var (
-	ErrInvalidInput    = errorsv1.ErrorInvalidParam("asset request is invalid")
-	ErrForbidden       = errorsv1.ErrorForbidden("asset operation is not permitted")
-	ErrProjectNotFound = errorsv1.ErrorResourceNotFound("project not found in environment").WithMetadata(map[string]string{
+	ErrInvalidInput    = errs.ErrorInvalidParam("asset request is invalid")
+	ErrForbidden       = errs.ErrorForbidden("asset operation is not permitted")
+	ErrProjectNotFound = errs.ErrorResourceNotFound("project not found in environment").WithMetadata(map[string]string{
 		"resource": "project",
 	})
-	ErrAssetNotFound  = errorsv1.ErrorAssetNotFound("asset not found")
-	ErrAssetConflict  = errorsv1.ErrorAssetAlreadyPublished("asset already published")
-	ErrAssetIntegrity = errorsv1.ErrorAssetIntegrityFailed("uploaded asset failed integrity validation")
-	ErrDependency     = errorsv1.ErrorAssetStorageUnavailable("asset storage unavailable")
+	ErrAssetNotFound  = errs.ErrorAssetNotFound("asset not found")
+	ErrAssetConflict  = errs.ErrorAssetAlreadyPublished("asset already published")
+	ErrAssetIntegrity = errs.ErrorAssetIntegrityFailed("uploaded asset failed integrity validation")
+	ErrDependency     = errs.ErrorAssetStorageUnavailable("asset storage unavailable")
 )
 
 // Policy controls accepted extensions, MIME types, and size.

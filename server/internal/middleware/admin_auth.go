@@ -11,7 +11,7 @@ import (
 	authjwt "github.com/yvvlee/kirby/server/internal/auth/jwt"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/repository"
-	errorsv1 "github.com/yvvlee/kirby/server/proto/errors"
+	"github.com/yvvlee/kirby/server/proto/errs"
 )
 
 type principalKey struct{}
@@ -52,32 +52,32 @@ func AdminAuth(tokens AccessTokenVerifier, users AuthenticatedUserReader) kratos
 		return func(ctx context.Context, request any) (any, error) {
 			serverTransport, ok := transport.FromServerContext(ctx)
 			if !ok {
-				return nil, errorsv1.ErrorAuthFailed("authentication failed")
+				return nil, errs.ErrorAuthFailed("authentication failed")
 			}
 			parts := strings.Fields(serverTransport.RequestHeader().Get("Authorization"))
 			if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
-				return nil, errorsv1.ErrorAuthFailed("authentication failed")
+				return nil, errs.ErrorAuthFailed("authentication failed")
 			}
 			claims, err := tokens.Verify(parts[1])
 			if err != nil {
-				return nil, errorsv1.ErrorAuthFailed("authentication failed")
+				return nil, errs.ErrorAuthFailed("authentication failed")
 			}
 			userID, err := claims.UserID()
 			if err != nil {
-				return nil, errorsv1.ErrorAuthFailed("authentication failed")
+				return nil, errs.ErrorAuthFailed("authentication failed")
 			}
 			user, err := users.Get(ctx, userID)
 			if err != nil {
 				if errors.Is(err, repository.ErrUserNotFound) {
-					return nil, errorsv1.ErrorAuthFailed("authentication failed")
+					return nil, errs.ErrorAuthFailed("authentication failed")
 				}
-				return nil, errorsv1.ErrorInternal("authentication is unavailable")
+				return nil, errs.ErrorInternal("authentication is unavailable")
 			}
 			if user == nil || !user.Enabled {
-				return nil, errorsv1.ErrorAuthFailed("authentication failed")
+				return nil, errs.ErrorAuthFailed("authentication failed")
 			}
 			if user.MustChangePassword && serverTransport.Operation() != "/kirby.admin.v1.UserService/UpdateUserPassword" {
-				return nil, errorsv1.ErrorPasswordChangeRequired("password change required")
+				return nil, errs.ErrorPasswordChangeRequired("password change required")
 			}
 			ctx = context.WithValue(ctx, principalKey{}, Principal{
 				UserID:    userID,

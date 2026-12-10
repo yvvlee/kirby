@@ -14,7 +14,7 @@ import (
 
 	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/model"
-	commonv1 "github.com/yvvlee/kirby/server/proto/common"
+	"github.com/yvvlee/kirby/server/proto/common"
 )
 
 // Real dialects catch joined scopes, nullable writes, RETURNING, and row-count
@@ -142,7 +142,7 @@ func newLormIntegrationFixture(t *testing.T, ctx context.Context, engine *lorm.E
 		Key:         "settings",
 		Description: "initial description",
 		IsArray:     true,
-		Type:        &commonv1.Field_Type{Kind: &commonv1.Field_Type_BaseType{BaseType: commonv1.Field_STRING}},
+		Type:        &common.Field_Type{Kind: &common.Field_Type_BaseType{BaseType: common.Field_STRING}},
 		Value:       "initial value",
 	}
 	fixture.config.EnvironmentID = fixture.environment.ID
@@ -231,7 +231,7 @@ func verifyLormConfig(f *lormIntegrationFixture) {
 	require.NoError(f.t, err)
 	require.Nil(f.t, missing2)
 	update := *f.config
-	update.Type = &commonv1.Field_Type{Kind: &commonv1.Field_Type_BaseType{BaseType: commonv1.Field_STRING}}
+	update.Type = &common.Field_Type{Kind: &common.Field_Type_BaseType{BaseType: common.Field_STRING}}
 	update.Description = ""
 	update.IsArray = false
 	stale := update
@@ -261,7 +261,7 @@ func verifyLormConfig(f *lormIntegrationFixture) {
 		EnvironmentID: f.environment.ID,
 		ProjectID:     f.project.ID,
 		Key:           f.config.Key,
-		Type:          &commonv1.Field_Type{Kind: &commonv1.Field_Type_BaseType{BaseType: commonv1.Field_STRING}},
+		Type:          &common.Field_Type{Kind: &common.Field_Type_BaseType{BaseType: common.Field_STRING}},
 	}
 	_, err = repository.Insert(f.ctx, replacement)
 	require.NoError(f.t, err)
@@ -286,7 +286,7 @@ func (f *lormIntegrationFixture) createStructure() *model.Structure {
 		Key:         "structure",
 		Name:        "Structure",
 		Description: "initial description",
-		Fields: []*commonv1.Field{
+		Fields: []*common.Field{
 			{
 				Key:  "field",
 				Name: "field",
@@ -304,7 +304,7 @@ func verifyLormStructure(f *lormIntegrationFixture) {
 	item := f.createStructure()
 	item.Name = ""
 	item.Description = ""
-	item.Fields = []*commonv1.Field{}
+	item.Fields = []*common.Field{}
 	_, err := repository.Update(f.ctx, item)
 	require.NoError(f.t, err)
 	updated, err := repository.Get(f.ctx, item.ID)
@@ -321,7 +321,7 @@ func verifyLormStructure(f *lormIntegrationFixture) {
 	replacement := &model.Structure{
 		ConfigID: f.config.ID,
 		Key:      item.Key,
-		Fields:   []*commonv1.Field{},
+		Fields:   []*common.Field{},
 	}
 	_, err = repository.Insert(f.ctx, replacement)
 	require.NoError(f.t, err)
@@ -344,7 +344,7 @@ func (f *lormIntegrationFixture) createEnum() *model.ConfigEnum {
 		Key:         "enum",
 		Name:        "Enum",
 		Description: "initial description",
-		Values: []*commonv1.SelectOption{
+		Values: []*common.SelectOption{
 			{
 				Label: "initial",
 				Value: "INITIAL",
@@ -362,7 +362,7 @@ func verifyLormEnum(f *lormIntegrationFixture) {
 	item := f.createEnum()
 	item.Name = ""
 	item.Description = ""
-	item.Values = []*commonv1.SelectOption{}
+	item.Values = []*common.SelectOption{}
 	_, err := repository.Update(f.ctx, item)
 	require.NoError(f.t, err)
 	updated, err := repository.Get(f.ctx, item.ID)
@@ -379,7 +379,7 @@ func verifyLormEnum(f *lormIntegrationFixture) {
 	replacement := &model.ConfigEnum{
 		ConfigID: f.config.ID,
 		Key:      item.Key,
-		Values:   []*commonv1.SelectOption{},
+		Values:   []*common.SelectOption{},
 	}
 	_, err = repository.Insert(f.ctx, replacement)
 	require.NoError(f.t, err)
@@ -398,12 +398,12 @@ func verifyLormEnum(f *lormIntegrationFixture) {
 
 func (f *lormIntegrationFixture) createSnapshot() *model.Snapshot {
 	item := &model.Snapshot{
-		Status:    commonv1.Snapshot_UNRELEASED,
+		Status:    common.Snapshot_UNRELEASED,
 		ProjectID: f.project.ID,
 		ConfigID:  f.config.ID,
 		ConfigKey: f.config.Key,
 		Content:   "{}",
-		Tags:      []commonv1.Snapshot_Tag{},
+		Tags:      []common.Snapshot_Tag{},
 	}
 	_, err := NewSnapshotRepository(f.storage).Insert(f.ctx, item)
 	require.NoError(f.t, err)
@@ -456,7 +456,7 @@ func verifyLormPublicationTimes(f *lormIntegrationFixture, snapshot *model.Snaps
 	snapshots := NewSnapshotRepository(f.storage)
 	changedAt := time.Now().UTC()
 	oldVersion := snapshot.Version
-	snapshot.Status = commonv1.Snapshot_RELEASED
+	snapshot.Status = common.Snapshot_RELEASED
 	snapshot.PublishedAt = &changedAt
 	_, err := snapshots.Update(f.ctx, snapshot)
 	require.NoError(f.t, err)
@@ -464,7 +464,7 @@ func verifyLormPublicationTimes(f *lormIntegrationFixture, snapshot *model.Snaps
 	require.NoError(f.t, err)
 	require.WithinDuration(f.t, changedAt, *released.PublishedAt, time.Microsecond)
 	require.Equal(f.t, oldVersion+1, released.Version)
-	released.Status = commonv1.Snapshot_UNRELEASED
+	released.Status = common.Snapshot_UNRELEASED
 	released.PublishedAt = nil
 	released.PublishedBy = nil
 	_, err = snapshots.Update(f.ctx, released)
@@ -617,7 +617,7 @@ func verifyLormSiblingEnvironment(f *lormIntegrationFixture) {
 		ProjectID:     f.project.ID,
 		Key:           f.config.Key,
 		Value:         "sibling value",
-		Type:          &commonv1.Field_Type{},
+		Type:          &common.Field_Type{},
 	}
 	_, err = configs.Insert(f.ctx, other)
 	require.NoError(f.t, err)

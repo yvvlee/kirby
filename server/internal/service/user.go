@@ -6,21 +6,21 @@ import (
 
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	adminv1 "github.com/yvvlee/kirby/server/api/admin"
+	"github.com/yvvlee/kirby/server/api/admin"
 	"github.com/yvvlee/kirby/server/internal/auth/passwordpolicy"
 	"github.com/yvvlee/kirby/server/internal/entity"
 	"github.com/yvvlee/kirby/server/internal/logic"
 	"github.com/yvvlee/kirby/server/internal/permission"
-	commonv1 "github.com/yvvlee/kirby/server/proto/common"
-	errorsv1 "github.com/yvvlee/kirby/server/proto/errors"
+	"github.com/yvvlee/kirby/server/proto/common"
+	"github.com/yvvlee/kirby/server/proto/errs"
 )
 
 type userLogic interface {
-	List(ctx context.Context, actor permission.Actor) ([]*commonv1.User, error)
-	Create(ctx context.Context, param *entity.UserCreateParam) (*commonv1.User, error)
-	Update(ctx context.Context, param *entity.UserUpdateParam) (*commonv1.User, error)
+	List(ctx context.Context, actor permission.Actor) ([]*common.User, error)
+	Create(ctx context.Context, param *entity.UserCreateParam) (*common.User, error)
+	Update(ctx context.Context, param *entity.UserUpdateParam) (*common.User, error)
 	UpdatePassword(ctx context.Context, actor permission.Actor, userID int64, plainPassword string) error
-	UpdateStatus(ctx context.Context, param *entity.UpdateUserStatusParam) (*commonv1.User, error)
+	UpdateStatus(ctx context.Context, param *entity.UpdateUserStatusParam) (*common.User, error)
 }
 
 type UserService struct{ userLogic userLogic }
@@ -34,14 +34,14 @@ func NewUserService(logicLayer *logic.UserLogic) *UserService {
 	return &UserService{userLogic: logicLayer}
 }
 
-var _ adminv1.UserServiceHTTPServer = (*UserService)(nil)
+var _ admin.UserServiceHTTPServer = (*UserService)(nil)
 
 // ListUsers requires an authenticated actor before returning public account metadata.
 //
 // Parameters: ctx carries the authenticated transport; the request body is empty.
 // Returns: the public response, or a sanitized authorization, conflict, conversion, or persistence error.
 // Throws: none; failures are returned as errors.
-func (s *UserService) ListUsers(ctx context.Context, _ *emptypb.Empty) (*adminv1.ListUsersReply, error) {
+func (s *UserService) ListUsers(ctx context.Context, _ *emptypb.Empty) (*admin.ListUsersReply, error) {
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
 		return nil, apiError(err)
@@ -50,7 +50,7 @@ func (s *UserService) ListUsers(ctx context.Context, _ *emptypb.Empty) (*adminv1
 	if err != nil {
 		return nil, apiError(err)
 	}
-	return &adminv1.ListUsersReply{List: items}, nil
+	return &admin.ListUsersReply{List: items}, nil
 }
 
 // CreateUser converts account-creation input into a password-safe business request.
@@ -58,9 +58,9 @@ func (s *UserService) ListUsers(ctx context.Context, _ *emptypb.Empty) (*adminv1
 // Parameters: ctx carries the authenticated transport; request identifies the resource scope and requested fields.
 // Returns: the public response, or a sanitized authorization, conflict, conversion, or persistence error.
 // Throws: none; failures are returned as errors.
-func (s *UserService) CreateUser(ctx context.Context, request *adminv1.CreateUserRequest) (*adminv1.UserReply, error) {
+func (s *UserService) CreateUser(ctx context.Context, request *admin.CreateUserRequest) (*admin.UserReply, error) {
 	if err := passwordpolicy.Validate(request.Password); err != nil {
-		return nil, errorsv1.ErrorPasswordPolicyViolation("%s", err.Error())
+		return nil, errs.ErrorPasswordPolicyViolation("%s", err.Error())
 	}
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
@@ -77,7 +77,7 @@ func (s *UserService) CreateUser(ctx context.Context, request *adminv1.CreateUse
 	if err != nil {
 		return nil, apiError(err)
 	}
-	return &adminv1.UserReply{User: created}, nil
+	return &admin.UserReply{User: created}, nil
 }
 
 // UpdateUser preserves the expected version when forwarding an account edit.
@@ -85,7 +85,7 @@ func (s *UserService) CreateUser(ctx context.Context, request *adminv1.CreateUse
 // Parameters: ctx carries the authenticated transport; request identifies the resource scope and requested fields.
 // Returns: the public response, or a sanitized authorization, conflict, conversion, or persistence error.
 // Throws: none; failures are returned as errors.
-func (s *UserService) UpdateUser(ctx context.Context, request *adminv1.UpdateUserRequest) (*adminv1.UserReply, error) {
+func (s *UserService) UpdateUser(ctx context.Context, request *admin.UpdateUserRequest) (*admin.UserReply, error) {
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
 		return nil, apiError(err)
@@ -100,7 +100,7 @@ func (s *UserService) UpdateUser(ctx context.Context, request *adminv1.UpdateUse
 	if err != nil {
 		return nil, apiError(err)
 	}
-	return &adminv1.UserReply{User: updated}, nil
+	return &admin.UserReply{User: updated}, nil
 }
 
 // UpdateUserPassword forwards password changes without returning password material.
@@ -108,9 +108,9 @@ func (s *UserService) UpdateUser(ctx context.Context, request *adminv1.UpdateUse
 // Parameters: ctx carries the authenticated transport; request identifies the resource scope and requested fields.
 // Returns: an empty success response, or a sanitized authorization, conflict, conversion, or persistence error.
 // Throws: none; failures are returned as errors.
-func (s *UserService) UpdateUserPassword(ctx context.Context, request *adminv1.UpdateUserPasswordRequest) (*emptypb.Empty, error) {
+func (s *UserService) UpdateUserPassword(ctx context.Context, request *admin.UpdateUserPasswordRequest) (*emptypb.Empty, error) {
 	if err := passwordpolicy.Validate(request.Password); err != nil {
-		return nil, errorsv1.ErrorPasswordPolicyViolation("%s", err.Error())
+		return nil, errs.ErrorPasswordPolicyViolation("%s", err.Error())
 	}
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
@@ -127,7 +127,7 @@ func (s *UserService) UpdateUserPassword(ctx context.Context, request *adminv1.U
 // Parameters: ctx carries the authenticated transport; request identifies the resource scope and requested fields.
 // Returns: the public response, or a sanitized authorization, conflict, conversion, or persistence error.
 // Throws: none; failures are returned as errors.
-func (s *UserService) UpdateUserStatus(ctx context.Context, request *adminv1.UpdateUserStatusRequest) (*adminv1.UserReply, error) {
+func (s *UserService) UpdateUserStatus(ctx context.Context, request *admin.UpdateUserStatusRequest) (*admin.UserReply, error) {
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
 		return nil, apiError(err)
@@ -141,5 +141,5 @@ func (s *UserService) UpdateUserStatus(ctx context.Context, request *adminv1.Upd
 	if err != nil {
 		return nil, apiError(err)
 	}
-	return &adminv1.UserReply{User: updated}, nil
+	return &admin.UserReply{User: updated}, nil
 }

@@ -6,13 +6,13 @@ import (
 	"github.com/go-sql-driver/mysql"
 	"github.com/jackc/pgx/v5/pgconn"
 
-	errorsv1 "github.com/yvvlee/kirby/server/proto/errors"
+	"github.com/yvvlee/kirby/server/proto/errs"
 )
 
-var ErrKeyConflict = errorsv1.ErrorResourceKeyConflict("resource key conflict")
+var ErrKeyConflict = errs.ErrorResourceKeyConflict("resource key conflict")
 
 func keyConflict(resource string) error {
-	return errorsv1.ErrorResourceKeyConflict("%s key conflict", resource).WithMetadata(map[string]string{
+	return errs.ErrorResourceKeyConflict("%s key conflict", resource).WithMetadata(map[string]string{
 		"resource": resource,
 	})
 }

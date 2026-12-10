@@ -11,11 +11,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	adminv1 "github.com/yvvlee/kirby/server/api/admin"
+	"github.com/yvvlee/kirby/server/api/admin"
 	"github.com/yvvlee/kirby/server/internal/entity"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
-	errorsv1 "github.com/yvvlee/kirby/server/proto/errors"
+	"github.com/yvvlee/kirby/server/proto/errs"
 )
 
 func TestAPIErrorMapping(t *testing.T) {
@@ -32,56 +32,56 @@ func TestAPIErrorMapping(t *testing.T) {
 			name:     "entity invalid",
 			err:      entity.Invalid("bad field"),
 			wantCode: http.StatusBadRequest,
-			match:    errorsv1.IsInvalidConfigData,
+			match:    errs.IsInvalidConfigData,
 		},
 		{
 			name:     "entity conflict",
 			err:      entity.Conflict("duplicate"),
 			wantCode: http.StatusConflict,
-			match:    errorsv1.IsConfigStateConflict,
+			match:    errs.IsConfigStateConflict,
 		},
 		{
 			name:     "repository key conflict",
 			err:      repository.ErrKeyConflict,
 			wantCode: http.StatusConflict,
-			match:    errorsv1.IsResourceKeyConflict,
+			match:    errs.IsResourceKeyConflict,
 		},
 		{
 			name:     "permission forbidden",
 			err:      permission.ErrForbidden,
 			wantCode: http.StatusForbidden,
-			match:    errorsv1.IsForbidden,
+			match:    errs.IsForbidden,
 		},
 		{
 			name:         "repository not found with metadata",
 			err:          repository.Missing("project"),
 			wantCode:     http.StatusNotFound,
 			wantMetadata: map[string]string{"resource": "project"},
-			match:        errorsv1.IsResourceNotFound,
+			match:        errs.IsResourceNotFound,
 		},
 		{
 			name:     "repository invalid argument",
 			err:      repository.ErrInvalidArgument,
 			wantCode: http.StatusBadRequest,
-			match:    errorsv1.IsInvalidParam,
+			match:    errs.IsInvalidParam,
 		},
 		{
 			name:     "repository last system admin",
 			err:      repository.ErrLastSystemAdmin,
 			wantCode: http.StatusConflict,
-			match:    errorsv1.IsLastSystemAdmin,
+			match:    errs.IsLastSystemAdmin,
 		},
 		{
 			name:     "database error sanitized",
 			err:      fmt.Errorf("%w: secret SQL details", repository.ErrDatabase),
 			wantCode: http.StatusInternalServerError,
-			match:    errorsv1.IsDatabaseError,
+			match:    errs.IsDatabaseError,
 		},
 		{
 			name:     "unknown internal error",
 			err:      errors.New("unexpected failure"),
 			wantCode: http.StatusInternalServerError,
-			match:    errorsv1.IsInternal,
+			match:    errs.IsInternal,
 		},
 	}
 
@@ -102,10 +102,10 @@ func TestAPIErrorMapping(t *testing.T) {
 
 func TestEnvironmentPermissionServiceRejectsNilRole(t *testing.T) {
 	svc := &EnvironmentPermissionService{}
-	_, err := svc.UpdateEnvironmentPermissionMatrix(context.Background(), &adminv1.UpdateEnvironmentPermissionMatrixRequest{
+	_, err := svc.UpdateEnvironmentPermissionMatrix(context.Background(), &admin.UpdateEnvironmentPermissionMatrixRequest{
 		EnvironmentID: 1,
-		Roles:         []*adminv1.EnvironmentPermissionRole{nil},
+		Roles:         []*admin.EnvironmentPermissionRole{nil},
 	})
 	require.Error(t, err)
-	assert.True(t, errorsv1.IsInvalidParam(err))
+	assert.True(t, errs.IsInvalidParam(err))
 }

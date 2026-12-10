@@ -9,12 +9,12 @@ import (
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
-	commonv1 "github.com/yvvlee/kirby/server/proto/common"
+	"github.com/yvvlee/kirby/server/proto/common"
 )
 
 // ProjectMemberItem pairs a member user with their project role.
 type ProjectMemberItem struct {
-	User *commonv1.User
+	User *common.User
 	Role string
 }
 
@@ -254,7 +254,7 @@ func (l *ProjectMemberLogic) Remove(ctx context.Context, actor permission.Actor,
 }
 
 // SearchUsers searches enabled users eligible to be added to a project.
-func (l *ProjectMemberLogic) SearchUsers(ctx context.Context, actor permission.Actor, projectID int64, keyword string) ([]*commonv1.User, error) {
+func (l *ProjectMemberLogic) SearchUsers(ctx context.Context, actor permission.Actor, projectID int64, keyword string) ([]*common.User, error) {
 	role, err := l.actorRole(ctx, actor, projectID)
 	if err != nil {
 		return nil, err
@@ -266,7 +266,7 @@ func (l *ProjectMemberLogic) SearchUsers(ctx context.Context, actor permission.A
 	if err != nil {
 		return nil, err
 	}
-	result := make([]*commonv1.User, 0)
+	result := make([]*common.User, 0)
 	for index := range users {
 		user := &users[index]
 		if !user.Enabled || !strings.Contains(strings.ToLower(user.Username+" "+user.Email+" "+user.Nickname), strings.ToLower(keyword)) {

@@ -5,10 +5,10 @@ import (
 
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	adminv1 "github.com/yvvlee/kirby/server/api/admin"
+	"github.com/yvvlee/kirby/server/api/admin"
 	"github.com/yvvlee/kirby/server/internal/logic"
 	"github.com/yvvlee/kirby/server/internal/permission"
-	commonv1 "github.com/yvvlee/kirby/server/proto/common"
+	"github.com/yvvlee/kirby/server/proto/common"
 )
 
 type projectMemberLogic interface {
@@ -16,7 +16,7 @@ type projectMemberLogic interface {
 	Add(ctx context.Context, actor permission.Actor, projectID, userID int64, role string) (*logic.ProjectMemberItem, error)
 	UpdateRole(ctx context.Context, actor permission.Actor, projectID, userID int64, role string) (*logic.ProjectMemberItem, error)
 	Remove(ctx context.Context, actor permission.Actor, projectID, userID int64) error
-	SearchUsers(ctx context.Context, actor permission.Actor, projectID int64, keyword string) ([]*commonv1.User, error)
+	SearchUsers(ctx context.Context, actor permission.Actor, projectID int64, keyword string) ([]*common.User, error)
 }
 
 // ProjectMemberService adapts project membership logic to HTTP handlers.
@@ -24,7 +24,7 @@ type ProjectMemberService struct {
 	logic projectMemberLogic
 }
 
-var _ adminv1.ProjectMemberServiceHTTPServer = (*ProjectMemberService)(nil)
+var _ admin.ProjectMemberServiceHTTPServer = (*ProjectMemberService)(nil)
 
 // NewProjectMemberService constructs ProjectMemberService.
 func NewProjectMemberService(l *logic.ProjectMemberLogic) *ProjectMemberService {
@@ -32,7 +32,7 @@ func NewProjectMemberService(l *logic.ProjectMemberLogic) *ProjectMemberService 
 }
 
 // ListProjectMembers lists members of a project.
-func (s *ProjectMemberService) ListProjectMembers(ctx context.Context, req *adminv1.ProjectScopeRequest) (*adminv1.ListProjectMembersReply, error) {
+func (s *ProjectMemberService) ListProjectMembers(ctx context.Context, req *admin.ProjectScopeRequest) (*admin.ListProjectMembersReply, error) {
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
 		return nil, apiError(err)
@@ -41,18 +41,18 @@ func (s *ProjectMemberService) ListProjectMembers(ctx context.Context, req *admi
 	if err != nil {
 		return nil, apiError(err)
 	}
-	list := make([]*adminv1.ProjectMemberReply, 0, len(items))
+	list := make([]*admin.ProjectMemberReply, 0, len(items))
 	for _, item := range items {
-		list = append(list, &adminv1.ProjectMemberReply{
+		list = append(list, &admin.ProjectMemberReply{
 			User: item.User,
 			Role: item.Role,
 		})
 	}
-	return &adminv1.ListProjectMembersReply{List: list}, nil
+	return &admin.ListProjectMembersReply{List: list}, nil
 }
 
 // AddProjectMember adds a user to a project.
-func (s *ProjectMemberService) AddProjectMember(ctx context.Context, req *adminv1.AddProjectMemberRequest) (*adminv1.ProjectMemberReply, error) {
+func (s *ProjectMemberService) AddProjectMember(ctx context.Context, req *admin.AddProjectMemberRequest) (*admin.ProjectMemberReply, error) {
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
 		return nil, apiError(err)
@@ -61,14 +61,14 @@ func (s *ProjectMemberService) AddProjectMember(ctx context.Context, req *adminv
 	if err != nil {
 		return nil, apiError(err)
 	}
-	return &adminv1.ProjectMemberReply{
+	return &admin.ProjectMemberReply{
 		User: item.User,
 		Role: item.Role,
 	}, nil
 }
 
 // UpdateProjectMemberRole updates a project member's role.
-func (s *ProjectMemberService) UpdateProjectMemberRole(ctx context.Context, req *adminv1.UpdateProjectMemberRoleRequest) (*adminv1.ProjectMemberReply, error) {
+func (s *ProjectMemberService) UpdateProjectMemberRole(ctx context.Context, req *admin.UpdateProjectMemberRoleRequest) (*admin.ProjectMemberReply, error) {
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
 		return nil, apiError(err)
@@ -77,14 +77,14 @@ func (s *ProjectMemberService) UpdateProjectMemberRole(ctx context.Context, req 
 	if err != nil {
 		return nil, apiError(err)
 	}
-	return &adminv1.ProjectMemberReply{
+	return &admin.ProjectMemberReply{
 		User: item.User,
 		Role: item.Role,
 	}, nil
 }
 
 // RemoveProjectMember removes a member from a project.
-func (s *ProjectMemberService) RemoveProjectMember(ctx context.Context, req *adminv1.ProjectMemberTargetRequest) (*emptypb.Empty, error) {
+func (s *ProjectMemberService) RemoveProjectMember(ctx context.Context, req *admin.ProjectMemberTargetRequest) (*emptypb.Empty, error) {
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
 		return nil, apiError(err)
@@ -96,7 +96,7 @@ func (s *ProjectMemberService) RemoveProjectMember(ctx context.Context, req *adm
 }
 
 // SearchProjectUsers searches enabled users for project membership.
-func (s *ProjectMemberService) SearchProjectUsers(ctx context.Context, req *adminv1.SearchProjectUsersRequest) (*adminv1.SearchProjectUsersReply, error) {
+func (s *ProjectMemberService) SearchProjectUsers(ctx context.Context, req *admin.SearchProjectUsersRequest) (*admin.SearchProjectUsersReply, error) {
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
 		return nil, apiError(err)
@@ -105,5 +105,5 @@ func (s *ProjectMemberService) SearchProjectUsers(ctx context.Context, req *admi
 	if err != nil {
 		return nil, apiError(err)
 	}
-	return &adminv1.SearchProjectUsersReply{List: users}, nil
+	return &admin.SearchProjectUsersReply{List: users}, nil
 }

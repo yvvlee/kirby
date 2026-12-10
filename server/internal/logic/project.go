@@ -10,7 +10,7 @@ import (
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
-	commonv1 "github.com/yvvlee/kirby/server/proto/common"
+	"github.com/yvvlee/kirby/server/proto/common"
 )
 
 type ProjectLogic struct {
@@ -73,7 +73,7 @@ func NewProjectLogic(
 // Parameters: ctx carries cancellation and transaction state; param carries the caller identity and the requested project fields.
 // Returns: the persisted project, or a permission, insertion, audit, reload, or conversion error.
 // Throws: none.
-func (l *ProjectLogic) Create(ctx context.Context, param *entity.CreateProjectParam) (*commonv1.Project, error) {
+func (l *ProjectLogic) Create(ctx context.Context, param *entity.CreateProjectParam) (*common.Project, error) {
 	actor := param.Actor
 	item := &model.Project{
 		Key:         param.Key,
@@ -114,7 +114,7 @@ func (l *ProjectLogic) Create(ctx context.Context, param *entity.CreateProjectPa
 // Parameters: ctx carries cancellation and transaction state; param carries the caller identity, target project, and guarded changes.
 // Returns: the updated project after commit, or a permission, stale-version, database, audit, or conversion error.
 // Throws: none.
-func (l *ProjectLogic) Update(ctx context.Context, param *entity.UpdateProjectParam) (*commonv1.Project, error) {
+func (l *ProjectLogic) Update(ctx context.Context, param *entity.UpdateProjectParam) (*common.Project, error) {
 	actor := param.Actor
 	update := param.Update
 	update.UpdatedBy = actor.UserID
@@ -159,7 +159,7 @@ func (l *ProjectLogic) Update(ctx context.Context, param *entity.UpdateProjectPa
 // Parameters: ctx carries cancellation and transaction state; param carries the caller identity, scope, and keyword.
 // Returns: the authorized records, or a permission, repository, or conversion error.
 // Throws: none.
-func (l *ProjectLogic) List(ctx context.Context, param *entity.ListProjectParam) ([]*commonv1.Project, error) {
+func (l *ProjectLogic) List(ctx context.Context, param *entity.ListProjectParam) ([]*common.Project, error) {
 	actor := param.Actor
 	if param.EnvironmentID > 0 {
 		if err := l.permissions.Require(ctx, actor.UserID, param.EnvironmentID, permission.ProjectRead); err != nil {
@@ -190,7 +190,7 @@ func (l *ProjectLogic) List(ctx context.Context, param *entity.ListProjectParam)
 // Parameters: ctx carries cancellation and transaction state; actor identifies the authenticated caller; environmentID selects the authorized environment; projectID selects the project.
 // Returns: the live project, or a permission, missing-project, database, or conversion error.
 // Throws: none.
-func (l *ProjectLogic) Detail(ctx context.Context, actor permission.Actor, environmentID, projectID int64) (*commonv1.Project, error) {
+func (l *ProjectLogic) Detail(ctx context.Context, actor permission.Actor, environmentID, projectID int64) (*common.Project, error) {
 	member, err := l.members.IsMember(ctx, projectID, actor.UserID)
 	if err != nil {
 		return nil, err
@@ -209,8 +209,8 @@ func (l *ProjectLogic) Detail(ctx context.Context, actor permission.Actor, envir
 	return converter.ProjectToProto(item)
 }
 
-func projectsToProto(items []model.Project) ([]*commonv1.Project, error) {
-	result := make([]*commonv1.Project, 0, len(items))
+func projectsToProto(items []model.Project) ([]*common.Project, error) {
+	result := make([]*common.Project, 0, len(items))
 	for index := range items {
 		converted, err := converter.ProjectToProto(&items[index])
 		if err != nil {
@@ -272,7 +272,7 @@ func (l *ProjectLogic) deleteOwnedProject(ctx context.Context, actor permission.
 	return err
 }
 
-func (l *ProjectLogic) listMemberProjects(ctx context.Context, userID int64, keyword string) ([]*commonv1.Project, error) {
+func (l *ProjectLogic) listMemberProjects(ctx context.Context, userID int64, keyword string) ([]*common.Project, error) {
 	ids, err := l.members.ListProjectIDs(ctx, userID)
 	if err != nil {
 		return nil, err

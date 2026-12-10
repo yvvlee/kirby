@@ -3,7 +3,7 @@ package entity
 import (
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
-	commonv1 "github.com/yvvlee/kirby/server/proto/common"
+	"github.com/yvvlee/kirby/server/proto/common"
 )
 
 // CreateConfigParam 创建配置入参
@@ -21,7 +21,7 @@ type UpdateConfigParam struct {
 	EnvironmentID int64
 	ConfigID      int64
 	Description   string
-	FieldType     *commonv1.Field_Type
+	FieldType     *common.Field_Type
 	IsArray       bool
 	Version       int64
 }

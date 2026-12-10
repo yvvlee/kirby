@@ -1,5 +1,6 @@
 export const configCenterMessages: Record<string, string> = {
   '模型至少需要一个字段': 'A model must have at least one field',
+  '编辑器加载失败': 'Failed to load editor',
   '第 {{index}} 个字段的标识不合法': 'The identifier for field {{index}} is invalid',
   '第 {{index}} 个字段缺少名称': 'Field {{index}} is missing a name',
   '字段标识重复: {{key}}': 'Duplicate field identifier: {{key}}',

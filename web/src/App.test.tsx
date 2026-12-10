@@ -55,6 +55,8 @@ vi.mock('@/auth/environment-state', () => ({
   }),
 }))
 
+import { App as AntdApp } from 'antd'
+import { lazy, type ReactElement } from 'react'
 import { Route, Routes } from 'react-router-dom'
 import AppLayout from './layout/AppLayout'
 import SystemLayout from './layout/SystemLayout'
@@ -205,6 +207,68 @@ describe('Navigation and admin layout consistency', () => {
     } finally {
       authMocks.state.authenticated = false
       authMocks.state.systemAdmin = false
+      authMocks.state.user = null
+    }
+  })
+
+  it('shows logout failure via Antd message and navigates to /login', async () => {
+    authMocks.state.authenticated = true
+    authMocks.state.user = { id: 1, username: 'admin', nickname: 'Admin' }
+    authMocks.state.logout.mockRejectedValueOnce(new Error('network down'))
+    const user = userEvent.setup()
+
+    try {
+      renderWithProviders(
+        <AntdApp>
+          <Routes>
+            <Route element={<AppLayout />}>
+              <Route path="/projects" element={<div>Projects view</div>} />
+            </Route>
+            <Route path="/login" element={<div>Login view</div>} />
+          </Routes>
+        </AntdApp>,
+        { route: '/projects' },
+      )
+
+      await user.click(screen.getByRole('button', { name: 'Admin' }))
+      await user.click(await screen.findByRole('menuitem', { name: /退\s*出/ }))
+
+      expect(await screen.findByText('Login view')).toBeInTheDocument()
+      expect(await screen.findByText(/服务端退出失败/)).toBeInTheDocument()
+    } finally {
+      authMocks.state.authenticated = false
+      authMocks.state.user = null
+      authMocks.state.logout.mockReset()
+    }
+  })
+
+  it('keeps the AppLayout header mounted while a lazy child route suspends', async () => {
+    authMocks.state.authenticated = true
+    authMocks.state.user = { id: 1, username: 'admin', nickname: 'Admin' }
+    let resolveChild: (mod: { default: () => ReactElement }) => void = () => undefined
+    const LazyChild = lazy(
+      () => new Promise<{ default: () => ReactElement }>((resolve) => {
+        resolveChild = resolve
+      }),
+    )
+
+    try {
+      const { container } = renderWithProviders(
+        <Routes>
+          <Route element={<AppLayout />}>
+            <Route path="/projects" element={<LazyChild />} />
+          </Route>
+        </Routes>,
+        { route: '/projects' },
+      )
+
+      expect(screen.getByText('Kirby')).toBeInTheDocument()
+      expect(container.querySelector('.route-loading')).toBeInTheDocument()
+
+      resolveChild({ default: () => <div>Loaded projects</div> })
+      expect(await screen.findByText('Loaded projects')).toBeInTheDocument()
+    } finally {
+      authMocks.state.authenticated = false
       authMocks.state.user = null
     }
   })

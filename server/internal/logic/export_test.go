@@ -13,7 +13,7 @@ import (
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/permission/mock_permission"
 	"github.com/yvvlee/kirby/server/internal/repository/mock_repository"
-	commonv1 "github.com/yvvlee/kirby/server/proto/common"
+	"github.com/yvvlee/kirby/server/proto/common"
 )
 
 type snapshotFixture struct {
@@ -30,17 +30,17 @@ type permissionFixture struct {
 
 func exportSnapshot(t *testing.T) *model.Snapshot {
 	t.Helper()
-	fieldType := &commonv1.Field_Type{Kind: &commonv1.Field_Type_BaseType{BaseType: commonv1.Field_STRING}}
+	fieldType := &common.Field_Type{Kind: &common.Field_Type_BaseType{BaseType: common.Field_STRING}}
 	content, err := entity.EncodeConfigSnapshot(&entity.ConfigSnapshot{
-		Config: &commonv1.Config{
+		Config: &common.Config{
 			Id:        10,
 			ProjectID: 11,
 			Key:       "feature",
 			Type:      fieldType,
 			Value:     `"on"`,
 		},
-		Tree: &commonv1.TreeNode{
-			Value: &commonv1.Field{
+		Tree: &common.TreeNode{
+			Value: &common.Field{
 				Key:  "tampered",
 				Name: "Tampered",
 				Type: fieldType,
@@ -54,8 +54,8 @@ func exportSnapshot(t *testing.T) *model.Snapshot {
 		ConfigID:  10,
 		ConfigKey: "feature",
 		Content:   content,
-		Status:    commonv1.Snapshot_UNRELEASED,
-		Tags:      []commonv1.Snapshot_Tag{},
+		Status:    common.Snapshot_UNRELEASED,
+		Tags:      []common.Snapshot_Tag{},
 	}
 }
 

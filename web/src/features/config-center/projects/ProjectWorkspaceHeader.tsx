@@ -6,6 +6,7 @@ import { getApiErrorMessage } from '@/api/errors'
 import { listProjectMembers } from '@/api/project-members'
 import { getProject } from '@/api/projects'
 import type { Identifier } from '@/api/types'
+import { queryKeys } from '@/app/query-keys'
 import { useAuth } from '@/auth/auth-state'
 import { useEnvironment } from '@/auth/environment-state'
 import EnvironmentTag from '@/components/EnvironmentTag/EnvironmentTag'
@@ -43,13 +44,14 @@ export default function ProjectWorkspaceHeader({
   const { t } = useTranslation()
   const auth = useAuth()
   const environment = useEnvironment()
+  const { currentId, select } = environment
 
   const project = useQuery({
-    queryKey: ['project-detail', String(projectId)],
+    queryKey: queryKeys.projectDetail(projectId),
     queryFn: async () => normalizeProjectDetail(await getProject(null, projectId)),
   })
   const members = useQuery({
-    queryKey: ['project-members', String(projectId)],
+    queryKey: queryKeys.projectMembers(projectId),
     queryFn: () => listProjectMembers(projectId),
   })
 
@@ -59,7 +61,7 @@ export default function ProjectWorkspaceHeader({
   )
   const hasEnabledEnvironment = projectEnvironments.some((item) => item.enabled)
   const currentBelongsToProject = projectEnvironments.some(
-    (item) => String(item.id) === String(environment.currentId),
+    (item) => String(item.id) === String(currentId),
   )
   const routeEnvironment = routeEnvironmentId !== undefined
     ? projectEnvironments.find((item) => String(item.id) === String(routeEnvironmentId)) ?? null
@@ -72,16 +74,16 @@ export default function ProjectWorkspaceHeader({
 
   useEffect(() => {
     if (routeEnvironment) {
-      if (routeEnvironment.enabled && String(environment.currentId) !== String(routeEnvironment.id)) {
-        void environment.select(routeEnvironment.id)
+      if (routeEnvironment.enabled && String(currentId) !== String(routeEnvironment.id)) {
+        void select(routeEnvironment.id).catch(() => undefined)
       }
       return
     }
     if (!currentBelongsToProject) {
       const next = projectEnvironments.find((item) => item.enabled)
-      if (next) void environment.select(next.id)
+      if (next) void select(next.id).catch(() => undefined)
     }
-  }, [currentBelongsToProject, environment, projectEnvironments, routeEnvironment])
+  }, [currentBelongsToProject, currentId, projectEnvironments, routeEnvironment, select])
 
   const projectRole = members.data?.list.find(
     (member) => String(member.user.id) === String(auth.user?.id),
@@ -181,7 +183,7 @@ export default function ProjectWorkspaceHeader({
                     onEnvironmentChange(value)
                     return
                   }
-                  void environment.select(value)
+                  void select(value).catch(() => undefined)
                 }}
               />
             </div>

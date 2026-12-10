@@ -9,18 +9,18 @@ import (
 
 	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/model"
-	errorsv1 "github.com/yvvlee/kirby/server/proto/errors"
+	"github.com/yvvlee/kirby/server/proto/errs"
 )
 
 var (
-	ErrUserNotFound = errorsv1.ErrorResourceNotFound("user not found").WithMetadata(map[string]string{
+	ErrUserNotFound = errs.ErrorResourceNotFound("user not found").WithMetadata(map[string]string{
 		"resource": "user",
 	})
-	ErrLastSystemAdmin     = errorsv1.ErrorLastSystemAdmin("cannot remove the last enabled system administrator")
-	ErrUserVersionConflict = errorsv1.ErrorResourceVersionConflict("user version conflict").WithMetadata(map[string]string{
+	ErrLastSystemAdmin     = errs.ErrorLastSystemAdmin("cannot remove the last enabled system administrator")
+	ErrUserVersionConflict = errs.ErrorResourceVersionConflict("user version conflict").WithMetadata(map[string]string{
 		"resource": "user",
 	})
-	ErrUserListLimit = errorsv1.ErrorUserListLimitExceeded("user list exceeds fixed limit")
+	ErrUserListLimit = errs.ErrorUserListLimitExceeded("user list exceeds fixed limit")
 )
 
 const managedUserListLimit = 1000

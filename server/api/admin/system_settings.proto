@@ -3,7 +3,7 @@ package kirby.admin.v1;
 
 import "google/api/annotations.proto";
 
-option go_package = "github.com/yvvlee/kirby/server/api/admin;adminv1";
+option go_package = "github.com/yvvlee/kirby/server/api/admin;admin";
 
 // Operations for system settings.
 service SystemSettingsService {

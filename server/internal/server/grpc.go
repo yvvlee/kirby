@@ -8,7 +8,7 @@ import (
 	"github.com/go-kratos/kratos/v3/middleware/selector"
 	kratosgrpc "github.com/go-kratos/kratos/v3/transport/grpc"
 
-	runtimev1 "github.com/yvvlee/kirby/server/api/runtime"
+	"github.com/yvvlee/kirby/server/api/runtime"
 	adminmiddleware "github.com/yvvlee/kirby/server/internal/middleware"
 )
 
@@ -16,7 +16,7 @@ import (
 func NewGRPCServer(deps *Dependencies) *kratosgrpc.Server {
 	limits := deps.Config.RateLimit.WithDefaults()
 	runtimeRate := adminmiddleware.RateLimit(deps.RateLimiter, "runtime", rateLimitQuota(limits.Runtime), adminmiddleware.RuntimeIdentityWithResolver(deps.ClientIPs))
-	runtimeGRPCSelector := selector.Server(runtimeRate).Path(runtimev1.OperationApiConfig).Build()
+	runtimeGRPCSelector := selector.Server(runtimeRate).Path(runtime.OperationApiConfig).Build()
 	grpcServer := kratosgrpc.NewServer(
 		kratosgrpc.Address(":"+strconv.Itoa(deps.Config.GRPC.Port)),
 		kratosgrpc.Timeout(time.Duration(deps.Config.GRPC.Timeout)*time.Millisecond),
@@ -28,6 +28,6 @@ func NewGRPCServer(deps *Dependencies) *kratosgrpc.Server {
 		),
 		kratosgrpc.UnaryInterceptor(adminmiddleware.UnaryAPIKey),
 	)
-	runtimev1.RegisterApiServer(grpcServer, deps.Runtime)
+	runtime.RegisterApiServer(grpcServer, deps.Runtime)
 	return grpcServer
 }

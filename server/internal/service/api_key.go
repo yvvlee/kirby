@@ -5,15 +5,15 @@ import (
 
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	adminv1 "github.com/yvvlee/kirby/server/api/admin"
+	"github.com/yvvlee/kirby/server/api/admin"
 	"github.com/yvvlee/kirby/server/internal/entity"
 	"github.com/yvvlee/kirby/server/internal/logic"
 	"github.com/yvvlee/kirby/server/internal/permission"
-	commonv1 "github.com/yvvlee/kirby/server/proto/common"
+	"github.com/yvvlee/kirby/server/proto/common"
 )
 
 type apiKeyLogic interface {
-	List(ctx context.Context, actor permission.Actor, environmentID, projectID int64) ([]*commonv1.ProjectApiKey, error)
+	List(ctx context.Context, actor permission.Actor, environmentID, projectID int64) ([]*common.ProjectApiKey, error)
 	Create(ctx context.Context, param *entity.CreateAPIKeyParam) (*logic.APIKeySecretResult, error)
 	Rotate(ctx context.Context, param *entity.RotateAPIKeyParam) (*logic.APIKeySecretResult, error)
 	Revoke(ctx context.Context, param *entity.RevokeAPIKeyParam) error
@@ -32,7 +32,7 @@ func NewAPIKeyService(logicLayer *logic.APIKeyLogic) *APIKeyService {
 	return &APIKeyService{apiKeyLogic: logicLayer}
 }
 
-var _ adminv1.ProjectApiKeyServiceHTTPServer = (*APIKeyService)(nil)
+var _ admin.ProjectApiKeyServiceHTTPServer = (*APIKeyService)(nil)
 
 // ListProjectApiKeys returns scoped public credential metadata without secret digests.
 //
@@ -41,7 +41,7 @@ var _ adminv1.ProjectApiKeyServiceHTTPServer = (*APIKeyService)(nil)
 // Throws: none; failures are returned as errors.
 //
 //nolint:staticcheck // ST1003: method spelling must match the generated protobuf HTTP server interface.
-func (s *APIKeyService) ListProjectApiKeys(ctx context.Context, request *adminv1.ProjectApiKeyScopeRequest) (*adminv1.ListProjectApiKeysReply, error) {
+func (s *APIKeyService) ListProjectApiKeys(ctx context.Context, request *admin.ProjectApiKeyScopeRequest) (*admin.ListProjectApiKeysReply, error) {
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
 		return nil, apiError(err)
@@ -50,7 +50,7 @@ func (s *APIKeyService) ListProjectApiKeys(ctx context.Context, request *adminv1
 	if err != nil {
 		return nil, apiError(err)
 	}
-	return &adminv1.ListProjectApiKeysReply{List: items}, nil
+	return &admin.ListProjectApiKeysReply{List: items}, nil
 }
 
 // CreateProjectApiKey returns a generated secret only in its successful creation response.
@@ -60,7 +60,7 @@ func (s *APIKeyService) ListProjectApiKeys(ctx context.Context, request *adminv1
 // Throws: none; failures are returned as errors.
 //
 //nolint:staticcheck // ST1003: method spelling must match the generated protobuf HTTP server interface.
-func (s *APIKeyService) CreateProjectApiKey(ctx context.Context, request *adminv1.CreateProjectApiKeyRequest) (*adminv1.ProjectApiKeySecretReply, error) {
+func (s *APIKeyService) CreateProjectApiKey(ctx context.Context, request *admin.CreateProjectApiKeyRequest) (*admin.ProjectApiKeySecretReply, error) {
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
 		return nil, apiError(err)
@@ -74,7 +74,7 @@ func (s *APIKeyService) CreateProjectApiKey(ctx context.Context, request *adminv
 	if err != nil {
 		return nil, apiError(err)
 	}
-	return &adminv1.ProjectApiKeySecretReply{
+	return &admin.ProjectApiKeySecretReply{
 		ApiKey: result.Key,
 		Secret: result.Secret,
 	}, nil
@@ -87,7 +87,7 @@ func (s *APIKeyService) CreateProjectApiKey(ctx context.Context, request *adminv
 // Throws: none; failures are returned as errors.
 //
 //nolint:staticcheck // ST1003: method spelling must match the generated protobuf HTTP server interface.
-func (s *APIKeyService) RotateProjectApiKey(ctx context.Context, request *adminv1.ProjectApiKeyIDRequest) (*adminv1.ProjectApiKeySecretReply, error) {
+func (s *APIKeyService) RotateProjectApiKey(ctx context.Context, request *admin.ProjectApiKeyIDRequest) (*admin.ProjectApiKeySecretReply, error) {
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
 		return nil, apiError(err)
@@ -101,7 +101,7 @@ func (s *APIKeyService) RotateProjectApiKey(ctx context.Context, request *adminv
 	if err != nil {
 		return nil, apiError(err)
 	}
-	return &adminv1.ProjectApiKeySecretReply{
+	return &admin.ProjectApiKeySecretReply{
 		ApiKey: result.Key,
 		Secret: result.Secret,
 	}, nil
@@ -114,7 +114,7 @@ func (s *APIKeyService) RotateProjectApiKey(ctx context.Context, request *adminv
 // Throws: none; failures are returned as errors.
 //
 //nolint:staticcheck // ST1003: method spelling must match the generated protobuf HTTP server interface.
-func (s *APIKeyService) RevokeProjectApiKey(ctx context.Context, request *adminv1.ProjectApiKeyIDRequest) (*emptypb.Empty, error) {
+func (s *APIKeyService) RevokeProjectApiKey(ctx context.Context, request *admin.ProjectApiKeyIDRequest) (*emptypb.Empty, error) {
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
 		return nil, apiError(err)

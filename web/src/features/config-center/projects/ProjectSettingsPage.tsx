@@ -8,22 +8,15 @@ import { listProjectMembers } from '@/api/project-members'
 import { getProject, updateProject } from '@/api/projects'
 import type { Identifier } from '@/api/types'
 import { queryKeys } from '@/app/query-keys'
+import { positiveRouteId } from '@/app/routing'
 import { useAuth } from '@/auth/auth-state'
 import { useEnvironment } from '@/auth/environment-state'
 import { normalizeProjectDetail, type Project } from '@/features/config-center/queries'
 import { useTranslation } from '@/i18n'
-import { localizedError } from '@/i18n/errors'
 import ProjectDangerZone from './ProjectDangerZone'
 import ProjectWorkspaceHeader from './ProjectWorkspaceHeader'
 
 type ProjectForm = { name: string; description: string }
-
-function routeId(value: string | undefined, name: string): number {
-  if (!value || !/^[1-9]\d*$/.test(value)) {
-    throw localizedError('{{name}} 必须是正整数', { name }, TypeError)
-  }
-  return Number(value)
-}
 
 function ProjectSettingsForm({
   projectId,
@@ -49,7 +42,7 @@ function ProjectSettingsForm({
       version: project.version,
     }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['project-detail', String(projectId)] })
+      await queryClient.invalidateQueries({ queryKey: queryKeys.projectDetail(projectId) })
       if (environment.currentId !== null) {
         await queryClient.invalidateQueries({ queryKey: queryKeys.project(environment.currentId, projectId) })
       }
@@ -109,16 +102,16 @@ function ProjectSettingsForm({
 export default function ProjectSettingsPage() {
   const { t } = useTranslation()
   const { projectId: projectParam } = useParams()
-  const projectId = routeId(projectParam, 'projectId')
+  const projectId = positiveRouteId('projectId', projectParam)
   const auth = useAuth()
   const [saveError, setSaveError] = useState<unknown>(null)
 
   const project = useQuery({
-    queryKey: ['project-detail', String(projectId)],
+    queryKey: queryKeys.projectDetail(projectId),
     queryFn: async () => normalizeProjectDetail(await getProject(null, projectId)),
   })
   const members = useQuery({
-    queryKey: ['project-members', String(projectId)],
+    queryKey: queryKeys.projectMembers(projectId),
     queryFn: () => listProjectMembers(projectId),
   })
 

@@ -2,7 +2,7 @@ package converter
 
 import (
 	"github.com/yvvlee/kirby/server/internal/model"
-	commonv1 "github.com/yvvlee/kirby/server/proto/common"
+	"github.com/yvvlee/kirby/server/proto/common"
 )
 
 // UserToProto exposes public account fields while excluding password hashes and session data.
@@ -10,12 +10,12 @@ import (
 // Parameters: item is the persisted account.
 // Returns: the public account, or an error when its ID or version is invalid.
 // Throws: none; failures are returned as errors.
-func UserToProto(item *model.User) (*commonv1.User, error) {
+func UserToProto(item *model.User) (*common.User, error) {
 	version, err := validMeta(item.ID, item.Version)
 	if err != nil {
 		return nil, err
 	}
-	return &commonv1.User{
+	return &common.User{
 		Id:            item.ID,
 		Username:      item.Username,
 		Nickname:      item.Nickname,

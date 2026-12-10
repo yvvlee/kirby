@@ -33,10 +33,17 @@ const messages = {
   ...uiMessages,
 }
 let locale: Locale = readLocale()
+if (typeof document !== 'undefined') {
+  document.documentElement.lang = locale
+}
 
 function readLocale(): Locale {
-  const saved = localStorage.getItem(storageKey)
-  return saved === 'en-US' ? 'en-US' : 'zh-CN'
+  try {
+    const saved = localStorage.getItem(storageKey)
+    return saved === 'en-US' ? 'en-US' : 'zh-CN'
+  } catch {
+    return 'zh-CN'
+  }
 }
 
 function subscribe(listener: () => void) {
@@ -58,13 +65,19 @@ export function getLocale(): Locale {
  * Persists an explicit choice without remounting forms or losing edits.
  * Parameters: next is a supported locale.
  * Returns: nothing.
- * Throws: storage errors when the preference cannot be persisted.
+ * Throws: none.
  */
 export function setLocale(next: Locale): void {
-  localStorage.setItem(storageKey, next)
+  try {
+    localStorage.setItem(storageKey, next)
+  } catch {
+    // Ignore storage errors in restricted or private browsing contexts.
+  }
   locale = next
-  document.documentElement.lang = next
-  document.title = t('Kirby 配置管理平台')
+  if (typeof document !== 'undefined') {
+    document.documentElement.lang = next
+    document.title = t('Kirby 配置管理平台')
+  }
   listeners.forEach((listener) => listener())
 }
 

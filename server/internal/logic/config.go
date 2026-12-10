@@ -11,7 +11,7 @@ import (
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
-	commonv1 "github.com/yvvlee/kirby/server/proto/common"
+	"github.com/yvvlee/kirby/server/proto/common"
 )
 
 type ConfigLogic struct {
@@ -59,7 +59,7 @@ func NewConfigLogic(
 // Parameters: ctx carries cancellation and transaction state; param carries the caller identity, scope, and the project ID, new configuration key, and description.
 // Returns: the created resource; returns permission, schema-validation, or transactional write failures.
 // Throws: none.
-func (l *ConfigLogic) Create(ctx context.Context, param *entity.CreateConfigParam) (*commonv1.Config, error) {
+func (l *ConfigLogic) Create(ctx context.Context, param *entity.CreateConfigParam) (*common.Config, error) {
 	actor, environmentID := param.Actor, param.EnvironmentID
 	if err := l.permissions.Require(ctx, actor.UserID, environmentID, permission.ConfigWrite); err != nil {
 		return nil, err
@@ -69,9 +69,9 @@ func (l *ConfigLogic) Create(ctx context.Context, param *entity.CreateConfigPara
 		ProjectID:     param.ProjectID,
 		Key:           param.Key,
 		Description:   param.Description,
-		Type: &commonv1.Field_Type{
-			Kind: &commonv1.Field_Type_BaseType{
-				BaseType: commonv1.Field_STRING,
+		Type: &common.Field_Type{
+			Kind: &common.Field_Type_BaseType{
+				BaseType: common.Field_STRING,
 			},
 		},
 		Value: `""`,
@@ -108,7 +108,7 @@ func (l *ConfigLogic) Create(ctx context.Context, param *entity.CreateConfigPara
 // Parameters: ctx carries cancellation and transaction state; param carries the caller identity, scope, the configuration ID, replacement schema metadata, and expected version.
 // Returns: the reloaded resource after commit; returns permission, schema, dependency-conflict, or stale-version errors.
 // Throws: none.
-func (l *ConfigLogic) Update(ctx context.Context, param *entity.UpdateConfigParam) (*commonv1.Config, error) {
+func (l *ConfigLogic) Update(ctx context.Context, param *entity.UpdateConfigParam) (*common.Config, error) {
 	actor, environmentID := param.Actor, param.EnvironmentID
 	if err := l.permissions.Require(ctx, actor.UserID, environmentID, permission.ConfigWrite, permission.ConfigRead); err != nil {
 		return nil, err
@@ -161,7 +161,7 @@ func (l *ConfigLogic) Update(ctx context.Context, param *entity.UpdateConfigPara
 // Parameters: ctx carries cancellation and transaction state; param carries the caller identity, scope, the configuration ID, replacement JSON value, and expected version.
 // Returns: the reloaded configuration after validation and commit, or a permission, value-validation, or stale-version error.
 // Throws: none.
-func (l *ConfigLogic) UpdateValue(ctx context.Context, param *entity.UpdateConfigValueParam) (*commonv1.Config, error) {
+func (l *ConfigLogic) UpdateValue(ctx context.Context, param *entity.UpdateConfigValueParam) (*common.Config, error) {
 	actor, environmentID := param.Actor, param.EnvironmentID
 	if err := l.permissions.Require(ctx, actor.UserID, environmentID, permission.ConfigWrite, permission.ConfigRead); err != nil {
 		return nil, err
@@ -209,7 +209,7 @@ func (l *ConfigLogic) UpdateValue(ctx context.Context, param *entity.UpdateConfi
 
 // ConfigListItem pairs a configuration with its release status.
 type ConfigListItem struct {
-	Config     *commonv1.Config
+	Config     *common.Config
 	IsReleased bool
 }
 
@@ -301,7 +301,7 @@ func (l *ConfigLogic) Delete(ctx context.Context, actor permission.Actor, enviro
 func (l *ConfigLogic) lockedResources(
 	ctx context.Context,
 	environmentID, configID int64,
-) (*model.Config, []*commonv1.Structure, []*commonv1.ConfigEnum, error) {
+) (*model.Config, []*common.Structure, []*common.ConfigEnum, error) {
 	resources := configResources{
 		configs:    l.configs,
 		structures: l.structures,
@@ -319,7 +319,7 @@ func (l *ConfigLogic) Detail(
 	ctx context.Context,
 	actor permission.Actor,
 	environmentID, configID int64,
-) (*commonv1.Config, *commonv1.TreeNode, error) {
+) (*common.Config, *common.TreeNode, error) {
 	if err := l.permissions.Require(ctx, actor.UserID, environmentID, permission.ConfigRead, permission.StructureRead, permission.EnumRead); err != nil {
 		return nil, nil, err
 	}
@@ -352,8 +352,8 @@ func (l *ConfigLogic) Detail(
 func (l *ConfigLogic) resources(
 	ctx context.Context,
 	environmentID, projectID, configID int64,
-) ([]*commonv1.Structure, []*commonv1.ConfigEnum, error) {
-	structures := make([]*commonv1.Structure, 0)
+) ([]*common.Structure, []*common.ConfigEnum, error) {
+	structures := make([]*common.Structure, 0)
 	for pageNumber := 1; ; pageNumber++ {
 		page, err := l.structures.List(ctx, environmentID, repository.StructureFilter{
 			ProjectID: projectID,
@@ -374,7 +374,7 @@ func (l *ConfigLogic) resources(
 			break
 		}
 	}
-	enums := make([]*commonv1.ConfigEnum, 0)
+	enums := make([]*common.ConfigEnum, 0)
 	for pageNumber := 1; ; pageNumber++ {
 		page, err := l.enums.List(ctx, environmentID, repository.ConfigEnumFilter{
 			ProjectID: projectID,

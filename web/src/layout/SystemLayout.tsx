@@ -1,5 +1,6 @@
 import { ArrowLeftOutlined } from '@ant-design/icons'
-import { Button } from 'antd'
+import { Button, Spin } from 'antd'
+import { Suspense } from 'react'
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
 
 import { useAuth } from '@/auth/auth-state'
@@ -34,7 +35,9 @@ export default function SystemLayout() {
         ]}
         activeTab={activeTab}
       />
-      <Outlet />
+      <Suspense fallback={<div className="route-loading"><Spin size="large" /></div>}>
+        <Outlet />
+      </Suspense>
     </section>
   )
 }

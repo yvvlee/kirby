@@ -17,8 +17,8 @@ import (
 	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/repository"
-	commonv1 "github.com/yvvlee/kirby/server/proto/common"
-	errorsv1 "github.com/yvvlee/kirby/server/proto/errors"
+	"github.com/yvvlee/kirby/server/proto/common"
+	"github.com/yvvlee/kirby/server/proto/errs"
 )
 
 const (
@@ -26,24 +26,24 @@ const (
 )
 
 var (
-	ErrRegistrationDisabled = errorsv1.ErrorRegistrationDisabled("self registration is disabled")
-	ErrAuthFailed           = errorsv1.ErrorAuthFailed("authentication failed")
-	ErrAuthUnavailable      = errorsv1.ErrorInternal("authentication is unavailable")
-	ErrAuthRateLimited      = errorsv1.ErrorAuthRateLimited("too many authentication attempts")
+	ErrRegistrationDisabled = errs.ErrorRegistrationDisabled("self registration is disabled")
+	ErrAuthFailed           = errs.ErrorAuthFailed("authentication failed")
+	ErrAuthUnavailable      = errs.ErrorInternal("authentication is unavailable")
+	ErrAuthRateLimited      = errs.ErrorAuthRateLimited("too many authentication attempts")
 )
 
 type AuthResult struct {
 	AccessToken      string
 	AccessTTL        time.Duration
-	User             *commonv1.User
+	User             *common.User
 	RefreshToken     string
 	RefreshExpiresAt time.Time
 	ClearRefresh     bool
 }
 
 type AuthProfile struct {
-	User         *commonv1.User
-	Environments []*commonv1.Environment
+	User         *common.User
+	Environments []*common.Environment
 }
 
 type AuthLogic struct {
@@ -355,7 +355,7 @@ func (l *AuthLogic) Me(ctx context.Context, userID int64) (*AuthProfile, error) 
 	if err != nil {
 		return nil, authUnavailable("convert authenticated account", err)
 	}
-	protoEnvironments := make([]*commonv1.Environment, 0, len(environments))
+	protoEnvironments := make([]*common.Environment, 0, len(environments))
 	for index := range environments {
 		converted, err := converter.EnvironmentToProto(&environments[index])
 		if err != nil {

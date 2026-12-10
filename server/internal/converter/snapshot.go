@@ -4,23 +4,23 @@ import (
 	"fmt"
 
 	"github.com/yvvlee/kirby/server/internal/model"
-	commonv1 "github.com/yvvlee/kirby/server/proto/common"
+	"github.com/yvvlee/kirby/server/proto/common"
 )
 
 // SnapshotToProto converts persisted data to an API message without hiding conversion errors.
 //
 // Parameters: item contains the persisted record.
-// Returns: *commonv1.Snapshot with persisted IDs and metadata; malformed JSON or out-of-range metadata returns an error.
+// Returns: *common.Snapshot with persisted IDs and metadata; malformed JSON or out-of-range metadata returns an error.
 // Throws: none.
-func SnapshotToProto(item *model.Snapshot) (*commonv1.Snapshot, error) {
+func SnapshotToProto(item *model.Snapshot) (*common.Snapshot, error) {
 	version, err := validMeta(item.ID, item.Version)
 	if err != nil {
 		return nil, err
 	}
-	if item.Status != commonv1.Snapshot_UNRELEASED && item.Status != commonv1.Snapshot_RELEASED {
+	if item.Status != common.Snapshot_UNRELEASED && item.Status != common.Snapshot_RELEASED {
 		return nil, fmt.Errorf("invalid snapshot status")
 	}
-	return &commonv1.Snapshot{
+	return &common.Snapshot{
 		Id:          item.ID,
 		ProjectID:   item.ProjectID,
 		ConfigID:    item.ConfigID,
@@ -41,14 +41,14 @@ func SnapshotToProto(item *model.Snapshot) (*commonv1.Snapshot, error) {
 // SimpleSnapshotToProto converts persisted data to an API message without hiding conversion errors.
 //
 // Parameters: item contains the persisted record.
-// Returns: *commonv1.SimpleSnapshot with persisted IDs and metadata; malformed JSON or out-of-range metadata returns an error.
+// Returns: *common.SimpleSnapshot with persisted IDs and metadata; malformed JSON or out-of-range metadata returns an error.
 // Throws: none.
-func SimpleSnapshotToProto(item *model.Snapshot) (*commonv1.SimpleSnapshot, error) {
+func SimpleSnapshotToProto(item *model.Snapshot) (*common.SimpleSnapshot, error) {
 	full, err := SnapshotToProto(item)
 	if err != nil {
 		return nil, err
 	}
-	return &commonv1.SimpleSnapshot{
+	return &common.SimpleSnapshot{
 		Id:          full.Id,
 		ProjectID:   full.ProjectID,
 		ConfigID:    full.ConfigID,

@@ -2,15 +2,15 @@ package converter
 
 import (
 	"github.com/yvvlee/kirby/server/internal/model"
-	commonv1 "github.com/yvvlee/kirby/server/proto/common"
+	"github.com/yvvlee/kirby/server/proto/common"
 )
 
 // APIKeyToProto exposes credential metadata without the stored secret digest.
-func APIKeyToProto(item *model.ProjectAPIKey) *commonv1.ProjectApiKey {
+func APIKeyToProto(item *model.ProjectAPIKey) *common.ProjectApiKey {
 	if item == nil {
 		return nil
 	}
-	return &commonv1.ProjectApiKey{
+	return &common.ProjectApiKey{
 		Id:           item.ID,
 		Name:         item.Name,
 		CreatedBy:    formatActor(item.CreatedBy),

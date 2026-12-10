@@ -24,20 +24,20 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	adminv1 "github.com/yvvlee/kirby/server/api/admin"
-	runtimev1 "github.com/yvvlee/kirby/server/api/runtime"
+	"github.com/yvvlee/kirby/server/api/admin"
+	"github.com/yvvlee/kirby/server/api/runtime"
 	"github.com/yvvlee/kirby/server/internal/httputil"
 	"github.com/yvvlee/kirby/server/internal/testutil/cachetest"
 )
 
 type testRuntimeService struct {
-	runtimev1.UnimplementedApiServer
+	runtime.UnimplementedApiServer
 }
 
 func TestHTTPJSONUsesPublicCamelCaseContract(t *testing.T) {
 	response := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/", nil)
-	err := kratoshttp.DefaultResponseEncoder(response, request, &adminv1.LoginReply{
+	err := kratoshttp.DefaultResponseEncoder(response, request, &admin.LoginReply{
 		AccessToken:  "token",
 		ExpiresIn:    60,
 		RefreshToken: "refresh",
@@ -66,7 +66,7 @@ func TestMethodNotAllowedUsesHTTPMethodStatus(t *testing.T) {
 func TestHTTPJSONIgnoresUnknownFields(t *testing.T) {
 	request := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"accessToken":"token","expiresIn":60,"unknown":true}`))
 	request.Header.Set("Content-Type", "application/json")
-	var reply adminv1.LoginReply
+	var reply admin.LoginReply
 	require.NoError(t, kratoshttp.DefaultRequestDecoder(request, &reply))
 	assert.Equal(t, "token", reply.AccessToken)
 	assert.EqualValues(t, 60, reply.ExpiresIn)

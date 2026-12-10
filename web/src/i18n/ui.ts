@@ -223,4 +223,7 @@ export const uiMessages: Record<string, string> = {
   '字段标识只能包含字母和数字，且以字母开头':
     'Field key may contain only letters and digits, starting with a letter',
   '字段名称最多 64 个字符': 'Field name cannot exceed 64 characters',
+  '页面出现意外错误': 'Something went wrong',
+  '请尝试重新加载页面，如果问题持续存在请联系管理员。':
+    'Try reloading the page. If the problem persists, contact your administrator.',
 }

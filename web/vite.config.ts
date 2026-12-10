@@ -49,6 +49,23 @@ function isolateMonacoLocale(): Plugin {
   }
 }
 
+function manualChunks(id: string): string | undefined {
+  if (!id.includes('node_modules')) return undefined
+  if (
+    id.includes('/node_modules/react/') ||
+    id.includes('/node_modules/react-dom/') ||
+    id.includes('/node_modules/react-router-dom/') ||
+    id.includes('/node_modules/react-router/') ||
+    id.includes('/node_modules/scheduler/')
+  ) {
+    return 'react-vendor'
+  }
+  if (id.includes('/node_modules/@tanstack/react-query/') || id.includes('/node_modules/@tanstack/query-core/')) {
+    return 'query-vendor'
+  }
+  return undefined
+}
+
 export default defineConfig({
   plugins: [
     isolateMonacoLocale(),
@@ -60,6 +77,13 @@ export default defineConfig({
       deleteOriginFile: false,
     }),
   ],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks,
+      },
+    },
+  },
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),

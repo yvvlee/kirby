@@ -13,7 +13,7 @@ import (
 
 	"github.com/yvvlee/kirby/server/internal/conf"
 	"github.com/yvvlee/kirby/server/internal/httputil"
-	errorsv1 "github.com/yvvlee/kirby/server/proto/errors"
+	"github.com/yvvlee/kirby/server/proto/errs"
 )
 
 type apiRequestContextKey struct{}
@@ -29,7 +29,7 @@ func APIPrefix() kratoshttp.FilterFunc {
 		return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 			if request.URL.Path != "/api" && !strings.HasPrefix(request.URL.Path, "/api/") {
 				if reservedManagementPath(request.URL.Path) {
-					kratoshttp.DefaultErrorEncoder(writer, request, errorsv1.ErrorNotFound("resource not found"))
+					kratoshttp.DefaultErrorEncoder(writer, request, errs.ErrorNotFound("resource not found"))
 					return
 				}
 				next.ServeHTTP(writer, request)
@@ -90,7 +90,7 @@ func HTTPBoundary(logger *slog.Logger, storage conf.S3Config) kratoshttp.FilterF
 				if recovered := recover(); recovered != nil {
 					logger.ErrorContext(request.Context(), "HTTP handler panic", "request_id", requestID, "method", request.Method, "path", logRequestPath(request.URL.Path), "stack", string(debug.Stack()))
 					if !statusWriter.wroteHeader {
-						kratoshttp.DefaultErrorEncoder(statusWriter, request, errorsv1.ErrorInternal("operation failed"))
+						kratoshttp.DefaultErrorEncoder(statusWriter, request, errs.ErrorInternal("operation failed"))
 					}
 				}
 				logger.InfoContext(request.Context(), "HTTP request", "request_id", requestID, "method", request.Method, "path", logRequestPath(request.URL.Path), "status", statusWriter.status, "duration", time.Since(started))

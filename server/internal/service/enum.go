@@ -5,17 +5,17 @@ import (
 
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	adminv1 "github.com/yvvlee/kirby/server/api/admin"
+	"github.com/yvvlee/kirby/server/api/admin"
 	"github.com/yvvlee/kirby/server/internal/entity"
 	"github.com/yvvlee/kirby/server/internal/logic"
 	"github.com/yvvlee/kirby/server/internal/permission"
-	commonv1 "github.com/yvvlee/kirby/server/proto/common"
+	"github.com/yvvlee/kirby/server/proto/common"
 )
 
 type enumLogic interface {
-	Create(ctx context.Context, param *entity.CreateEnumParam) (*commonv1.ConfigEnum, error)
-	Update(ctx context.Context, param *entity.UpdateEnumParam) (*commonv1.ConfigEnum, error)
-	List(ctx context.Context, actor permission.Actor, environmentID, projectID, configID int64) ([]*commonv1.ConfigEnum, error)
+	Create(ctx context.Context, param *entity.CreateEnumParam) (*common.ConfigEnum, error)
+	Update(ctx context.Context, param *entity.UpdateEnumParam) (*common.ConfigEnum, error)
+	List(ctx context.Context, actor permission.Actor, environmentID, projectID, configID int64) ([]*common.ConfigEnum, error)
 	Delete(ctx context.Context, actor permission.Actor, environmentID, enumID int64) error
 }
 type EnumService struct{ enumLogic enumLogic }
@@ -29,14 +29,14 @@ func NewEnumService(logicLayer *logic.EnumLogic) *EnumService {
 	return &EnumService{enumLogic: logicLayer}
 }
 
-var _ adminv1.EnumServiceHTTPServer = (*EnumService)(nil)
+var _ admin.EnumServiceHTTPServer = (*EnumService)(nil)
 
 // CreateEnum maps the authenticated API request to the application operation.
 //
 // Parameters: ctx carries cancellation and transaction state; request contains the validated request fields.
-// Returns: *adminv1.EnumReply on success, or an API error translated from authentication, validation, or application failure.
+// Returns: *admin.EnumReply on success, or an API error translated from authentication, validation, or application failure.
 // Throws: none.
-func (s *EnumService) CreateEnum(ctx context.Context, request *adminv1.CreateEnumRequest) (*adminv1.EnumReply, error) {
+func (s *EnumService) CreateEnum(ctx context.Context, request *admin.CreateEnumRequest) (*admin.EnumReply, error) {
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
 		return nil, apiError(err)
@@ -53,15 +53,15 @@ func (s *EnumService) CreateEnum(ctx context.Context, request *adminv1.CreateEnu
 	if err != nil {
 		return nil, apiError(err)
 	}
-	return &adminv1.EnumReply{Enum: item}, nil
+	return &admin.EnumReply{Enum: item}, nil
 }
 
 // UpdateEnum maps the authenticated API request to the application operation.
 //
 // Parameters: ctx carries cancellation and transaction state; request contains the validated request fields.
-// Returns: *adminv1.EnumReply on success, or an API error translated from authentication, validation, or application failure.
+// Returns: *admin.EnumReply on success, or an API error translated from authentication, validation, or application failure.
 // Throws: none.
-func (s *EnumService) UpdateEnum(ctx context.Context, request *adminv1.UpdateEnumRequest) (*adminv1.EnumReply, error) {
+func (s *EnumService) UpdateEnum(ctx context.Context, request *admin.UpdateEnumRequest) (*admin.EnumReply, error) {
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
 		return nil, apiError(err)
@@ -79,15 +79,15 @@ func (s *EnumService) UpdateEnum(ctx context.Context, request *adminv1.UpdateEnu
 	if err != nil {
 		return nil, apiError(err)
 	}
-	return &adminv1.EnumReply{Enum: item}, nil
+	return &admin.EnumReply{Enum: item}, nil
 }
 
 // ListEnum maps the authenticated API request to the application operation.
 //
 // Parameters: ctx carries cancellation and transaction state; request contains the validated request fields.
-// Returns: *adminv1.ListEnumReply on success, or an API error translated from authentication, validation, or application failure.
+// Returns: *admin.ListEnumReply on success, or an API error translated from authentication, validation, or application failure.
 // Throws: none.
-func (s *EnumService) ListEnum(ctx context.Context, request *adminv1.ListEnumRequest) (*adminv1.ListEnumReply, error) {
+func (s *EnumService) ListEnum(ctx context.Context, request *admin.ListEnumRequest) (*admin.ListEnumReply, error) {
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
 		return nil, apiError(err)
@@ -96,7 +96,7 @@ func (s *EnumService) ListEnum(ctx context.Context, request *adminv1.ListEnumReq
 	if err != nil {
 		return nil, apiError(err)
 	}
-	return &adminv1.ListEnumReply{List: items}, nil
+	return &admin.ListEnumReply{List: items}, nil
 }
 
 // DeleteEnum maps the authenticated API request to the application operation.
@@ -104,7 +104,7 @@ func (s *EnumService) ListEnum(ctx context.Context, request *adminv1.ListEnumReq
 // Parameters: ctx carries cancellation and transaction state; request contains the validated request fields.
 // Returns: *emptypb.Empty on success, or an API error translated from authentication, validation, or application failure.
 // Throws: none.
-func (s *EnumService) DeleteEnum(ctx context.Context, request *adminv1.EnumIDRequest) (*emptypb.Empty, error) {
+func (s *EnumService) DeleteEnum(ctx context.Context, request *admin.EnumIDRequest) (*emptypb.Empty, error) {
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
 		return nil, apiError(err)

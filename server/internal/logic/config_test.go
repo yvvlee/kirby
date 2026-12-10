@@ -15,7 +15,7 @@ import (
 	"github.com/yvvlee/kirby/server/internal/permission/mock_permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
 	"github.com/yvvlee/kirby/server/internal/repository/mock_repository"
-	commonv1 "github.com/yvvlee/kirby/server/proto/common"
+	"github.com/yvvlee/kirby/server/proto/common"
 )
 
 func TestUpdateValueUsesCanonicalTransactionLockOrder(t *testing.T) {
@@ -29,7 +29,7 @@ func TestUpdateValueUsesCanonicalTransactionLockOrder(t *testing.T) {
 			},
 			ProjectID: 2,
 			Key:       "message",
-			Type:      &commonv1.Field_Type{Kind: &commonv1.Field_Type_BaseType{BaseType: commonv1.Field_STRING}},
+			Type:      &common.Field_Type{Kind: &common.Field_Type_BaseType{BaseType: common.Field_STRING}},
 			Value:     `"old"`,
 		},
 	}
@@ -69,7 +69,7 @@ func TestMetadataUpdateNeverOverwritesConfigValue(t *testing.T) {
 			},
 			ProjectID: 2,
 			Key:       "message",
-			Type:      &commonv1.Field_Type{Kind: &commonv1.Field_Type_BaseType{BaseType: commonv1.Field_STRING}},
+			Type:      &common.Field_Type{Kind: &common.Field_Type_BaseType{BaseType: common.Field_STRING}},
 			Value:     `"must-survive"`,
 		},
 	}
@@ -91,7 +91,7 @@ func TestMetadataUpdateNeverOverwritesConfigValue(t *testing.T) {
 		EnvironmentID: 1,
 		ConfigID:      7,
 		Description:   "description",
-		FieldType:     &commonv1.Field_Type{Kind: &commonv1.Field_Type_BaseType{BaseType: commonv1.Field_INT}},
+		FieldType:     &common.Field_Type{Kind: &common.Field_Type_BaseType{BaseType: common.Field_INT}},
 		IsArray:       false,
 		Version:       3,
 	})
@@ -111,7 +111,7 @@ func TestUpdateValueRevalidatesConcurrentEnumChangeInsideTransaction(t *testing.
 			},
 			ProjectID: 2,
 			Key:       "status",
-			Type:      &commonv1.Field_Type{Kind: &commonv1.Field_Type_EnumKey{EnumKey: "Status"}},
+			Type:      &common.Field_Type{Kind: &common.Field_Type_EnumKey{EnumKey: "Status"}},
 			Value:     `"ACTIVE"`,
 		},
 	}
@@ -126,7 +126,7 @@ func TestUpdateValueRevalidatesConcurrentEnumChangeInsideTransaction(t *testing.
 				ConfigID: 7,
 				Key:      "Status",
 				Name:     "Status",
-				Values: []*commonv1.SelectOption{
+				Values: []*common.SelectOption{
 					{
 						Label: "Disabled",
 						Value: "DISABLED",
@@ -191,7 +191,7 @@ func TestWriteOnlyRoleCanCreateEmptyConfigButCannotReceiveUpdatedConfig(t *testi
 		EnvironmentID: 1,
 		ConfigID:      created.Id,
 		Description:   "",
-		FieldType:     &commonv1.Field_Type{Kind: &commonv1.Field_Type_BaseType{BaseType: commonv1.Field_STRING}},
+		FieldType:     &common.Field_Type{Kind: &common.Field_Type_BaseType{BaseType: common.Field_STRING}},
 		IsArray:       false,
 		Version:       0,
 	})
@@ -222,7 +222,7 @@ func TestDeleteRejectsConfigWithAnySnapshot(t *testing.T) {
 		any: &model.Snapshot{
 			Meta:     model.Meta{ID: 11},
 			ConfigID: 7,
-			Status:   commonv1.Snapshot_UNRELEASED,
+			Status:   common.Snapshot_UNRELEASED,
 		},
 	}
 

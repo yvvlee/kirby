@@ -13,11 +13,11 @@ import (
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
-	commonv1 "github.com/yvvlee/kirby/server/proto/common"
+	"github.com/yvvlee/kirby/server/proto/common"
 )
 
 type APIKeySecretResult struct {
-	Key    *commonv1.ProjectApiKey
+	Key    *common.ProjectApiKey
 	Secret string
 }
 
@@ -59,7 +59,7 @@ func NewAPIKeyLogic(
 // Parameters: ctx controls reads; actor identifies the requester; environmentID and projectID define ownership.
 // Returns: public credential records, or an authorization or database error.
 // Throws: none; failures are returned as errors.
-func (l *APIKeyLogic) List(ctx context.Context, actor permission.Actor, environmentID, projectID int64) ([]*commonv1.ProjectApiKey, error) {
+func (l *APIKeyLogic) List(ctx context.Context, actor permission.Actor, environmentID, projectID int64) ([]*common.ProjectApiKey, error) {
 	if err := l.permissions.Require(ctx, actor.UserID, environmentID, permission.ProjectAPIKeyRead); err != nil {
 		return nil, err
 	}
@@ -67,7 +67,7 @@ func (l *APIKeyLogic) List(ctx context.Context, actor permission.Actor, environm
 	if err != nil {
 		return nil, err
 	}
-	result := make([]*commonv1.ProjectApiKey, 0, len(items))
+	result := make([]*common.ProjectApiKey, 0, len(items))
 	for index := range items {
 		items[index].SecretHash = nil
 		result = append(result, converter.APIKeyToProto(&items[index]))

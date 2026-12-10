@@ -1,4 +1,5 @@
 import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { StrictMode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -98,6 +99,7 @@ describe('shared editor lifecycle', () => {
     expect(monaco.createDiffEditor).toHaveBeenCalledTimes(1)
     expect(monaco.subscription.dispose).toHaveBeenCalledTimes(1)
     expect(monaco.editorInstance.dispose).toHaveBeenCalledTimes(1)
+    expect(monaco.model.dispose).toHaveBeenCalledTimes(1)
     expect(monaco.diffInstance.dispose).toHaveBeenCalledTimes(1)
     const createdModels = monaco.createModel.mock.results.map((result) => result.value)
     expect(createdModels).toHaveLength(2)
@@ -231,6 +233,34 @@ describe('shared editor lifecycle', () => {
     rerender(<DiffEditor leftValue={{ a: 1 }} rightValue={{ a: 2 }} />)
     expect(container.querySelector('.diff-editor-header')).not.toBeInTheDocument()
     unmount()
+  })
+
+  it('surfaces loadMonaco failures with a retry button for MonacoEditor and DiffEditor', async () => {
+    const user = userEvent.setup()
+    vi.mocked(loadMonaco).mockRejectedValueOnce(new Error('monaco load failed'))
+
+    const editorView = render(<MonacoEditor value="initial" />)
+    const editorAlert = await screen.findByRole('alert')
+    expect(editorAlert).toHaveTextContent('编辑器加载失败')
+    expect(editorAlert).toHaveTextContent('monaco load failed')
+
+    const callsBeforeEditorRetry = monaco.create.mock.calls.length
+    await user.click(screen.getByRole('button', { name: /重\s*试/ }))
+    await waitFor(() => expect(monaco.create).toHaveBeenCalledTimes(callsBeforeEditorRetry + 1))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    editorView.unmount()
+
+    vi.mocked(loadMonaco).mockRejectedValueOnce(new Error('diff load failed'))
+    const diffView = render(<DiffEditor leftValue={{ a: 1 }} rightValue={{ a: 2 }} />)
+    const diffAlert = await screen.findByRole('alert')
+    expect(diffAlert).toHaveTextContent('编辑器加载失败')
+    expect(diffAlert).toHaveTextContent('diff load failed')
+
+    const callsBeforeDiffRetry = monaco.createDiffEditor.mock.calls.length
+    await user.click(screen.getByRole('button', { name: /重\s*试/ }))
+    await waitFor(() => expect(monaco.createDiffEditor).toHaveBeenCalledTimes(callsBeforeDiffRetry + 1))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    diffView.unmount()
   })
 })
 

@@ -9,7 +9,7 @@ import (
 	kratoserrors "github.com/go-kratos/kratos/v3/errors"
 	"github.com/stretchr/testify/require"
 
-	adminv1 "github.com/yvvlee/kirby/server/api/admin"
+	"github.com/yvvlee/kirby/server/api/admin"
 )
 
 func TestValidateRequestRejectsGeneratedPGVFailureBeforeHandler(t *testing.T) {
@@ -19,7 +19,7 @@ func TestValidateRequestRejectsGeneratedPGVFailureBeforeHandler(t *testing.T) {
 		return nil, nil
 	})
 
-	_, err := handler(context.Background(), &adminv1.LoginRequest{
+	_, err := handler(context.Background(), &admin.LoginRequest{
 		Username: "",
 		Password: "password",
 	})
@@ -32,7 +32,7 @@ func TestValidateRequestRejectsGeneratedPGVFailureBeforeHandler(t *testing.T) {
 }
 
 func TestValidateRequestPreservesValidRequestsAndHandlerErrors(t *testing.T) {
-	request := &adminv1.LoginRequest{
+	request := &admin.LoginRequest{
 		Username: "admin",
 		Password: "password",
 	}

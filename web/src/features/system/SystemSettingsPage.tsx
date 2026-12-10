@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import client from '@/api/client'
 import { getApiErrorMessage } from '@/api/errors'
+import { queryKeys } from '@/app/query-keys'
 import { useTranslation } from '@/i18n'
 
 type Settings = {
@@ -13,11 +14,11 @@ export default function SystemSettingsPage() {
   const { message } = App.useApp()
   const [form] = Form.useForm<Settings>()
   const cache = useQueryClient()
-  const settings = useQuery({ queryKey: ['system-settings'], queryFn: async () => (await client.get<Settings>('/admin/system-settings')).data })
+  const settings = useQuery({ queryKey: queryKeys.systemSettings, queryFn: async () => (await client.get<Settings>('/admin/system-settings')).data })
   const save = useMutation({
     mutationFn: async (values: Settings) => client.put('/admin/system-settings', values),
     onSuccess: async () => {
-      await cache.invalidateQueries({ queryKey: ['system-settings'] })
+      await cache.invalidateQueries({ queryKey: queryKeys.systemSettings })
       void message.success(t('设置已保存'))
     },
   })

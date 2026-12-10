@@ -98,7 +98,7 @@ export function normalizeConfigDetail(reply: unknown): ConfigDetailReply {
   const config = {
     ...rawConfig,
     type,
-    isArray: Boolean(rawConfig.isArray ?? rawConfig.isArray),
+    isArray: Boolean(rawConfig.isArray),
     value: typeof rawConfig.value === 'string' ? rawConfig.value : '',
   } as ConfigDetail
   return { config, tree: source.tree ? normalizeTree(source.tree) : null }

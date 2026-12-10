@@ -5,21 +5,21 @@ import (
 
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	adminv1 "github.com/yvvlee/kirby/server/api/admin"
+	"github.com/yvvlee/kirby/server/api/admin"
 	"github.com/yvvlee/kirby/server/internal/entity"
 	"github.com/yvvlee/kirby/server/internal/logic"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
-	commonv1 "github.com/yvvlee/kirby/server/proto/common"
+	"github.com/yvvlee/kirby/server/proto/common"
 )
 
 type configLogic interface {
-	Create(ctx context.Context, param *entity.CreateConfigParam) (*commonv1.Config, error)
-	Update(ctx context.Context, param *entity.UpdateConfigParam) (*commonv1.Config, error)
-	UpdateValue(ctx context.Context, param *entity.UpdateConfigValueParam) (*commonv1.Config, error)
+	Create(ctx context.Context, param *entity.CreateConfigParam) (*common.Config, error)
+	Update(ctx context.Context, param *entity.UpdateConfigParam) (*common.Config, error)
+	UpdateValue(ctx context.Context, param *entity.UpdateConfigValueParam) (*common.Config, error)
 	List(ctx context.Context, param *entity.ListConfigParam) ([]logic.ConfigListItem, error)
 	Delete(ctx context.Context, actor permission.Actor, environmentID, configID int64) error
-	Detail(ctx context.Context, actor permission.Actor, environmentID, configID int64) (*commonv1.Config, *commonv1.TreeNode, error)
+	Detail(ctx context.Context, actor permission.Actor, environmentID, configID int64) (*common.Config, *common.TreeNode, error)
 }
 
 type ConfigService struct{ configLogic configLogic }
@@ -33,14 +33,14 @@ func NewConfigService(logicLayer *logic.ConfigLogic) *ConfigService {
 	return &ConfigService{configLogic: logicLayer}
 }
 
-var _ adminv1.ConfigServiceHTTPServer = (*ConfigService)(nil)
+var _ admin.ConfigServiceHTTPServer = (*ConfigService)(nil)
 
 // CreateConfig maps the authenticated API request to the application operation.
 //
 // Parameters: ctx carries cancellation and transaction state; request contains the validated request fields.
-// Returns: *adminv1.ConfigReply on success, or an API error translated from authentication, validation, or application failure.
+// Returns: *admin.ConfigReply on success, or an API error translated from authentication, validation, or application failure.
 // Throws: none.
-func (s *ConfigService) CreateConfig(ctx context.Context, request *adminv1.CreateConfigRequest) (*adminv1.ConfigReply, error) {
+func (s *ConfigService) CreateConfig(ctx context.Context, request *admin.CreateConfigRequest) (*admin.ConfigReply, error) {
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
 		return nil, apiError(err)
@@ -55,15 +55,15 @@ func (s *ConfigService) CreateConfig(ctx context.Context, request *adminv1.Creat
 	if err != nil {
 		return nil, apiError(err)
 	}
-	return &adminv1.ConfigReply{Config: item}, nil
+	return &admin.ConfigReply{Config: item}, nil
 }
 
 // UpdateConfig maps the authenticated API request to the application operation.
 //
 // Parameters: ctx carries cancellation and transaction state; request contains the validated request fields.
-// Returns: *adminv1.ConfigReply on success, or an API error translated from authentication, validation, or application failure.
+// Returns: *admin.ConfigReply on success, or an API error translated from authentication, validation, or application failure.
 // Throws: none.
-func (s *ConfigService) UpdateConfig(ctx context.Context, request *adminv1.UpdateConfigRequest) (*adminv1.ConfigReply, error) {
+func (s *ConfigService) UpdateConfig(ctx context.Context, request *admin.UpdateConfigRequest) (*admin.ConfigReply, error) {
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
 		return nil, apiError(err)
@@ -80,15 +80,15 @@ func (s *ConfigService) UpdateConfig(ctx context.Context, request *adminv1.Updat
 	if err != nil {
 		return nil, apiError(err)
 	}
-	return &adminv1.ConfigReply{Config: item}, nil
+	return &admin.ConfigReply{Config: item}, nil
 }
 
 // UpdateConfigValue maps the authenticated API request to the application operation.
 //
 // Parameters: ctx carries cancellation and transaction state; request contains the validated request fields.
-// Returns: *adminv1.ConfigReply on success, or an API error translated from authentication, validation, or application failure.
+// Returns: *admin.ConfigReply on success, or an API error translated from authentication, validation, or application failure.
 // Throws: none.
-func (s *ConfigService) UpdateConfigValue(ctx context.Context, request *adminv1.UpdateConfigValueRequest) (*adminv1.ConfigReply, error) {
+func (s *ConfigService) UpdateConfigValue(ctx context.Context, request *admin.UpdateConfigValueRequest) (*admin.ConfigReply, error) {
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
 		return nil, apiError(err)
@@ -103,15 +103,15 @@ func (s *ConfigService) UpdateConfigValue(ctx context.Context, request *adminv1.
 	if err != nil {
 		return nil, apiError(err)
 	}
-	return &adminv1.ConfigReply{Config: item}, nil
+	return &admin.ConfigReply{Config: item}, nil
 }
 
 // ListConfig maps the authenticated API request to the application operation.
 //
 // Parameters: ctx carries cancellation and transaction state; request contains the validated request fields.
-// Returns: *adminv1.ListConfigReply on success, or an API error translated from authentication, validation, or application failure.
+// Returns: *admin.ListConfigReply on success, or an API error translated from authentication, validation, or application failure.
 // Throws: none.
-func (s *ConfigService) ListConfig(ctx context.Context, request *adminv1.ListConfigRequest) (*adminv1.ListConfigReply, error) {
+func (s *ConfigService) ListConfig(ctx context.Context, request *admin.ListConfigRequest) (*admin.ListConfigReply, error) {
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
 		return nil, apiError(err)
@@ -128,14 +128,14 @@ func (s *ConfigService) ListConfig(ctx context.Context, request *adminv1.ListCon
 	if err != nil {
 		return nil, apiError(err)
 	}
-	list := make([]*adminv1.ListConfigItem, 0, len(items))
+	list := make([]*admin.ListConfigItem, 0, len(items))
 	for _, item := range items {
-		list = append(list, &adminv1.ListConfigItem{
+		list = append(list, &admin.ListConfigItem{
 			Config:     item.Config,
 			IsReleased: item.IsReleased,
 		})
 	}
-	return &adminv1.ListConfigReply{List: list}, nil
+	return &admin.ListConfigReply{List: list}, nil
 }
 
 // DeleteConfig maps the authenticated API request to the application operation.
@@ -143,7 +143,7 @@ func (s *ConfigService) ListConfig(ctx context.Context, request *adminv1.ListCon
 // Parameters: ctx carries cancellation and transaction state; request contains the validated request fields.
 // Returns: *emptypb.Empty on success, or an API error translated from authentication, validation, or application failure.
 // Throws: none.
-func (s *ConfigService) DeleteConfig(ctx context.Context, request *adminv1.ConfigIDRequest) (*emptypb.Empty, error) {
+func (s *ConfigService) DeleteConfig(ctx context.Context, request *admin.ConfigIDRequest) (*emptypb.Empty, error) {
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
 		return nil, apiError(err)
@@ -157,9 +157,9 @@ func (s *ConfigService) DeleteConfig(ctx context.Context, request *adminv1.Confi
 // ConfigDetail maps the authenticated API request to the application operation.
 //
 // Parameters: ctx carries cancellation and transaction state; request contains the validated request fields.
-// Returns: *adminv1.ConfigDetailReply on success, or an API error translated from authentication, validation, or application failure.
+// Returns: *admin.ConfigDetailReply on success, or an API error translated from authentication, validation, or application failure.
 // Throws: none.
-func (s *ConfigService) ConfigDetail(ctx context.Context, request *adminv1.ConfigIDRequest) (*adminv1.ConfigDetailReply, error) {
+func (s *ConfigService) ConfigDetail(ctx context.Context, request *admin.ConfigIDRequest) (*admin.ConfigDetailReply, error) {
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
 		return nil, apiError(err)
@@ -168,7 +168,7 @@ func (s *ConfigService) ConfigDetail(ctx context.Context, request *adminv1.Confi
 	if err != nil {
 		return nil, apiError(err)
 	}
-	return &adminv1.ConfigDetailReply{
+	return &admin.ConfigDetailReply{
 		Config: item,
 		Tree:   tree,
 	}, nil

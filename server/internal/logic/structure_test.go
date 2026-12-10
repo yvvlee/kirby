@@ -14,15 +14,15 @@ import (
 	"github.com/yvvlee/kirby/server/internal/permission/mock_permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
 	"github.com/yvvlee/kirby/server/internal/repository/mock_repository"
-	commonv1 "github.com/yvvlee/kirby/server/proto/common"
+	"github.com/yvvlee/kirby/server/proto/common"
 )
 
 func TestUpdateAllowsSchemaFirstValueSecondEvolution(t *testing.T) {
-	oldFields := []*commonv1.Field{
+	oldFields := []*common.Field{
 		{
 			Key:  "name",
 			Name: "Name",
-			Type: baseType(commonv1.Field_STRING),
+			Type: baseType(common.Field_STRING),
 		},
 	}
 	order := make([]string, 0)
@@ -48,7 +48,7 @@ func TestUpdateAllowsSchemaFirstValueSecondEvolution(t *testing.T) {
 			},
 			ProjectID: 3,
 			Key:       "user",
-			Type:      &commonv1.Field_Type{Kind: &commonv1.Field_Type_StructureKey{StructureKey: "User"}},
+			Type:      &common.Field_Type{Kind: &common.Field_Type_StructureKey{StructureKey: "User"}},
 			Value:     `{"name":"Ada"}`,
 		},
 	}
@@ -63,10 +63,10 @@ func TestUpdateAllowsSchemaFirstValueSecondEvolution(t *testing.T) {
 	container.injectDirectTransactions()
 	logicLayer := container.StructureLogic
 
-	newFields := append(oldFields, &commonv1.Field{
+	newFields := append(oldFields, &common.Field{
 		Key:  "age",
 		Name: "Age",
-		Type: baseType(commonv1.Field_INT),
+		Type: baseType(common.Field_INT),
 	})
 	_, err := logicLayer.Update(context.Background(), &entity.UpdateStructureParam{
 		Actor:         permission.Actor{UserID: 9},
@@ -103,8 +103,8 @@ func TestUpdateAllowsSchemaFirstValueSecondEvolution(t *testing.T) {
 	assert.Equal(t, "User", structures.item.Key)
 }
 
-func baseType(value commonv1.Field_BaseType) *commonv1.Field_Type {
-	return &commonv1.Field_Type{Kind: &commonv1.Field_Type_BaseType{BaseType: value}}
+func baseType(value common.Field_BaseType) *common.Field_Type {
+	return &common.Field_Type{Kind: &common.Field_Type_BaseType{BaseType: value}}
 }
 
 type structureAuthorizerFixture struct {

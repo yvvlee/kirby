@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AxiosHeaders } from 'axios'
@@ -77,4 +77,27 @@ it('localizes password rules without changing what passwords are accepted', asyn
   expect(passwordPolicyError('Abcd1234')).toBeNull()
   setLocale('zh-CN')
   expect(passwordPolicyError('Abcd1234')).toBeNull()
+})
+
+it('falls back safely when localStorage throws in restricted storage mode', async () => {
+  const getItemSpy = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+    throw new DOMException('Blocked', 'SecurityError')
+  })
+  const setItemSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new DOMException('Blocked', 'SecurityError')
+  })
+
+  try {
+    vi.resetModules()
+    const freshI18n = await import('./index')
+    expect(freshI18n.getLocale()).toBe('zh-CN')
+    expect(document.documentElement.lang).toBe('zh-CN')
+    expect(() => freshI18n.setLocale('en-US')).not.toThrow()
+    expect(freshI18n.getLocale()).toBe('en-US')
+    expect(document.documentElement.lang).toBe('en-US')
+  } finally {
+    getItemSpy.mockRestore()
+    setItemSpy.mockRestore()
+    vi.resetModules()
+  }
 })

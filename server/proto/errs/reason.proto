@@ -4,7 +4,7 @@ package kirby.errors.v1;
 
 import "errors/errors.proto";
 
-option go_package = "github.com/yvvlee/kirby/server/proto/errors;errorsv1";
+option go_package = "github.com/yvvlee/kirby/server/proto/errs;errs";
 
 // Application error reasons mapped to HTTP status codes.
 enum Error {

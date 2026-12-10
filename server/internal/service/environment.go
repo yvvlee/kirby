@@ -3,18 +3,18 @@ package service
 import (
 	"context"
 
-	adminv1 "github.com/yvvlee/kirby/server/api/admin"
+	"github.com/yvvlee/kirby/server/api/admin"
 	"github.com/yvvlee/kirby/server/internal/entity"
 	"github.com/yvvlee/kirby/server/internal/logic"
 	"github.com/yvvlee/kirby/server/internal/permission"
-	commonv1 "github.com/yvvlee/kirby/server/proto/common"
+	"github.com/yvvlee/kirby/server/proto/common"
 )
 
 type environmentLogic interface {
 	VerifyProject(ctx context.Context, environmentID, projectID int64) error
-	List(ctx context.Context, actor permission.Actor) ([]*commonv1.Environment, error)
-	Create(ctx context.Context, param *entity.CreateEnvironmentParam) (*commonv1.Environment, error)
-	Update(ctx context.Context, param *entity.UpdateEnvironmentParam) (*commonv1.Environment, error)
+	List(ctx context.Context, actor permission.Actor) ([]*common.Environment, error)
+	Create(ctx context.Context, param *entity.CreateEnvironmentParam) (*common.Environment, error)
+	Update(ctx context.Context, param *entity.UpdateEnvironmentParam) (*common.Environment, error)
 	Permissions(ctx context.Context, actor permission.Actor, environmentID int64) ([]string, error)
 }
 
@@ -29,14 +29,14 @@ func NewEnvironmentService(logicLayer *logic.EnvironmentLogic) *EnvironmentServi
 	return &EnvironmentService{environmentLogic: logicLayer}
 }
 
-var _ adminv1.EnvironmentServiceHTTPServer = (*EnvironmentService)(nil)
+var _ admin.EnvironmentServiceHTTPServer = (*EnvironmentService)(nil)
 
 // ListEnvironments filters visible environments by the optional project and uses the shared environment projection.
 //
 // Parameters: ctx carries the authenticated transport; request identifies the resource scope and requested fields.
 // Returns: the public response, or a sanitized authorization, conflict, conversion, or persistence error.
 // Throws: none; failures are returned as errors.
-func (s *EnvironmentService) ListEnvironments(ctx context.Context, request *adminv1.ListEnvironmentsRequest) (*adminv1.ListEnvironmentsReply, error) {
+func (s *EnvironmentService) ListEnvironments(ctx context.Context, request *admin.ListEnvironmentsRequest) (*admin.ListEnvironmentsReply, error) {
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
 		return nil, apiError(err)
@@ -46,7 +46,7 @@ func (s *EnvironmentService) ListEnvironments(ctx context.Context, request *admi
 		return nil, apiError(err)
 	}
 	items = filterEnvironments(items, request.GetProjectID(), request.ProjectID != nil)
-	return &adminv1.ListEnvironmentsReply{List: items}, nil
+	return &admin.ListEnvironmentsReply{List: items}, nil
 }
 
 // CreateEnvironment preserves project ownership when creating an environment.
@@ -54,7 +54,7 @@ func (s *EnvironmentService) ListEnvironments(ctx context.Context, request *admi
 // Parameters: ctx carries the authenticated transport; request identifies the resource scope and requested fields.
 // Returns: the public response, or a sanitized authorization, conflict, conversion, or persistence error.
 // Throws: none; failures are returned as errors.
-func (s *EnvironmentService) CreateEnvironment(ctx context.Context, request *adminv1.CreateEnvironmentRequest) (*adminv1.EnvironmentReply, error) {
+func (s *EnvironmentService) CreateEnvironment(ctx context.Context, request *admin.CreateEnvironmentRequest) (*admin.EnvironmentReply, error) {
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
 		return nil, apiError(err)
@@ -69,7 +69,7 @@ func (s *EnvironmentService) CreateEnvironment(ctx context.Context, request *adm
 	if err != nil {
 		return nil, apiError(err)
 	}
-	return &adminv1.EnvironmentReply{Environment: created}, nil
+	return &admin.EnvironmentReply{Environment: created}, nil
 }
 
 // UpdateEnvironment requires project ownership verification before forwarding any environment edit.
@@ -77,7 +77,7 @@ func (s *EnvironmentService) CreateEnvironment(ctx context.Context, request *adm
 // Parameters: ctx carries the authenticated transport; request identifies the resource scope and requested fields.
 // Returns: the public response, or a sanitized authorization, conflict, conversion, or persistence error.
 // Throws: none; failures are returned as errors.
-func (s *EnvironmentService) UpdateEnvironment(ctx context.Context, request *adminv1.UpdateEnvironmentRequest) (*adminv1.EnvironmentReply, error) {
+func (s *EnvironmentService) UpdateEnvironment(ctx context.Context, request *admin.UpdateEnvironmentRequest) (*admin.EnvironmentReply, error) {
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
 		return nil, apiError(err)
@@ -98,7 +98,7 @@ func (s *EnvironmentService) UpdateEnvironment(ctx context.Context, request *adm
 	if err != nil {
 		return nil, apiError(err)
 	}
-	return &adminv1.EnvironmentReply{Environment: updated}, nil
+	return &admin.EnvironmentReply{Environment: updated}, nil
 }
 
 // MyPermissions returns the authenticated actor current permissions for the requested environment.
@@ -106,7 +106,7 @@ func (s *EnvironmentService) UpdateEnvironment(ctx context.Context, request *adm
 // Parameters: ctx carries the authenticated transport; request identifies the resource scope and requested fields.
 // Returns: the public response, or a sanitized authorization, conflict, conversion, or persistence error.
 // Throws: none; failures are returned as errors.
-func (s *EnvironmentService) MyPermissions(ctx context.Context, request *adminv1.EnvironmentIDRequest) (*adminv1.MyPermissionsReply, error) {
+func (s *EnvironmentService) MyPermissions(ctx context.Context, request *admin.EnvironmentIDRequest) (*admin.MyPermissionsReply, error) {
 	actor, err := permission.ActorFromContext(ctx)
 	if err != nil {
 		return nil, apiError(err)
@@ -115,14 +115,14 @@ func (s *EnvironmentService) MyPermissions(ctx context.Context, request *adminv1
 	if err != nil {
 		return nil, apiError(err)
 	}
-	return &adminv1.MyPermissionsReply{Permissions: keys}, nil
+	return &admin.MyPermissionsReply{Permissions: keys}, nil
 }
 
-func filterEnvironments(items []*commonv1.Environment, projectID int64, scoped bool) []*commonv1.Environment {
+func filterEnvironments(items []*common.Environment, projectID int64, scoped bool) []*common.Environment {
 	if !scoped {
 		return items
 	}
-	filtered := make([]*commonv1.Environment, 0, len(items))
+	filtered := make([]*common.Environment, 0, len(items))
 	for _, item := range items {
 		if item.ProjectID == projectID {
 			filtered = append(filtered, item)

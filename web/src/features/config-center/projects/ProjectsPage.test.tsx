@@ -102,4 +102,18 @@ describe('ProjectsPage', () => {
     await waitFor(() => expect(envValue.select).toHaveBeenCalledWith(11))
     expect(await screen.findByText('Configs target')).toBeInTheDocument()
   })
+
+  it('shows error message and stays on page when environment.select rejects', async () => {
+    const envValue = createEnvContext()
+    envValue.select = vi.fn().mockRejectedValueOnce(new Error('Switch environment failed'))
+    const user = userEvent.setup()
+    renderProjects(envValue)
+
+    const card = await screen.findByRole('link', { name: /示例项目/ })
+    await user.click(card)
+
+    await waitFor(() => expect(envValue.select).toHaveBeenCalledWith(11))
+    expect(await screen.findByText('Switch environment failed')).toBeInTheDocument()
+    expect(screen.queryByText('Configs target')).not.toBeInTheDocument()
+  })
 })

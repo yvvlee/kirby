@@ -91,8 +91,12 @@ export default function ProjectsPage() {
         {(projects.data ?? []).map((project) => {
           const projectEnvironments = environment.available.filter((item) => String(item.projectID) === String(project.id))
           const openEnvironment = async (environmentId: number | string) => {
-            await environment.select(environmentId)
-            navigate(`/projects/${project.id}/configs`)
+            try {
+              await environment.select(environmentId)
+              navigate(`/projects/${project.id}/configs`)
+            } catch (error: unknown) {
+              void message.error(getApiErrorMessage(error))
+            }
           }
           const openProject = () => {
             const first = projectEnvironments.find((item) => item.enabled)

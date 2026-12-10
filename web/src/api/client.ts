@@ -60,6 +60,7 @@ function setAuthorization(config: KirbyRequestConfig, token: string): void {
 export function createApiClient(options: ApiClientOptions = {}): AxiosInstance {
   const commonOptions: CreateAxiosDefaults = {
     baseURL: options.baseURL ?? API_BASE_URL,
+    timeout: 30_000,
   }
   if (options.adapter) {
     commonOptions.adapter = options.adapter

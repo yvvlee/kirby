@@ -89,10 +89,12 @@ const SchemaForm = forwardRef<SchemaFormHandle, SchemaFormProps>(
     )
     const form = useMemo(() => createForm(), [])
     const configRef = useRef(config)
+    const resourcesRef = useRef(resources)
     const onChangeRef = useRef(onChange)
     const suppressChangeRef = useRef(false)
     const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
     configRef.current = config
+    resourcesRef.current = resources
     onChangeRef.current = onChange
     const SchemaField = useMemo(
       () => createSchemaField({
@@ -119,14 +121,14 @@ const SchemaForm = forwardRef<SchemaFormHandle, SchemaFormProps>(
         clearTimeout(debounceTimerRef.current)
         debounceTimerRef.current = null
       }
-      const normalized = normalizeData(config, serializedValue, resources)
+      const normalized = normalizeData(config, serializedValue, resourcesRef.current)
       suppressChangeRef.current = true
       try {
         form.setValues(wrapValue(normalized, config.value), 'overwrite')
       } finally {
         suppressChangeRef.current = false
       }
-    }, [config, form, resources])
+    }, [config, form])
 
     useEffect(() => {
       const effectId = 'schema-form-values-change'

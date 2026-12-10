@@ -6,6 +6,7 @@ export const createQueryClient = () =>
       queries: {
         retry: false,
         refetchOnWindowFocus: false,
+        staleTime: 30_000,
       },
       mutations: {
         retry: false,

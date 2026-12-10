@@ -5,7 +5,7 @@ package kirby.common.v1;
 import "common/types.proto";
 import "google/protobuf/timestamp.proto";
 
-option go_package = "github.com/yvvlee/kirby/server/proto/common;commonv1";
+option go_package = "github.com/yvvlee/kirby/server/proto/common;common";
 
 // Project-scoped environment for configuration management.
 message Environment {

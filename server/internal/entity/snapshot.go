@@ -9,14 +9,14 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
-	commonv1 "github.com/yvvlee/kirby/server/proto/common"
+	"github.com/yvvlee/kirby/server/proto/common"
 )
 
 type ConfigSnapshot struct {
-	Config     *commonv1.Config       `json:"config"`
-	Structures []*commonv1.Structure  `json:"structures"`
-	Enums      []*commonv1.ConfigEnum `json:"enums"`
-	Tree       *commonv1.TreeNode     `json:"tree"`
+	Config     *common.Config       `json:"config"`
+	Structures []*common.Structure  `json:"structures"`
+	Enums      []*common.ConfigEnum `json:"enums"`
+	Tree       *common.TreeNode     `json:"tree"`
 }
 
 type configSnapshotJSON struct {
@@ -77,10 +77,10 @@ func DecodeConfigSnapshot(content string) (*ConfigSnapshot, error) {
 		return nil, fmt.Errorf("decode snapshot content: trailing data")
 	}
 	result := &ConfigSnapshot{
-		Config:     new(commonv1.Config),
-		Tree:       new(commonv1.TreeNode),
-		Structures: make([]*commonv1.Structure, 0, len(wire.Structures)),
-		Enums:      make([]*commonv1.ConfigEnum, 0, len(wire.Enums)),
+		Config:     new(common.Config),
+		Tree:       new(common.TreeNode),
+		Structures: make([]*common.Structure, 0, len(wire.Structures)),
+		Enums:      make([]*common.ConfigEnum, 0, len(wire.Enums)),
 	}
 	if err := unmarshalProto(wire.Config, result.Config); err != nil {
 		return nil, err
@@ -89,14 +89,14 @@ func DecodeConfigSnapshot(content string) (*ConfigSnapshot, error) {
 		return nil, err
 	}
 	for _, encoded := range wire.Structures {
-		item := new(commonv1.Structure)
+		item := new(common.Structure)
 		if err := unmarshalProto(encoded, item); err != nil {
 			return nil, err
 		}
 		result.Structures = append(result.Structures, item)
 	}
 	for _, encoded := range wire.Enums {
-		item := new(commonv1.ConfigEnum)
+		item := new(common.ConfigEnum)
 		if err := unmarshalProto(encoded, item); err != nil {
 			return nil, err
 		}

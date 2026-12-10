@@ -1,7 +1,8 @@
-import { Skeleton } from 'antd'
+import { Alert, Button, Skeleton } from 'antd'
 import { useEffect, useRef, useState } from 'react'
 import type * as Monaco from 'monaco-editor/editor/editor.api'
 
+import { getApiErrorMessage } from '@/api/errors'
 import { useTranslation } from '@/i18n'
 import { loadMonaco } from './monaco-runtime'
 
@@ -33,8 +34,13 @@ export default function MonacoEditor({
   const currentValue = useRef(value)
   const disabledRef = useRef(disabled)
   const [loading, setLoading] = useState(true)
-  const { locale } = useTranslation()
-  disabledRef.current = disabled
+  const [loadError, setLoadError] = useState<unknown>(null)
+  const [retryCount, setRetryCount] = useState(0)
+  const { locale, t } = useTranslation()
+
+  useEffect(() => {
+    disabledRef.current = disabled
+  }, [disabled])
 
   useEffect(() => {
     onChangeRef.current = onChange
@@ -45,6 +51,7 @@ export default function MonacoEditor({
     let disposeSubscription: (() => void) | null = null
     if (!container.current) throw new Error('MonacoEditor container is missing')
     setLoading(true)
+    setLoadError(null)
     void loadMonaco(locale).then(
       (monaco) => {
         if (!active || !container.current) return
@@ -59,6 +66,7 @@ export default function MonacoEditor({
         })
         editor.current = instance
         setLoading(false)
+        setLoadError(null)
         const subscription = instance.onDidChangeModelContent(() => {
           const nextValue = instance.getValue()
           currentValue.current = nextValue
@@ -66,17 +74,22 @@ export default function MonacoEditor({
         })
         disposeSubscription = () => subscription.dispose()
       },
-      () => {
-        if (active) setLoading(false)
+      (error: unknown) => {
+        if (active) {
+          setLoading(false)
+          setLoadError(error)
+        }
       },
     )
     return () => {
       active = false
       disposeSubscription?.()
+      const model = editor.current?.getModel()
       editor.current?.dispose()
+      model?.dispose()
       editor.current = null
     }
-  }, [language, locale])
+  }, [language, locale, retryCount])
 
   useEffect(() => {
     const instance = editor.current
@@ -97,6 +110,19 @@ export default function MonacoEditor({
         <div className="monaco-editor-skeleton">
           <Skeleton active title={false} paragraph={{ rows: 8 }} />
         </div>
+      ) : null}
+      {loadError ? (
+        <Alert
+          type="error"
+          showIcon
+          message={t('编辑器加载失败')}
+          description={getApiErrorMessage(loadError, t('编辑器加载失败'))}
+          action={(
+            <Button size="small" onClick={() => setRetryCount((count) => count + 1)}>
+              {t('重试')}
+            </Button>
+          )}
+        />
       ) : null}
       <div ref={container} className="monaco-editor-container" />
     </div>

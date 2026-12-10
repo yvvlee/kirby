@@ -2,7 +2,7 @@ package entity
 
 import (
 	"github.com/yvvlee/kirby/server/internal/permission"
-	commonv1 "github.com/yvvlee/kirby/server/proto/common"
+	"github.com/yvvlee/kirby/server/proto/common"
 )
 
 // CreateEnumParam 创建枚举入参
@@ -13,7 +13,7 @@ type CreateEnumParam struct {
 	Key           string
 	Name          string
 	Description   string
-	Values        []*commonv1.SelectOption
+	Values        []*common.SelectOption
 }
 
 // UpdateEnumParam 更新枚举入参
@@ -24,6 +24,6 @@ type UpdateEnumParam struct {
 	Key           string
 	Name          string
 	Description   string
-	Values        []*commonv1.SelectOption
+	Values        []*common.SelectOption
 	Version       int64
 }

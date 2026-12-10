@@ -11,12 +11,12 @@ import (
 	"unicode/utf8"
 
 	"github.com/yvvlee/kirby/server/internal/util/set"
-	commonv1 "github.com/yvvlee/kirby/server/proto/common"
+	"github.com/yvvlee/kirby/server/proto/common"
 )
 
 type Schema struct {
-	structures map[string]*commonv1.Structure
-	enums      map[string]*commonv1.ConfigEnum
+	structures map[string]*common.Structure
+	enums      map[string]*common.ConfigEnum
 }
 
 var (
@@ -29,10 +29,10 @@ var (
 // Parameters: structures and enums are the complete configuration definitions.
 // Returns: a schema with unique validated definitions.
 // Throws: an invalid-definition, duplicate-key, missing-reference, or cycle error.
-func NewSchema(structures []*commonv1.Structure, enums []*commonv1.ConfigEnum) (*Schema, error) {
+func NewSchema(structures []*common.Structure, enums []*common.ConfigEnum) (*Schema, error) {
 	result := &Schema{
-		structures: make(map[string]*commonv1.Structure, len(structures)),
-		enums:      make(map[string]*commonv1.ConfigEnum, len(enums)),
+		structures: make(map[string]*common.Structure, len(structures)),
+		enums:      make(map[string]*common.ConfigEnum, len(enums)),
 	}
 	for _, item := range structures {
 		if item == nil || !validKey(item.Key) {
@@ -72,7 +72,7 @@ func NewSchema(structures []*commonv1.Structure, enums []*commonv1.ConfigEnum) (
 	return result, nil
 }
 
-func validateEnumValues(item *commonv1.ConfigEnum) error {
+func validateEnumValues(item *common.ConfigEnum) error {
 	seen := set.New[string]()
 	for _, option := range item.Values {
 		if option == nil || !enumValuePattern.MatchString(option.Value) || !validName(option.Label) || utf8.RuneCountInString(option.Description) > 255 || seen.Contains(option.Value) {
@@ -83,7 +83,7 @@ func validateEnumValues(item *commonv1.ConfigEnum) error {
 	return nil
 }
 
-func (s *Schema) validateStructureFields(item *commonv1.Structure) error {
+func (s *Schema) validateStructureFields(item *common.Structure) error {
 	seen := set.New[string]()
 	for _, field := range item.Fields {
 		if field == nil || !validKey(field.Key) || !validName(field.Name) || utf8.RuneCountInString(field.Description) > 255 || seen.Contains(field.Key) {
@@ -102,7 +102,7 @@ func (s *Schema) validateStructureFields(item *commonv1.Structure) error {
 // Parameters: config contains the declared type and encoded value.
 // Returns: nil when the value satisfies the schema.
 // Throws: an error describing malformed JSON, mismatched values, or invalid references.
-func (s *Schema) ValidateConfig(config *commonv1.Config) error {
+func (s *Schema) ValidateConfig(config *common.Config) error {
 	if config == nil || config.Type == nil || !validKey(config.Key) {
 		return Invalid("config and type are required")
 	}
@@ -113,7 +113,7 @@ func (s *Schema) ValidateConfig(config *commonv1.Config) error {
 	if err != nil {
 		return Invalid("config value is not valid JSON: %v", err)
 	}
-	root := &commonv1.Field{
+	root := &common.Field{
 		Key:     config.Key,
 		Name:    config.Key,
 		IsArray: config.IsArray,
@@ -136,11 +136,11 @@ func validName(value string) bool {
 // Parameters: configType selects the field type; isArray selects collection semantics.
 // Returns: the encoded default value.
 // Throws: an error for an invalid type, cycle, or JSON-encoding failure.
-func (s *Schema) DefaultValue(configType *commonv1.Field_Type, isArray bool) (string, error) {
+func (s *Schema) DefaultValue(configType *common.Field_Type, isArray bool) (string, error) {
 	if err := s.validateType(configType); err != nil {
 		return "", err
 	}
-	field := &commonv1.Field{
+	field := &common.Field{
 		Key:     "value",
 		Name:    "value",
 		Type:    configType,
@@ -162,15 +162,15 @@ func (s *Schema) DefaultValue(configType *commonv1.Field_Type, isArray bool) (st
 // Parameters: config supplies the root type and display metadata.
 // Returns: the expanded tree.
 // Throws: an error for an invalid type or cyclic structure reference.
-func (s *Schema) BuildTree(config *commonv1.Config) (*commonv1.TreeNode, error) {
+func (s *Schema) BuildTree(config *common.Config) (*common.TreeNode, error) {
 	if config == nil || config.Type == nil {
 		return nil, Invalid("config and type are required")
 	}
 	if err := s.validateType(config.Type); err != nil {
 		return nil, err
 	}
-	root := &commonv1.TreeNode{
-		Value: &commonv1.Field{
+	root := &common.TreeNode{
+		Value: &common.Field{
 			Key:         config.Key,
 			Name:        "配置值",
 			Description: config.Description,
@@ -191,11 +191,11 @@ func (s *Schema) BuildTree(config *commonv1.Config) (*commonv1.TreeNode, error) 
 // Parameters: items are available structures; ignoreID identifies the structure being edited.
 // Returns: the choices that cannot reach the edited structure, and a nil error.
 // Throws: none.
-func FilterStructureChoices(items []*commonv1.Structure, ignoreID int64) ([]*commonv1.Structure, error) {
+func FilterStructureChoices(items []*common.Structure, ignoreID int64) ([]*common.Structure, error) {
 	if ignoreID <= 0 {
 		return items, nil
 	}
-	var ignored *commonv1.Structure
+	var ignored *common.Structure
 	for _, item := range items {
 		if item.Id == ignoreID {
 			ignored = item
@@ -209,7 +209,7 @@ func FilterStructureChoices(items []*commonv1.Structure, ignoreID int64) ([]*com
 	for rejectDependentStructures(items, rejected) {
 		// Each pass adds dependents until no structure can reach the ignored one.
 	}
-	result := make([]*commonv1.Structure, 0, len(items))
+	result := make([]*common.Structure, 0, len(items))
 	for _, item := range items {
 		if !rejected.Contains(item.Key) {
 			result = append(result, item)
@@ -218,7 +218,7 @@ func FilterStructureChoices(items []*commonv1.Structure, ignoreID int64) ([]*com
 	return result, nil
 }
 
-func rejectDependentStructures(items []*commonv1.Structure, rejected *set.Set[string]) bool {
+func rejectDependentStructures(items []*common.Structure, rejected *set.Set[string]) bool {
 	changed := false
 	for _, item := range items {
 		if rejected.Contains(item.Key) || !referencesRejectedStructure(item, rejected) {
@@ -230,7 +230,7 @@ func rejectDependentStructures(items []*commonv1.Structure, rejected *set.Set[st
 	return changed
 }
 
-func referencesRejectedStructure(item *commonv1.Structure, rejected *set.Set[string]) bool {
+func referencesRejectedStructure(item *common.Structure, rejected *set.Set[string]) bool {
 	for _, field := range item.Fields {
 		if rejected.Contains(field.GetType().GetStructureKey()) {
 			return true
@@ -239,20 +239,20 @@ func referencesRejectedStructure(item *commonv1.Structure, rejected *set.Set[str
 	return false
 }
 
-func (s *Schema) validateType(fieldType *commonv1.Field_Type) error {
+func (s *Schema) validateType(fieldType *common.Field_Type) error {
 	if fieldType == nil || fieldType.Kind == nil {
 		return Invalid("field type is required")
 	}
 	switch value := fieldType.Kind.(type) {
-	case *commonv1.Field_Type_BaseType:
-		if value.BaseType < commonv1.Field_STRING || value.BaseType > commonv1.Field_FILE {
+	case *common.Field_Type_BaseType:
+		if value.BaseType < common.Field_STRING || value.BaseType > common.Field_FILE {
 			return Invalid("unsupported base type")
 		}
-	case *commonv1.Field_Type_StructureKey:
+	case *common.Field_Type_StructureKey:
 		if _, exists := s.structures[value.StructureKey]; !exists {
 			return Invalid("referenced structure %s does not exist", value.StructureKey)
 		}
-	case *commonv1.Field_Type_EnumKey:
+	case *common.Field_Type_EnumKey:
 		if _, exists := s.enums[value.EnumKey]; !exists {
 			return Invalid("referenced enum %s does not exist", value.EnumKey)
 		}
@@ -294,7 +294,7 @@ func (s *Schema) validateCycles() error {
 	return nil
 }
 
-func (s *Schema) children(fieldType *commonv1.Field_Type, path *set.Set[string]) ([]*commonv1.TreeNode, error) {
+func (s *Schema) children(fieldType *common.Field_Type, path *set.Set[string]) ([]*common.TreeNode, error) {
 	key := fieldType.GetStructureKey()
 	if key == "" {
 		return nil, nil
@@ -305,13 +305,13 @@ func (s *Schema) children(fieldType *commonv1.Field_Type, path *set.Set[string])
 	path.Add(key)
 	defer path.Remove(key)
 	structure := s.structures[key]
-	result := make([]*commonv1.TreeNode, 0, len(structure.Fields))
+	result := make([]*common.TreeNode, 0, len(structure.Fields))
 	for _, field := range structure.Fields {
 		children, err := s.children(field.Type, path)
 		if err != nil {
 			return nil, err
 		}
-		result = append(result, &commonv1.TreeNode{
+		result = append(result, &common.TreeNode{
 			Value:    field,
 			Children: children,
 		})
@@ -319,28 +319,28 @@ func (s *Schema) children(fieldType *commonv1.Field_Type, path *set.Set[string])
 	return result, nil
 }
 
-func (s *Schema) validateValue(field *commonv1.Field, value any, path string, structures *set.Set[string]) error {
+func (s *Schema) validateValue(field *common.Field, value any, path string, structures *set.Set[string]) error {
 	if field.IsArray {
 		return s.validateArrayValue(field, value, path, structures)
 	}
 	switch kind := field.Type.Kind.(type) {
-	case *commonv1.Field_Type_BaseType:
+	case *common.Field_Type_BaseType:
 		return validateBaseValue(kind.BaseType, value, path)
-	case *commonv1.Field_Type_EnumKey:
+	case *common.Field_Type_EnumKey:
 		return s.validateEnumValue(kind.EnumKey, value, path)
-	case *commonv1.Field_Type_StructureKey:
+	case *common.Field_Type_StructureKey:
 		return s.validateStructureValue(kind.StructureKey, value, path, structures)
 	default:
 		return Invalid("%s has no field type", path)
 	}
 }
 
-func (s *Schema) validateArrayValue(field *commonv1.Field, value any, path string, structures *set.Set[string]) error {
+func (s *Schema) validateArrayValue(field *common.Field, value any, path string, structures *set.Set[string]) error {
 	items, ok := value.([]any)
 	if !ok {
 		return Invalid("%s must be an array", path)
 	}
-	itemField := &commonv1.Field{
+	itemField := &common.Field{
 		Key:         field.Key,
 		Name:        field.Name,
 		Description: field.Description,
@@ -393,25 +393,25 @@ func (s *Schema) validateStructureValue(key string, value any, path string, stru
 	return nil
 }
 
-func (s *Schema) defaultValue(field *commonv1.Field, structures *set.Set[string]) (any, error) {
+func (s *Schema) defaultValue(field *common.Field, structures *set.Set[string]) (any, error) {
 	if field.IsArray {
 		return []any{}, nil
 	}
 	switch kind := field.Type.Kind.(type) {
-	case *commonv1.Field_Type_BaseType:
+	case *common.Field_Type_BaseType:
 		switch kind.BaseType {
-		case commonv1.Field_INT, commonv1.Field_DECIMAL:
+		case common.Field_INT, common.Field_DECIMAL:
 			return 0, nil
-		case commonv1.Field_BOOLEAN:
+		case common.Field_BOOLEAN:
 			return false, nil
-		case commonv1.Field_TIME_RANGE, commonv1.Field_DATE_RANGE, commonv1.Field_DATETIME_RANGE:
+		case common.Field_TIME_RANGE, common.Field_DATE_RANGE, common.Field_DATETIME_RANGE:
 			return []any{}, nil
 		default:
 			return "", nil
 		}
-	case *commonv1.Field_Type_EnumKey:
+	case *common.Field_Type_EnumKey:
 		return s.enums[kind.EnumKey].Values[0].Value, nil
-	case *commonv1.Field_Type_StructureKey:
+	case *common.Field_Type_StructureKey:
 		return s.defaultStructureValue(kind.StructureKey, structures)
 	default:
 		return nil, Invalid("field type is required")
@@ -435,36 +435,36 @@ func (s *Schema) defaultStructureValue(key string, structures *set.Set[string]) 
 	return result, nil
 }
 
-func validateBaseValue(baseType commonv1.Field_BaseType, value any, path string) error {
+func validateBaseValue(baseType common.Field_BaseType, value any, path string) error {
 	valid := false
 	switch baseType {
-	case commonv1.Field_STRING, commonv1.Field_IMAGE, commonv1.Field_VIDEO, commonv1.Field_FILE:
+	case common.Field_STRING, common.Field_IMAGE, common.Field_VIDEO, common.Field_FILE:
 		_, valid = value.(string)
-	case commonv1.Field_INT:
+	case common.Field_INT:
 		number, ok := value.(json.Number)
 		if ok {
 			_, err := strconv.ParseInt(number.String(), 10, 64)
 			valid = err == nil
 		}
-	case commonv1.Field_DECIMAL:
+	case common.Field_DECIMAL:
 		number, ok := value.(json.Number)
 		if ok {
 			_, err := strconv.ParseFloat(number.String(), 64)
 			valid = err == nil
 		}
-	case commonv1.Field_BOOLEAN:
+	case common.Field_BOOLEAN:
 		_, valid = value.(bool)
-	case commonv1.Field_DATE:
+	case common.Field_DATE:
 		valid = validTime(value, "2006-01-02")
-	case commonv1.Field_TIME:
+	case common.Field_TIME:
 		valid = validTime(value, "15:04:05")
-	case commonv1.Field_DATETIME:
+	case common.Field_DATETIME:
 		valid = validTime(value, "2006-01-02 15:04:05")
-	case commonv1.Field_DATE_RANGE:
+	case common.Field_DATE_RANGE:
 		valid = validRange(value, "2006-01-02")
-	case commonv1.Field_TIME_RANGE:
+	case common.Field_TIME_RANGE:
 		valid = validRange(value, "15:04:05")
-	case commonv1.Field_DATETIME_RANGE:
+	case common.Field_DATETIME_RANGE:
 		valid = validRange(value, "2006-01-02 15:04:05")
 	}
 	if !valid {

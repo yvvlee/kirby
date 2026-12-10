@@ -186,4 +186,33 @@ describe('SnapshotsPanel', () => {
     expect(within(importDialog).getByText('冲突时报错并创建新配置')).toBeInTheDocument()
     expect(within(importDialog).getByText('发布版本')).toBeInTheDocument()
   })
+
+  it('ignores stale out-of-order compare responses', async () => {
+    let rejectFirst!: (reason?: unknown) => void
+    const firstCompare = new Promise((_, reject) => {
+      rejectFirst = reject
+    })
+    vi.mocked(snapshotsApi.getCurrentSnapshot).mockResolvedValue({ snapshot: { content: '{"ok":true}' } } as never)
+    vi.mocked(snapshotsApi.getSnapshot)
+      .mockImplementationOnce(() => firstCompare as never)
+      .mockResolvedValueOnce({ snapshot: { content: '{"ok":false}' } } as never)
+
+    const user = userEvent.setup()
+    renderPanel()
+
+    await screen.findByText('Release v1')
+    const compareButtons = screen.getAllByRole('button', { name: /比\s*较/ })
+    await user.click(compareButtons[0]!)
+    const firstDialog = await screen.findByRole('dialog', { name: '比较快照' })
+    await user.click(within(firstDialog).getByRole('button', { name: /Close|关\s*闭/i }))
+
+    await user.click(compareButtons[1]!)
+    const secondDialog = await screen.findByRole('dialog', { name: '比较快照' })
+    expect(await within(secondDialog).findByTestId('diff-right-title')).toHaveTextContent('快照 #102')
+
+    rejectFirst(new Error('stale compare error'))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(within(secondDialog).queryByRole('alert')).not.toBeInTheDocument()
+    expect(within(secondDialog).getByTestId('diff-right-title')).toHaveTextContent('快照 #102')
+  })
 })

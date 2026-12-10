@@ -1,12 +1,13 @@
 import { CheckOutlined, CopyOutlined, SaveOutlined } from '@ant-design/icons'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Alert, App, Button, Descriptions, Form, Input, Modal, Skeleton, Switch, Tabs, Tag, Tooltip } from 'antd'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 
 import { updateConfig, updateConfigValue } from '@/api/configs'
 import { getApiErrorMessage } from '@/api/errors'
 import { queryKeys } from '@/app/query-keys'
+import { positiveRouteId } from '@/app/routing'
 import { useEnvironment } from '@/auth/environment-state'
 import { useTranslation } from '@/i18n'
 import { localizedError } from '@/i18n/errors'
@@ -18,25 +19,31 @@ import PageHeader from '@/components/PageHeader/PageHeader'
 import SchemaForm, { type SchemaFormHandle } from '@/components/SchemaForm/SchemaForm'
 import { parseEditorType, stringifyEditorType, toApiType, toEditorType } from '@/domain/type-codec'
 import { getBaseTypeOptions } from '@/domain/schema'
-import EnumsPanel from '@/features/config-center/enums/EnumsPanel'
-import ModelsPanel from '@/features/config-center/models/ModelsPanel'
-import SnapshotsPanel from '@/features/config-center/snapshots/SnapshotsPanel'
 import { formatDateTime } from '@/utils/format-time'
-import { useConfigDetailQuery, useEnumsQuery, useModelsQuery, useProjectQuery } from '../queries'
+import {
+  useConfigDetailQuery,
+  useEnumsQuery,
+  useModelsQuery,
+  useProjectQuery,
+  type ConfigEnum,
+  type ConfigModel,
+} from '../queries'
 import { formatConfigJSON, getSaveShortcut } from './detail-model'
 
-type DefinitionForm = { description: string; type: string; isArray: boolean }
+const EnumsPanel = lazy(() => import('@/features/config-center/enums/EnumsPanel'))
+const ModelsPanel = lazy(() => import('@/features/config-center/models/ModelsPanel'))
+const SnapshotsPanel = lazy(() => import('@/features/config-center/snapshots/SnapshotsPanel'))
 
-function routeId(value: string | undefined, name: string): number {
-  if (!value || !/^[1-9]\d*$/.test(value)) throw localizedError('{{name}} 必须是正整数', { name }, TypeError)
-  return Number(value)
-}
+const EMPTY_MODELS: ConfigModel[] = []
+const EMPTY_ENUMS: ConfigEnum[] = []
+
+type DefinitionForm = { description: string; type: string; isArray: boolean }
 
 export default function ConfigDetailPage() {
   const { t, locale } = useTranslation()
   const params = useParams()
-  const projectId = routeId(params.projectId, 'projectId')
-  const configId = routeId(params.configId, 'configId')
+  const projectId = positiveRouteId('projectId', params.projectId)
+  const configId = positiveRouteId('configId', params.configId)
   const navigate = useNavigate()
   const { message, modal } = App.useApp()
   const environment = useEnvironment()
@@ -45,11 +52,14 @@ export default function ConfigDetailPage() {
     () => environment.available.filter((item) => String(item.projectID) === String(projectId)),
     [environment.available, projectId],
   )
+  const { currentId, select } = environment
   useEffect(() => {
-    const currentBelongsToProject = projectEnvironments.some((item) => String(item.id) === String(environment.currentId))
+    const currentBelongsToProject = projectEnvironments.some((item) => String(item.id) === String(currentId))
     const next = currentBelongsToProject ? null : projectEnvironments.find((item) => item.enabled)
-    if (next) void environment.select(next.id)
-  }, [environment, environment.currentId, projectEnvironments])
+    if (next) {
+      void select(next.id).catch(() => undefined)
+    }
+  }, [currentId, projectEnvironments, select])
   const project = useProjectQuery(environment.currentId, projectId)
   const detail = useConfigDetailQuery(environment.currentId, projectId, configId)
   const models = useModelsQuery(environment.currentId, projectId, configId)
@@ -213,9 +223,19 @@ export default function ConfigDetailPage() {
     setDefinitionError(null)
     try { await saveDefinition.mutateAsync(values); setDefinitionOpen(false); definitionForm.resetFields(); void message.success(t('配置定义已更新')) } catch (error: unknown) { setDefinitionError(error) }
   }
+  const baseTypeLabels = useMemo(() => {
+    const labels = new Map<string, string>()
+    for (const option of getBaseTypeOptions()) {
+      const parsed = JSON.parse(option.value) as { baseType?: string }
+      if (parsed.baseType) labels.set(parsed.baseType, option.label)
+    }
+    return labels
+    // getBaseTypeOptions reads the active locale through the shared translator.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [locale])
   const editorType = config ? toEditorType(config.type) : null
   const typeLabel = editorType?.baseType
-    ? getBaseTypeOptions().find((option) => JSON.parse(option.value).baseType === editorType.baseType)?.label ?? editorType.baseType
+    ? baseTypeLabels.get(editorType.baseType) ?? editorType.baseType
     : editorType?.structureKey ?? editorType?.enumKey ?? t('未设置')
   const queryError = project.error ?? detail.error ?? models.error ?? enums.error
   const isLoadingDetail = detail.isLoading || models.isLoading || enums.isLoading || (!config && !queryError)
@@ -320,8 +340,8 @@ export default function ConfigDetailPage() {
                         config={tree}
                         value={config.value}
                         disabled={!canWriteConfig}
-                        models={models.data ?? []}
-                        enums={enums.data ?? []}
+                        models={models.data ?? EMPTY_MODELS}
+                        enums={enums.data ?? EMPTY_ENUMS}
                         fileUploadComponent={ScopedFileUpload}
                         onChange={handleFormChange}
                       />
@@ -350,15 +370,39 @@ export default function ConfigDetailPage() {
               </>
             ),
           },
-          { key: 'models', label: t('模型定义'), children: activeTab === 'models' ? <ModelsPanel projectId={projectId} configId={configId} enums={enums.data ?? []} onChanged={() => void refresh()} /> : null },
-          { key: 'enums', label: t('枚举定义'), children: activeTab === 'enums' ? <EnumsPanel projectId={projectId} configId={configId} onChanged={() => void refresh()} /> : null },
-          ...(canReadSnapshots ? [{ key: 'snapshots', label: t('快照'), children: activeTab === 'snapshots' ? <SnapshotsPanel projectId={projectId} configId={configId} onChanged={() => void refresh()} /> : null }] : []),
+          {
+            key: 'models',
+            label: t('模型定义'),
+            children: activeTab === 'models' ? (
+              <Suspense fallback={<Skeleton active paragraph={{ rows: 6 }} />}>
+                <ModelsPanel projectId={projectId} configId={configId} enums={enums.data ?? EMPTY_ENUMS} onChanged={() => void refresh()} />
+              </Suspense>
+            ) : null,
+          },
+          {
+            key: 'enums',
+            label: t('枚举定义'),
+            children: activeTab === 'enums' ? (
+              <Suspense fallback={<Skeleton active paragraph={{ rows: 6 }} />}>
+                <EnumsPanel projectId={projectId} configId={configId} onChanged={() => void refresh()} />
+              </Suspense>
+            ) : null,
+          },
+          ...(canReadSnapshots ? [{
+            key: 'snapshots',
+            label: t('快照'),
+            children: activeTab === 'snapshots' ? (
+              <Suspense fallback={<Skeleton active paragraph={{ rows: 6 }} />}>
+                <SnapshotsPanel projectId={projectId} configId={configId} onChanged={() => void refresh()} />
+              </Suspense>
+            ) : null,
+          }] : []),
         ]}
       /></section> : null}
       <Modal title={t('修改配置定义')} open={definitionOpen} width={560} confirmLoading={saveDefinition.isPending} onCancel={() => { setDefinitionOpen(false); setDefinitionError(null); definitionForm.resetFields() }} onOk={() => definitionForm.submit()} afterClose={() => definitionForm.resetFields()} destroyOnHidden>
         {definitionError ? <Alert className="management-alert" type="error" showIcon message={getApiErrorMessage(definitionError, t('配置操作失败'))} /> : null}
         <Form form={definitionForm} initialValues={definitionInitialValues} layout="vertical" onFinish={submitDefinition} preserve={false} autoComplete="off">
-          <Form.Item label={t('配置标识')}><Input value={config?.key} disabled autoComplete="off" /></Form.Item><Form.Item label={t('配置描述')} name="description"><Input maxLength={255} showCount autoComplete="off" /></Form.Item><Form.Item label={t('数据类型')} name="type" rules={[{ required: true, message: t('请选择数据类型') }]}><DataTypeSelector models={models.data ?? []} enums={enums.data ?? []} /></Form.Item><Form.Item label={t('数组')} name="isArray" valuePropName="checked"><Switch /></Form.Item>
+          <Form.Item label={t('配置标识')}><Input value={config?.key} disabled autoComplete="off" /></Form.Item><Form.Item label={t('配置描述')} name="description"><Input maxLength={255} showCount autoComplete="off" /></Form.Item><Form.Item label={t('数据类型')} name="type" rules={[{ required: true, message: t('请选择数据类型') }]}><DataTypeSelector models={models.data ?? EMPTY_MODELS} enums={enums.data ?? EMPTY_ENUMS} /></Form.Item><Form.Item label={t('数组')} name="isArray" valuePropName="checked"><Switch /></Form.Item>
         </Form>
       </Modal>
     </section>

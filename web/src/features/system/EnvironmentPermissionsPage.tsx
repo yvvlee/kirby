@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams } from 'react-router-dom'
 import { getApiErrorMessage } from '@/api/errors'
+import { queryKeys } from '@/app/query-keys'
 import { useEnvironment } from '@/auth/environment-state'
 import ProjectWorkspaceHeader from '@/features/config-center/projects/ProjectWorkspaceHeader'
 import { useTranslation } from '@/i18n'
@@ -39,7 +40,7 @@ export default function EnvironmentPermissionsPage() {
   const cache = useQueryClient()
   const [roles, setRoles] = useState<PermissionRole[]>([])
   const matrix = useQuery({
-    queryKey: ['environment-matrix', environmentId],
+    queryKey: queryKeys.environmentMatrix(environmentId),
     queryFn: () => getEnvironmentPermissionMatrix(environmentId),
   })
   useEffect(() => {

@@ -5,7 +5,7 @@ import (
 
 	kratoserrors "github.com/go-kratos/kratos/v3/errors"
 
-	errorsv1 "github.com/yvvlee/kirby/server/proto/errors"
+	"github.com/yvvlee/kirby/server/proto/errs"
 )
 
 func apiError(err error) error {
@@ -16,5 +16,5 @@ func apiError(err error) error {
 	if errors.As(err, &kratosErr) {
 		return kratosErr
 	}
-	return errorsv1.ErrorInternal("operation failed").WithCause(err)
+	return errs.ErrorInternal("operation failed").WithCause(err)
 }

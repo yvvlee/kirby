@@ -9,7 +9,7 @@ import (
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
-	commonv1 "github.com/yvvlee/kirby/server/proto/common"
+	"github.com/yvvlee/kirby/server/proto/common"
 )
 
 type StructureLogic struct {
@@ -51,7 +51,7 @@ func NewStructureLogic(
 // Parameters: ctx carries cancellation and transaction state; actor identifies the authenticated caller; environmentID selects the authorized environment; input contains the parent configuration, structure key, labels, and fields.
 // Returns: the created resource; returns permission, schema-validation, or transactional write failures.
 // Throws: none.
-func (l *StructureLogic) Create(ctx context.Context, param *entity.CreateStructureParam) (*commonv1.Structure, error) {
+func (l *StructureLogic) Create(ctx context.Context, param *entity.CreateStructureParam) (*common.Structure, error) {
 	actor, environmentID := param.Actor, param.EnvironmentID
 	if err := l.permissions.Require(ctx, actor.UserID, environmentID, permission.StructureWrite); err != nil {
 		return nil, err
@@ -61,7 +61,7 @@ func (l *StructureLogic) Create(ctx context.Context, param *entity.CreateStructu
 		Key:         param.Key,
 		Name:        param.Name,
 		Description: param.Description,
-		Fields:      []*commonv1.Field{},
+		Fields:      []*common.Field{},
 		Meta: model.Meta{
 			CreatedBy: actor.UserID,
 			UpdatedBy: actor.UserID,
@@ -72,7 +72,7 @@ func (l *StructureLogic) Create(ctx context.Context, param *entity.CreateStructu
 		if err != nil {
 			return err
 		}
-		structures = append(structures, &commonv1.Structure{
+		structures = append(structures, &common.Structure{
 			Key:         param.Key,
 			Name:        param.Name,
 			Description: param.Description,
@@ -101,7 +101,7 @@ func (l *StructureLogic) Create(ctx context.Context, param *entity.CreateStructu
 // Parameters: ctx carries cancellation and transaction state; param carries the caller identity, scope, the structure ID, replacement key and fields, and expected version.
 // Returns: the reloaded resource after commit; returns permission, schema, dependency-conflict, or stale-version errors.
 // Throws: none.
-func (l *StructureLogic) Update(ctx context.Context, param *entity.UpdateStructureParam) (*commonv1.Structure, error) {
+func (l *StructureLogic) Update(ctx context.Context, param *entity.UpdateStructureParam) (*common.Structure, error) {
 	actor := param.Actor
 	operation, err := l.prepareUpdate(ctx, actor, param)
 	if err != nil {
@@ -126,7 +126,7 @@ func (l *StructureLogic) Update(ctx context.Context, param *entity.UpdateStructu
 type structureUpdateOperation struct {
 	configID int64
 	input    *entity.UpdateStructureParam
-	fields   []*commonv1.Field
+	fields   []*common.Field
 }
 
 func (l *StructureLogic) prepareUpdate(
@@ -143,7 +143,7 @@ func (l *StructureLogic) prepareUpdate(
 	}
 	fields := input.Fields
 	if fields == nil {
-		fields = []*commonv1.Field{}
+		fields = []*common.Field{}
 	}
 	return structureUpdateOperation{
 		configID: current.ConfigID,
@@ -164,7 +164,7 @@ func (l *StructureLogic) validateUpdate(ctx context.Context, environmentID int64
 	return validateStructureReplacement(structures, enums, locked, operation.input)
 }
 
-func structureForUpdate(config *model.Config, structures []*commonv1.Structure, input *entity.UpdateStructureParam) (*commonv1.Structure, error) {
+func structureForUpdate(config *model.Config, structures []*common.Structure, input *entity.UpdateStructureParam) (*common.Structure, error) {
 	locked, err := findStructure(structures, input.StructureID)
 	if err != nil {
 		return nil, err
@@ -180,9 +180,9 @@ func structureForUpdate(config *model.Config, structures []*commonv1.Structure, 
 }
 
 func validateStructureReplacement(
-	structures []*commonv1.Structure,
-	enums []*commonv1.ConfigEnum,
-	locked *commonv1.Structure,
+	structures []*common.Structure,
+	enums []*common.ConfigEnum,
+	locked *common.Structure,
 	input *entity.UpdateStructureParam,
 ) error {
 	candidate, err := structureUpdateCandidate(locked, input)
@@ -199,8 +199,8 @@ func validateStructureReplacement(
 	return err
 }
 
-func structureUpdateCandidate(locked *commonv1.Structure, input *entity.UpdateStructureParam) (*commonv1.Structure, error) {
-	return &commonv1.Structure{
+func structureUpdateCandidate(locked *common.Structure, input *entity.UpdateStructureParam) (*common.Structure, error) {
+	return &common.Structure{
 		Id:          locked.Id,
 		ConfigID:    locked.ConfigID,
 		Key:         input.Key,
@@ -237,7 +237,7 @@ func (l *StructureLogic) saveUpdate(ctx context.Context, actor permission.Actor,
 // Parameters: ctx carries cancellation and transaction state; param carries the caller identity, scope, and the project and configuration selection that optionally excludes one structure.
 // Returns: the authorized records, or a permission or repository error.
 // Throws: none.
-func (l *StructureLogic) List(ctx context.Context, param *entity.ListStructureParam) ([]*commonv1.Structure, error) {
+func (l *StructureLogic) List(ctx context.Context, param *entity.ListStructureParam) ([]*common.Structure, error) {
 	if err := l.permissions.Require(ctx, param.Actor.UserID, param.EnvironmentID, permission.StructureRead); err != nil {
 		return nil, err
 	}
@@ -290,7 +290,7 @@ func (l *StructureLogic) Delete(ctx context.Context, actor permission.Actor, env
 		if referenced {
 			return entity.Conflict("referenced structure cannot be deleted")
 		}
-		candidate := make([]*commonv1.Structure, 0, len(structures)-1)
+		candidate := make([]*common.Structure, 0, len(structures)-1)
 		for _, item := range structures {
 			if item.Id != lockedCurrent.Id {
 				candidate = append(candidate, item)
@@ -311,7 +311,7 @@ func (l *StructureLogic) Delete(ctx context.Context, actor permission.Actor, env
 func (l *StructureLogic) lockedResources(
 	ctx context.Context,
 	environmentID, configID int64,
-) (*model.Config, []*commonv1.Structure, []*commonv1.ConfigEnum, error) {
+) (*model.Config, []*common.Structure, []*common.ConfigEnum, error) {
 	resources := configResources{
 		configs:    l.configs,
 		structures: l.structures,
@@ -320,7 +320,7 @@ func (l *StructureLogic) lockedResources(
 	return resources.lock(ctx, environmentID, configID)
 }
 
-func findStructure(items []*commonv1.Structure, id int64) (*commonv1.Structure, error) {
+func findStructure(items []*common.Structure, id int64) (*common.Structure, error) {
 	for _, item := range items {
 		if item.Id == id {
 			return item, nil
@@ -329,8 +329,8 @@ func findStructure(items []*commonv1.Structure, id int64) (*commonv1.Structure, 
 	return nil, repository.Missing("structure")
 }
 
-func (l *StructureLogic) allStructures(ctx context.Context, environmentID, projectID, configID int64) ([]*commonv1.Structure, error) {
-	items := make([]*commonv1.Structure, 0)
+func (l *StructureLogic) allStructures(ctx context.Context, environmentID, projectID, configID int64) ([]*common.Structure, error) {
+	items := make([]*common.Structure, 0)
 	for pageNumber := 1; ; pageNumber++ {
 		page, err := l.structures.List(ctx, environmentID, repository.StructureFilter{
 			ProjectID: projectID,
@@ -353,7 +353,7 @@ func (l *StructureLogic) allStructures(ctx context.Context, environmentID, proje
 	}
 }
 
-func referencedStructure(config *model.Config, structures []*commonv1.Structure, key string, ignoredID int64) (bool, error) {
+func referencedStructure(config *model.Config, structures []*common.Structure, key string, ignoredID int64) (bool, error) {
 	if config.Type.GetStructureKey() == key {
 		return true, nil
 	}

@@ -19,7 +19,7 @@ import (
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
-	commonv1 "github.com/yvvlee/kirby/server/proto/common"
+	"github.com/yvvlee/kirby/server/proto/common"
 )
 
 type ConflictStrategy = entity.ConflictStrategy
@@ -32,7 +32,7 @@ const (
 var errImportRequestExists = errors.New("import request already exists")
 
 type ImportResult struct {
-	Snapshot *commonv1.Snapshot
+	Snapshot *common.Snapshot
 	Replayed bool
 }
 
@@ -260,12 +260,12 @@ func (l *ImportLogic) prepareImport(ctx context.Context, actor permission.Actor,
 	}
 	tags := param.Tags
 	if tags == nil {
-		tags = []commonv1.Snapshot_Tag{}
+		tags = []common.Snapshot_Tag{}
 	}
 	return &importTarget{
 		config: config,
 		snapshot: &model.Snapshot{
-			Status:      commonv1.Snapshot_UNRELEASED,
+			Status:      common.Snapshot_UNRELEASED,
 			IsUsing:     false,
 			ProjectID:   config.ProjectID,
 			ConfigID:    config.ID,
@@ -393,27 +393,27 @@ func (l *ImportLogic) writeConfig(
 	return target, nil
 }
 
-func validateAndHash(param *entity.ImportSnapshotParam) ([sha256.Size]byte, []commonv1.Snapshot_Tag, error) {
+func validateAndHash(param *entity.ImportSnapshotParam) ([sha256.Size]byte, []common.Snapshot_Tag, error) {
 	var empty [sha256.Size]byte
 	if param.ConflictStrategy == StrategyFail && param.TargetConfigID != nil || param.ConflictStrategy == StrategyReplace && param.TargetConfigID == nil || param.ConflictStrategy != StrategyFail && param.ConflictStrategy != StrategyReplace {
 		return empty, nil, entity.Invalid("snapshot import conflict strategy does not match target config")
 	}
-	tags := append([]commonv1.Snapshot_Tag(nil), param.Tags...)
+	tags := append([]common.Snapshot_Tag(nil), param.Tags...)
 	sort.Slice(tags, func(i, j int) bool { return tags[i] < tags[j] })
 	for index, tag := range tags {
-		if tag < commonv1.Snapshot_RELEASE || tag > commonv1.Snapshot_REUSE || index > 0 && tags[index-1] == tag {
+		if tag < common.Snapshot_RELEASE || tag > common.Snapshot_REUSE || index > 0 && tags[index-1] == tag {
 			return empty, nil, entity.Invalid("snapshot import tags are invalid")
 		}
 	}
 	canonical := struct {
-		SourceEnvironmentID int64                   `json:"source_environment_id"`
-		SourceSnapshotID    int64                   `json:"source_snapshot_id"`
-		TargetEnvironmentID int64                   `json:"target_environment_id"`
-		TargetProjectID     int64                   `json:"target_project_id"`
-		TargetConfigID      *int64                  `json:"target_config_id"`
-		Description         string                  `json:"description"`
-		Tags                []commonv1.Snapshot_Tag `json:"tags"`
-		ConflictStrategy    ConflictStrategy        `json:"conflict_strategy"`
+		SourceEnvironmentID int64                 `json:"source_environment_id"`
+		SourceSnapshotID    int64                 `json:"source_snapshot_id"`
+		TargetEnvironmentID int64                 `json:"target_environment_id"`
+		TargetProjectID     int64                 `json:"target_project_id"`
+		TargetConfigID      *int64                `json:"target_config_id"`
+		Description         string                `json:"description"`
+		Tags                []common.Snapshot_Tag `json:"tags"`
+		ConflictStrategy    ConflictStrategy      `json:"conflict_strategy"`
 	}{
 		param.SourceEnvironmentID,
 		param.SourceSnapshotID,
@@ -436,7 +436,7 @@ func resourceModels(content *entity.ConfigSnapshot, configID, actorID int64) ([]
 	for _, item := range content.Structures {
 		fields := item.Fields
 		if fields == nil {
-			fields = []*commonv1.Field{}
+			fields = []*common.Field{}
 		}
 		structures = append(structures, &model.Structure{
 			ConfigID:    configID,
@@ -454,7 +454,7 @@ func resourceModels(content *entity.ConfigSnapshot, configID, actorID int64) ([]
 	for _, item := range content.Enums {
 		values := item.Values
 		if values == nil {
-			values = []*commonv1.SelectOption{}
+			values = []*common.SelectOption{}
 		}
 		enums = append(enums, &model.ConfigEnum{
 			ConfigID:    configID,
@@ -477,17 +477,17 @@ func canonicalTargetContent(
 	structures []*model.Structure,
 	enums []*model.ConfigEnum,
 ) (*entity.ConfigSnapshot, error) {
-	result := &entity.ConfigSnapshot{Config: proto.Clone(source.Config).(*commonv1.Config)}
+	result := &entity.ConfigSnapshot{Config: proto.Clone(source.Config).(*common.Config)}
 	result.Config.Id, result.Config.ProjectID, result.Config.Key = config.ID, config.ProjectID, config.Key
 	if config.RuntimeVersion < 0 {
 		return nil, fmt.Errorf("invalid runtime version")
 	}
 	result.Config.RuntimeVersion = uint64(config.RuntimeVersion)
 	result.Config.CreatedBy, result.Config.UpdatedBy, result.Config.CreatedAt, result.Config.UpdatedAt, result.Config.Version = "", "", nil, nil, 0
-	result.Structures = make([]*commonv1.Structure, 0, len(source.Structures))
+	result.Structures = make([]*common.Structure, 0, len(source.Structures))
 	structureByKey := lo.KeyBy(structures, func(item *model.Structure) string { return item.Key })
 	for _, sourceItem := range source.Structures {
-		item := proto.Clone(sourceItem).(*commonv1.Structure)
+		item := proto.Clone(sourceItem).(*common.Structure)
 		modelItem := structureByKey[item.Key]
 		if modelItem == nil || modelItem.ID <= 0 {
 			return nil, fmt.Errorf("target structure was not persisted")
@@ -496,10 +496,10 @@ func canonicalTargetContent(
 		item.CreatedBy, item.UpdatedBy, item.CreatedAt, item.UpdatedAt, item.Version = "", "", nil, nil, 0
 		result.Structures = append(result.Structures, item)
 	}
-	result.Enums = make([]*commonv1.ConfigEnum, 0, len(source.Enums))
+	result.Enums = make([]*common.ConfigEnum, 0, len(source.Enums))
 	enumByKey := lo.KeyBy(enums, func(item *model.ConfigEnum) string { return item.Key })
 	for _, sourceItem := range source.Enums {
-		item := proto.Clone(sourceItem).(*commonv1.ConfigEnum)
+		item := proto.Clone(sourceItem).(*common.ConfigEnum)
 		modelItem := enumByKey[item.Key]
 		if modelItem == nil || modelItem.ID <= 0 {
 			return nil, fmt.Errorf("target enum was not persisted")

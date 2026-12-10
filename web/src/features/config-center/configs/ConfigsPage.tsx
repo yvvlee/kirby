@@ -7,6 +7,7 @@ import { createConfig, deleteConfig } from '@/api/configs'
 import { getApiErrorMessage } from '@/api/errors'
 import type { Identifier } from '@/api/types'
 import { queryKeys } from '@/app/query-keys'
+import { positiveRouteId } from '@/app/routing'
 import { useEnvironment } from '@/auth/environment-state'
 import ProjectWorkspaceHeader from '@/features/config-center/projects/ProjectWorkspaceHeader'
 import { useTranslation } from '@/i18n'
@@ -16,15 +17,10 @@ import { type ConfigSummary, useConfigsQuery } from '../queries'
 
 type ConfigForm = { key: string; description: string }
 
-function routeId(value: string | undefined, name: string): number {
-  if (!value || !/^[1-9]\d*$/.test(value)) throw localizedError('{{name}} 必须是正整数', { name }, TypeError)
-  return Number(value)
-}
-
 export default function ConfigsPage() {
   const { t, locale } = useTranslation()
   const { projectId: projectParam } = useParams()
-  const projectId = routeId(projectParam, 'projectId')
+  const projectId = positiveRouteId('projectId', projectParam)
   const navigate = useNavigate()
   const { message, modal } = App.useApp()
   const environment = useEnvironment()

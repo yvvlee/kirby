@@ -10,10 +10,10 @@ import (
 	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/repository"
-	errorsv1 "github.com/yvvlee/kirby/server/proto/errors"
+	"github.com/yvvlee/kirby/server/proto/errs"
 )
 
-var ErrUnauthenticated = errorsv1.ErrorAPIKeyAuthFailed("API key authentication failed")
+var ErrUnauthenticated = errs.ErrorAPIKeyAuthFailed("API key authentication failed")
 
 type RuntimeResult struct {
 	Content string

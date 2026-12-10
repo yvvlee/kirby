@@ -14,7 +14,7 @@ import (
 	"github.com/yvvlee/kirby/server/internal/permission/mock_permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
 	"github.com/yvvlee/kirby/server/internal/repository/mock_repository"
-	commonv1 "github.com/yvvlee/kirby/server/proto/common"
+	"github.com/yvvlee/kirby/server/proto/common"
 )
 
 func TestUpdateAllowsEnumFirstValueSecondEvolution(t *testing.T) {
@@ -29,7 +29,7 @@ func TestUpdateAllowsEnumFirstValueSecondEvolution(t *testing.T) {
 			ConfigID: 7,
 			Key:      "Status",
 			Name:     "Status",
-			Values: []*commonv1.SelectOption{
+			Values: []*common.SelectOption{
 				{
 					Label: "Active",
 					Value: "ACTIVE",
@@ -46,7 +46,7 @@ func TestUpdateAllowsEnumFirstValueSecondEvolution(t *testing.T) {
 			},
 			ProjectID: 3,
 			Key:       "status",
-			Type:      &commonv1.Field_Type{Kind: &commonv1.Field_Type_EnumKey{EnumKey: "Status"}},
+			Type:      &common.Field_Type{Kind: &common.Field_Type_EnumKey{EnumKey: "Status"}},
 			Value:     `"ACTIVE"`,
 		},
 	}
@@ -68,7 +68,7 @@ func TestUpdateAllowsEnumFirstValueSecondEvolution(t *testing.T) {
 		Key:           "Status",
 		Name:          "Status",
 		Description:   "",
-		Values: []*commonv1.SelectOption{
+		Values: []*common.SelectOption{
 			{
 				Label: "Disabled",
 				Value: "DISABLED",

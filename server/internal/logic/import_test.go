@@ -24,7 +24,7 @@ import (
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
-	commonv1 "github.com/yvvlee/kirby/server/proto/common"
+	"github.com/yvvlee/kirby/server/proto/common"
 )
 
 var importErrAudit = errors.New("audit failed")
@@ -85,7 +85,7 @@ func newImportState(t *testing.T) *importState {
 				ConfigID:  10,
 				ConfigKey: "feature",
 				Content:   sourceContent(t),
-				Status:    commonv1.Snapshot_UNRELEASED,
+				Status:    common.Snapshot_UNRELEASED,
 			},
 		},
 		snapshotEnv:     map[int64]int64{12: 1},
@@ -100,10 +100,10 @@ func newImportState(t *testing.T) *importState {
 
 func sourceContent(t *testing.T) string {
 	t.Helper()
-	structureType := &commonv1.Field_Type{Kind: &commonv1.Field_Type_StructureKey{StructureKey: "Profile"}}
-	enumType := &commonv1.Field_Type{Kind: &commonv1.Field_Type_EnumKey{EnumKey: "Status"}}
+	structureType := &common.Field_Type{Kind: &common.Field_Type_StructureKey{StructureKey: "Profile"}}
+	enumType := &common.Field_Type{Kind: &common.Field_Type_EnumKey{EnumKey: "Status"}}
 	content, err := entity.EncodeConfigSnapshot(&entity.ConfigSnapshot{
-		Config: &commonv1.Config{
+		Config: &common.Config{
 			Id:          10,
 			ProjectID:   11,
 			Key:         "feature",
@@ -111,13 +111,13 @@ func sourceContent(t *testing.T) string {
 			Type:        structureType,
 			Value:       `{"status":"ACTIVE"}`,
 		},
-		Structures: []*commonv1.Structure{
+		Structures: []*common.Structure{
 			{
 				Id:       101,
 				ConfigID: 10,
 				Key:      "Profile",
 				Name:     "Profile",
-				Fields: []*commonv1.Field{
+				Fields: []*common.Field{
 					{
 						Key:  "status",
 						Name: "Status",
@@ -126,13 +126,13 @@ func sourceContent(t *testing.T) string {
 				},
 			},
 		},
-		Enums: []*commonv1.ConfigEnum{
+		Enums: []*common.ConfigEnum{
 			{
 				Id:       201,
 				ConfigID: 10,
 				Key:      "Status",
 				Name:     "Status",
-				Values: []*commonv1.SelectOption{
+				Values: []*common.SelectOption{
 					{
 						Label: "Active",
 						Value: "ACTIVE",
@@ -140,8 +140,8 @@ func sourceContent(t *testing.T) string {
 				},
 			},
 		},
-		Tree: &commonv1.TreeNode{
-			Value: &commonv1.Field{
+		Tree: &common.TreeNode{
+			Value: &common.Field{
 				Key:  "feature",
 				Name: "Config",
 				Type: structureType,
@@ -296,7 +296,7 @@ func importRequest() *entity.ImportSnapshotParam {
 		TargetEnvironmentID: 2,
 		TargetProjectID:     20,
 		Description:         "Imported snapshot",
-		Tags:                []commonv1.Snapshot_Tag{commonv1.Snapshot_REUSE},
+		Tags:                []common.Snapshot_Tag{common.Snapshot_REUSE},
 		IdempotencyKey:      "request-00000001",
 		ConflictStrategy:    StrategyFail,
 	}

@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/yvvlee/kirby/server/internal/repository"
-	errorsv1 "github.com/yvvlee/kirby/server/proto/errors"
+	"github.com/yvvlee/kirby/server/proto/errs"
 )
 
 // Authorizer resolves and enforces environment and system permissions for admin APIs.
@@ -40,8 +40,8 @@ const (
 )
 
 var (
-	ErrForbidden           = errorsv1.ErrorForbidden("permission denied")
-	ErrEnvironmentNotFound = errorsv1.ErrorResourceNotFound("environment not found").WithMetadata(map[string]string{
+	ErrForbidden           = errs.ErrorForbidden("permission denied")
+	ErrEnvironmentNotFound = errs.ErrorResourceNotFound("environment not found").WithMetadata(map[string]string{
 		"resource": "environment",
 	})
 )

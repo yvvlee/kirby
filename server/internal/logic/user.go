@@ -11,7 +11,7 @@ import (
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
-	commonv1 "github.com/yvvlee/kirby/server/proto/common"
+	"github.com/yvvlee/kirby/server/proto/common"
 )
 
 type UserLogic struct {
@@ -53,7 +53,7 @@ func NewUserLogic(
 // Parameters: ctx controls reads; actor identifies the requester.
 // Returns: the bounded live-user list, or an authorization, repository, or conversion error.
 // Throws: none; failures are returned as errors.
-func (l *UserLogic) List(ctx context.Context, actor permission.Actor) ([]*commonv1.User, error) {
+func (l *UserLogic) List(ctx context.Context, actor permission.Actor) ([]*common.User, error) {
 	if err := l.permissions.RequireSystem(ctx, actor.UserID, permission.SystemUserManage); err != nil {
 		return nil, err
 	}
@@ -61,7 +61,7 @@ func (l *UserLogic) List(ctx context.Context, actor permission.Actor) ([]*common
 	if err != nil {
 		return nil, err
 	}
-	result := make([]*commonv1.User, 0, len(items))
+	result := make([]*common.User, 0, len(items))
 	for index := range items {
 		converted, err := converter.UserToProto(&items[index])
 		if err != nil {
@@ -77,7 +77,7 @@ func (l *UserLogic) List(ctx context.Context, actor permission.Actor) ([]*common
 // Parameters: ctx controls the operation; param carries the caller identity and the requested account fields including the plain password.
 // Returns: the persisted user, or an authorization, hashing, transaction, or conversion error.
 // Throws: none; failures are returned as errors.
-func (l *UserLogic) Create(ctx context.Context, param *entity.UserCreateParam) (*commonv1.User, error) {
+func (l *UserLogic) Create(ctx context.Context, param *entity.UserCreateParam) (*common.User, error) {
 	actor := param.Actor
 	if err := l.permissions.RequireSystem(ctx, actor.UserID, permission.SystemUserManage); err != nil {
 		return nil, err
@@ -120,7 +120,7 @@ func (l *UserLogic) Create(ctx context.Context, param *entity.UserCreateParam) (
 // Parameters: ctx controls the operation; param carries the caller identity, target account, and expected version.
 // Returns: the updated user, or an authorization, version, last-administrator, transaction, or conversion error.
 // Throws: none; failures are returned as errors.
-func (l *UserLogic) Update(ctx context.Context, param *entity.UserUpdateParam) (*commonv1.User, error) {
+func (l *UserLogic) Update(ctx context.Context, param *entity.UserUpdateParam) (*common.User, error) {
 	actor := param.Actor
 	if err := l.permissions.RequireSystem(ctx, actor.UserID, permission.SystemUserManage); err != nil {
 		return nil, err
@@ -174,7 +174,7 @@ func (l *UserLogic) UpdatePassword(ctx context.Context, actor permission.Actor, 
 // Parameters: ctx controls the operation; param carries the caller identity, target account, desired status, and expected version.
 // Returns: the updated user, or an authorization, version, last-administrator, transaction, or conversion error.
 // Throws: none; failures are returned as errors.
-func (l *UserLogic) UpdateStatus(ctx context.Context, param *entity.UpdateUserStatusParam) (*commonv1.User, error) {
+func (l *UserLogic) UpdateStatus(ctx context.Context, param *entity.UpdateUserStatusParam) (*common.User, error) {
 	actor := param.Actor
 	if err := l.permissions.RequireSystem(ctx, actor.UserID, permission.SystemUserManage); err != nil {
 		return nil, err

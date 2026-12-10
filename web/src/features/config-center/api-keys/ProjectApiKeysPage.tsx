@@ -2,23 +2,16 @@ import { Alert } from 'antd'
 import { useMemo } from 'react'
 import { useParams } from 'react-router-dom'
 
+import { positiveRouteId } from '@/app/routing'
 import { useEnvironment } from '@/auth/environment-state'
 import ApiKeysPanel from '@/features/config-center/api-keys/ApiKeysPanel'
 import ProjectWorkspaceHeader from '@/features/config-center/projects/ProjectWorkspaceHeader'
 import { useTranslation } from '@/i18n'
-import { localizedError } from '@/i18n/errors'
-
-function routeId(value: string | undefined, name: string): number {
-  if (!value || !/^[1-9]\d*$/.test(value)) {
-    throw localizedError('{{name}} 必须是正整数', { name }, TypeError)
-  }
-  return Number(value)
-}
 
 export default function ProjectApiKeysPage() {
   const { t } = useTranslation()
   const { projectId: projectParam } = useParams()
-  const projectId = routeId(projectParam, 'projectId')
+  const projectId = positiveRouteId('projectId', projectParam)
   const environment = useEnvironment()
 
   const projectEnvironments = useMemo(

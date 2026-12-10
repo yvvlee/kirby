@@ -14,7 +14,7 @@ import (
 	"github.com/yvvlee/kirby/server/internal/permission/mock_permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
 	"github.com/yvvlee/kirby/server/internal/repository/mock_repository"
-	commonv1 "github.com/yvvlee/kirby/server/proto/common"
+	"github.com/yvvlee/kirby/server/proto/common"
 )
 
 func TestCreateRejectsInvalidDraftThenSucceedsAfterValueRepair(t *testing.T) {
@@ -28,7 +28,7 @@ func TestCreateRejectsInvalidDraftThenSucceedsAfterValueRepair(t *testing.T) {
 			},
 			ProjectID: 3,
 			Key:       "user",
-			Type:      &commonv1.Field_Type{Kind: &commonv1.Field_Type_StructureKey{StructureKey: "User"}},
+			Type:      &common.Field_Type{Kind: &common.Field_Type_StructureKey{StructureKey: "User"}},
 			Value:     `{"name":"Ada"}`,
 		},
 	}
@@ -43,16 +43,16 @@ func TestCreateRejectsInvalidDraftThenSucceedsAfterValueRepair(t *testing.T) {
 				ConfigID: 7,
 				Key:      "User",
 				Name:     "User",
-				Fields: []*commonv1.Field{
+				Fields: []*common.Field{
 					{
 						Key:  "name",
 						Name: "Name",
-						Type: &commonv1.Field_Type{Kind: &commonv1.Field_Type_BaseType{BaseType: commonv1.Field_STRING}},
+						Type: &common.Field_Type{Kind: &common.Field_Type_BaseType{BaseType: common.Field_STRING}},
 					},
 					{
 						Key:  "age",
 						Name: "Age",
-						Type: &commonv1.Field_Type{Kind: &commonv1.Field_Type_BaseType{BaseType: commonv1.Field_INT}},
+						Type: &common.Field_Type{Kind: &common.Field_Type_BaseType{BaseType: common.Field_INT}},
 					},
 				},
 			},
@@ -97,7 +97,7 @@ func TestCreateRejectsInvalidDraftThenSucceedsAfterValueRepair(t *testing.T) {
 		ProjectID:     3,
 		ConfigID:      7,
 		Description:   "first snapshot",
-		Tags:          []commonv1.Snapshot_Tag{commonv1.Snapshot_REVIEW},
+		Tags:          []common.Snapshot_Tag{common.Snapshot_REVIEW},
 	})
 	require.NoError(t, err)
 	assert.Equal(t, int64(11), created.Id)
@@ -121,8 +121,8 @@ func TestLoadRejectsSnapshotFromDifferentConfigBeforeWriting(t *testing.T) {
 			},
 			ProjectID: 3,
 			ConfigID:  99,
-			Status:    commonv1.Snapshot_UNRELEASED,
-			Tags:      []commonv1.Snapshot_Tag{},
+			Status:    common.Snapshot_UNRELEASED,
+			Tags:      []common.Snapshot_Tag{},
 		},
 	}
 	configs := &snapshotConfigRepositoryFixture{
@@ -190,9 +190,9 @@ func TestDeleteRejectsCurrentSnapshot(t *testing.T) {
 		},
 		ProjectID: 3,
 		ConfigID:  7,
-		Status:    commonv1.Snapshot_UNRELEASED,
+		Status:    common.Snapshot_UNRELEASED,
 		IsUsing:   true,
-		Tags:      []commonv1.Snapshot_Tag{},
+		Tags:      []common.Snapshot_Tag{},
 	}
 
 	container := wireTestContainer(t)
@@ -228,22 +228,22 @@ func TestLoadAutoSavesValidDraftWhenCurrentSnapshotIsMissing(t *testing.T) {
 		},
 		ProjectID: 3,
 		Key:       "message",
-		Type:      &commonv1.Field_Type{Kind: &commonv1.Field_Type_BaseType{BaseType: commonv1.Field_STRING}},
+		Type:      &common.Field_Type{Kind: &common.Field_Type_BaseType{BaseType: common.Field_STRING}},
 		Value:     `"draft"`,
 	}
 	targetContent, err := entity.EncodeConfigSnapshot(&entity.ConfigSnapshot{
-		Config: &commonv1.Config{
+		Config: &common.Config{
 			Id:        7,
 			ProjectID: 3,
 			Key:       "message",
-			Type:      &commonv1.Field_Type{Kind: &commonv1.Field_Type_BaseType{BaseType: commonv1.Field_STRING}},
+			Type:      &common.Field_Type{Kind: &common.Field_Type_BaseType{BaseType: common.Field_STRING}},
 			Value:     `"old"`,
 		},
-		Tree: &commonv1.TreeNode{
-			Value: &commonv1.Field{
+		Tree: &common.TreeNode{
+			Value: &common.Field{
 				Key:  "message",
 				Name: "配置值",
-				Type: &commonv1.Field_Type{Kind: &commonv1.Field_Type_BaseType{BaseType: commonv1.Field_STRING}},
+				Type: &common.Field_Type{Kind: &common.Field_Type_BaseType{BaseType: common.Field_STRING}},
 			},
 		},
 	})
@@ -260,8 +260,8 @@ func TestLoadAutoSavesValidDraftWhenCurrentSnapshotIsMissing(t *testing.T) {
 			ConfigID:  7,
 			ConfigKey: "message",
 			Content:   targetContent,
-			Status:    commonv1.Snapshot_UNRELEASED,
-			Tags:      []commonv1.Snapshot_Tag{},
+			Status:    common.Snapshot_UNRELEASED,
+			Tags:      []common.Snapshot_Tag{},
 		},
 	}
 	audits := &snapshotAuditRepositoryFixture{order: &order}
@@ -438,7 +438,7 @@ func (state *snapshotRepositoryFixture) configure(t *testing.T, m *mock_reposito
 		if state.item != nil {
 			item.ID = int64(100 + len(state.createdItems))
 		}
-		item.Version, item.Status = 0, commonv1.Snapshot_UNRELEASED
+		item.Version, item.Status = 0, common.Snapshot_UNRELEASED
 		state.createdItems = append(state.createdItems, item)
 		if state.item == nil {
 			state.item = item
