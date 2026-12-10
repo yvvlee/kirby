@@ -13,5 +13,5 @@ var ProviderSet = wire.NewSet(
 
 // ProvideClientIPResolver builds the ClientIPResolver from application security settings.
 func ProvideClientIPResolver(cfg *conf.Config) (*ClientIPResolver, error) {
-	return NewClientIPResolver(cfg.Security.TrustedProxies)
+	return NewClientIPResolver(cfg.GetSecurity().GetTrustedProxies())
 }

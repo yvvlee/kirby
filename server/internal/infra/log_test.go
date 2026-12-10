@@ -16,7 +16,7 @@ import (
 
 func TestLoggerFormatAndCaller(t *testing.T) {
 	var output bytes.Buffer
-	logger, err := NewLoggerWithWriter(&output, conf.LogConfig{Level: "WARNING"})
+	logger, err := NewLoggerWithWriter(&output, &conf.LogConfig{Level: "WARNING"})
 	require.NoError(t, err)
 	logger.Info("hidden")
 	require.Empty(t, output.String())
@@ -35,19 +35,19 @@ func TestLoggerFormatAndCaller(t *testing.T) {
 }
 
 func TestLoggerConfigurationBoundary(t *testing.T) {
-	_, err := NewLoggerWithWriter(nil, conf.LogConfig{})
+	_, err := NewLoggerWithWriter(nil, &conf.LogConfig{})
 	require.Error(t, err)
-	_, err = NewLoggerWithWriter(&bytes.Buffer{}, conf.LogConfig{Level: "unknown"})
+	_, err = NewLoggerWithWriter(&bytes.Buffer{}, &conf.LogConfig{Level: "unknown"})
 	require.Error(t, err)
 	for _, level := range []string{"", "info", "DEBUG", "warn", "WARNING", "error"} {
-		_, err = NewLoggerWithWriter(&bytes.Buffer{}, conf.LogConfig{Level: level})
+		_, err = NewLoggerWithWriter(&bytes.Buffer{}, &conf.LogConfig{Level: level})
 		require.NoError(t, err)
 	}
 }
 
 func TestFrameworkSharesLogFormat(t *testing.T) {
 	var output bytes.Buffer
-	logger, err := NewLoggerWithWriter(&output, conf.LogConfig{})
+	logger, err := NewLoggerWithWriter(&output, &conf.LogConfig{})
 	require.NoError(t, err)
 	previous := slog.Default()
 	slog.SetDefault(logger)
@@ -64,7 +64,7 @@ func TestFrameworkSharesLogFormat(t *testing.T) {
 
 func TestLoggerContextAndGroups(t *testing.T) {
 	var output bytes.Buffer
-	logger, err := NewLoggerWithWriter(&output, conf.LogConfig{})
+	logger, err := NewLoggerWithWriter(&output, &conf.LogConfig{})
 	require.NoError(t, err)
 	ctx := kratoslog.ContextWithAttrs(context.Background(), slog.String("request_id", "context-id"))
 	logger.InfoContext(ctx, "context")

@@ -258,8 +258,8 @@ type stateAuditsFixture struct {
 }
 
 type importCleanupCall struct {
-	projectID, version int64
-	key                string
+	environmentID, projectID int64
+	key                      string
 }
 type stateCacheFixture struct {
 	*mock_infra.MockCache
@@ -418,16 +418,17 @@ func TestImportSupportsSameEnvironment(t *testing.T) {
 
 func TestReplaceRequiresExplicitTargetAndPreservesTargetKey(t *testing.T) {
 	state := newImportState(t)
+	request := importRequest()
 	state.configs[50] = model.Config{
 		Meta: model.Meta{
 			ID:      50,
 			Version: 3,
 		},
+		EnvironmentID:  request.TargetEnvironmentID,
 		ProjectID:      20,
 		Key:            "existingFeature",
 		RuntimeVersion: 7,
 	}
-	request := importRequest()
 	request.ConflictStrategy = StrategyReplace
 	targetID := int64(50)
 	request.TargetConfigID = &targetID
@@ -444,9 +445,9 @@ func TestReplaceRequiresExplicitTargetAndPreservesTargetKey(t *testing.T) {
 	cache.mu.Lock()
 	assert.Equal(t, []importCleanupCall{
 		{
-			projectID: 50,
-			version:   7,
-			key:       "existingFeature",
+			environmentID: request.TargetEnvironmentID,
+			projectID:     20,
+			key:           "existingFeature",
 		},
 	}, cache.calls)
 	cache.mu.Unlock()
@@ -596,13 +597,13 @@ func (state *stateCacheFixture) configure(t *testing.T, m *mock_infra.MockCache)
 	state.MockCache = m
 	m.EXPECT().Delete(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, cacheKey string) error {
 		parts := strings.Split(cacheKey, ":")
-		projectID, _ := strconv.ParseInt(parts[2], 10, 64)
-		key := parts[3]
-		version, _ := strconv.ParseInt(parts[4], 10, 64)
+		environmentID, _ := strconv.ParseInt(parts[2], 10, 64)
+		projectID, _ := strconv.ParseInt(parts[3], 10, 64)
+		key := parts[4]
 		state.mu.Lock()
 		state.calls = append(state.calls, importCleanupCall{
+			environmentID,
 			projectID,
-			version,
 			key,
 		})
 		state.mu.Unlock()

@@ -19,11 +19,11 @@ func TestDatabaseLogsRetainFailuresWithoutCredentialArguments(t *testing.T) {
 	require.NoError(t, err)
 	defer database.Close()
 	var output bytes.Buffer
-	logger, err := NewLoggerWithWriter(&output, conf.LogConfig{Level: "DEBUG"})
+	logger, err := NewLoggerWithWriter(&output, &conf.LogConfig{Level: "DEBUG"})
 	require.NoError(t, err)
-	cfg := conf.DatabaseConfig{
+	cfg := &conf.DatabaseConfig{
 		Driver: conf.DatabaseDriverMySQL,
-		DSN:    t.Name(),
+		Dsn:    t.Name(),
 	}
 	engine, err := connectEngine(context.Background(), cfg, "sqlmock", logger)
 	require.NoError(t, err)

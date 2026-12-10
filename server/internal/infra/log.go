@@ -18,7 +18,7 @@ import (
 // Returns: the process logger.
 // Throws: an error for invalid logging configuration.
 func NewLogger(cfg *conf.Config) (*slog.Logger, error) {
-	logger, err := NewLoggerWithWriter(os.Stderr, cfg.Log)
+	logger, err := NewLoggerWithWriter(os.Stderr, cfg.GetLog())
 	if err != nil {
 		return nil, err
 	}
@@ -30,11 +30,11 @@ func NewLogger(cfg *conf.Config) (*slog.Logger, error) {
 // Parameters: writer receives JSON records; cfg supplies the severity threshold.
 // Returns: a standard structured logger.
 // Throws: an error for a missing destination or invalid severity.
-func NewLoggerWithWriter(writer io.Writer, cfg conf.LogConfig) (*slog.Logger, error) {
+func NewLoggerWithWriter(writer io.Writer, cfg *conf.LogConfig) (*slog.Logger, error) {
 	if writer == nil {
 		return nil, fmt.Errorf("log writer is nil")
 	}
-	level, err := parseLevel(cfg.Level)
+	level, err := parseLevel(cfg.GetLevel())
 	if err != nil {
 		return nil, err
 	}

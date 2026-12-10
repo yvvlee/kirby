@@ -1,0 +1,98 @@
+syntax = "proto3";
+
+package kirby.conf;
+
+option go_package = "github.com/yvvlee/kirby/server/internal/conf;conf";
+
+// Global application configuration. All duration fields use milliseconds.
+message Config {
+  AppConfig app = 1;
+  ListenerConfig http = 2;
+  ListenerConfig grpc = 3;
+  DatabaseConfig database = 4;
+  RedisConfig redis = 5;
+  JWTConfig jwt = 6;
+  SecurityConfig security = 7;
+  RateLimitConfig rate_limit = 8;
+  ObjectStorageConfig object_storage = 9;
+  LogConfig log = 10;
+}
+
+// Basic application identity metadata.
+message AppConfig {
+  string name = 1;
+  string version = 2;
+}
+
+// Network listener settings.
+message ListenerConfig {
+  int32 port = 1;
+  int32 timeout = 2;
+}
+
+// Shared relational database settings.
+message DatabaseConfig {
+  string driver = 1;
+  string dsn = 2;
+  int32 max_open_conns = 3;
+  int32 max_idle_conns = 4;
+  int32 conn_max_lifetime = 5;
+}
+
+// Shared Redis cache and rate-limiter settings.
+message RedisConfig {
+  string address = 1;
+  string username = 2;
+  string password = 3;
+  int32 db = 4;
+  string key_prefix = 5;
+}
+
+// JWT identity and token lifetimes (signing keys are stored in the database).
+message JWTConfig {
+  string issuer = 1;
+  int32 access_ttl = 2;
+  int32 refresh_ttl = 3;
+}
+
+// Reverse-proxy trust settings.
+message SecurityConfig {
+  repeated string trusted_proxies = 1;
+}
+
+// Single rate-limiting quota (window in milliseconds).
+message RateLimitRuleConfig {
+  int32 rate = 1;
+  int32 burst = 2;
+  int32 window = 3;
+}
+
+// Transport and authentication rate-limit rules.
+message RateLimitConfig {
+  RateLimitRuleConfig admin = 1;
+  RateLimitRuleConfig auth = 2;
+  RateLimitRuleConfig runtime = 3;
+  RateLimitRuleConfig login = 4;
+}
+
+// Object storage settings.
+message ObjectStorageConfig {
+  S3Config s3 = 1;
+}
+
+// S3-compatible object store settings.
+message S3Config {
+  string endpoint = 1;
+  string upload_endpoint = 2;
+  string region = 3;
+  string bucket = 4;
+  string access_key = 5;
+  string secret_key = 6;
+  string use_ssl = 7;
+  string public_base_url = 8;
+}
+
+// Structured logging settings.
+message LogConfig {
+  string level = 1;
+}

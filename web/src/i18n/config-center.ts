@@ -272,8 +272,6 @@ export const configCenterMessages: Record<string, string> = {
   '创建 API Key': 'Create API key',
   '当前环境还没有 API Key': 'This environment has no API keys yet',
   'Secret 尾号': 'Secret suffix',
-  '最后使用': 'Last used',
-  '从未使用': 'Never used',
   '请输入 API Key 名称': 'Enter an API key name',
   '名称最多 64 个字符': 'Name must be 64 characters or fewer',
   '例如 production': 'For example, production',

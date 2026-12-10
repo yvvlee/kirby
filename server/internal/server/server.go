@@ -16,10 +16,10 @@ import (
 // A distinct type keeps Wire from confusing it with filesystem paths.
 type ApplicationVersion string
 
-func rateLimitQuota(rule conf.RateLimitRuleConfig) infra.RateLimit {
+func rateLimitQuota(rule *conf.RateLimitRuleConfig) infra.RateLimit {
 	return infra.RateLimit{
-		Rate:   rule.Rate,
-		Burst:  rule.Burst,
+		Rate:   int(rule.GetRate()),
+		Burst:  int(rule.GetBurst()),
 		Period: rule.WindowDuration(),
 	}
 }

@@ -26,9 +26,9 @@ var ProviderSet = wire.NewSet(
 // Throws: none.
 func ProvideJWTManager(cfg *conf.Config, secrets *model.ApplicationSecrets) (*authjwt.Manager, error) {
 	return authjwt.New(authjwt.Config{
-		Issuer:    cfg.JWT.Issuer,
+		Issuer:    cfg.GetJwt().GetIssuer(),
 		ActiveKID: secrets.JWTKeyID,
-		AccessTTL: time.Duration(cfg.JWT.AccessTTL) * time.Millisecond,
+		AccessTTL: time.Duration(cfg.GetJwt().GetAccessTtl()) * time.Millisecond,
 		Keys: map[string]string{
 			secrets.JWTKeyID: secrets.JWTSigningKey,
 		},

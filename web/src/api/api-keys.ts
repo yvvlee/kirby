@@ -7,7 +7,6 @@ export type ProjectApiKey = ApiObject & {
   secretSuffix?: string
   createdBy?: Identifier
   createdAt?: string
-  lastUsedAt?: string | null
   revokedAt?: string | null
 }
 
@@ -55,9 +54,6 @@ function normalizeProjectApiKey(value: unknown): ProjectApiKey | undefined {
   if (typeof source.secretSuffix === 'string') normalized.secretSuffix = source.secretSuffix
   if (isIdentifier(source.createdBy)) normalized.createdBy = source.createdBy
   if (typeof source.createdAt === 'string') normalized.createdAt = source.createdAt
-  if (typeof source.lastUsedAt === 'string' || source.lastUsedAt === null) {
-    normalized.lastUsedAt = source.lastUsedAt
-  }
   if (typeof source.revokedAt === 'string' || source.revokedAt === null) {
     normalized.revokedAt = source.revokedAt
   }

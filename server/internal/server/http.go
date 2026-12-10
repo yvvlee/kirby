@@ -25,16 +25,16 @@ func NewHTTPServer(deps *Dependencies, webHandler http.Handler, probe *health.Pr
 	clientIPs := deps.ClientIPs
 	if clientIPs == nil {
 		var err error
-		clientIPs, err = httputil.NewClientIPResolver(deps.Config.Security.TrustedProxies)
+		clientIPs, err = httputil.NewClientIPResolver(deps.Config.GetSecurity().GetTrustedProxies())
 		if err != nil {
 			return nil, err
 		}
 	}
-	limits := deps.Config.RateLimit.WithDefaults()
+	limits := deps.Config.GetRateLimit().WithDefaults()
 	adminAuth := adminmiddleware.AdminAuth(deps.Tokens, deps.Users)
-	adminRate := adminmiddleware.RateLimit(deps.RateLimiter, "admin", rateLimitQuota(limits.Admin), adminmiddleware.AuthorizationIdentityWithResolver(clientIPs))
-	authRate := adminmiddleware.RateLimit(deps.RateLimiter, "auth", rateLimitQuota(limits.Auth), adminmiddleware.ClientIdentityWithResolver(clientIPs))
-	runtimeRate := adminmiddleware.RateLimit(deps.RateLimiter, "runtime", rateLimitQuota(limits.Runtime), adminmiddleware.RuntimeIdentityWithResolver(clientIPs))
+	adminRate := adminmiddleware.RateLimit(deps.RateLimiter, "admin", rateLimitQuota(limits.GetAdmin()), adminmiddleware.AuthorizationIdentityWithResolver(clientIPs))
+	authRate := adminmiddleware.RateLimit(deps.RateLimiter, "auth", rateLimitQuota(limits.GetAuth()), adminmiddleware.ClientIdentityWithResolver(clientIPs))
+	runtimeRate := adminmiddleware.RateLimit(deps.RateLimiter, "runtime", rateLimitQuota(limits.GetRuntime()), adminmiddleware.RuntimeIdentityWithResolver(clientIPs))
 
 	adminSelector := selector.Server(adminRate, adminAuth).Match(func(_ context.Context, operation string) bool {
 		return strings.HasPrefix(operation, "/kirby.admin.v1.") && !publicManagementOperation(operation)
@@ -43,9 +43,9 @@ func NewHTTPServer(deps *Dependencies, webHandler http.Handler, probe *health.Pr
 	runtimeHTTPSelector := selector.Server(runtimeRate, adminmiddleware.HTTPAPIKey).Path(runtime.OperationApiConfig).Build()
 
 	httpServer := kratoshttp.NewServer(
-		kratoshttp.Address(":"+strconv.Itoa(deps.Config.HTTP.Port)),
-		kratoshttp.Timeout(time.Duration(deps.Config.HTTP.Timeout)*time.Millisecond),
-		kratoshttp.Filter(HTTPBoundary(deps.Logger, deps.Config.ObjectStorage.S3), APIPrefix()),
+		kratoshttp.Address(":"+strconv.Itoa(int(deps.Config.GetHttp().GetPort()))),
+		kratoshttp.Timeout(time.Duration(deps.Config.GetHttp().GetTimeout())*time.Millisecond),
+		kratoshttp.Filter(HTTPBoundary(deps.Logger, deps.Config.GetObjectStorage().GetS3()), APIPrefix()),
 		kratoshttp.Middleware(recovery.Recovery(), adminmiddleware.ValidateRequest(), authSelector, adminSelector, runtimeHTTPSelector),
 		kratoshttp.NotFoundHandler(http.HandlerFunc(notFoundHandler)),
 		kratoshttp.MethodNotAllowedHandler(http.HandlerFunc(methodNotAllowedHandler)),

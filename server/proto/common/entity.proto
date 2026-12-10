@@ -322,8 +322,6 @@ message ProjectApiKey {
   string createdBy = 3;
   // Time when the resource was created.
   google.protobuf.Timestamp createdAt = 4;
-  // Time when the API key was last used.
-  optional google.protobuf.Timestamp lastUsedAt = 5;
   // Time when the API key was revoked.
   optional google.protobuf.Timestamp revokedAt = 6;
   // Only the trailing characters are stored and returned for identification.

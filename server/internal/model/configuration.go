@@ -25,7 +25,6 @@ type ProjectAPIKey struct {
 	SecretHash    []byte     `lorm:"secret_hash"`
 	SecretSuffix  string     `lorm:"secret_suffix"`
 	CreatedBy     int64      `lorm:"created_by"`
-	LastUsedAt    *time.Time `lorm:"last_used_at"`
 	RevokedAt     *time.Time `lorm:"revoked_at"`
 }
 

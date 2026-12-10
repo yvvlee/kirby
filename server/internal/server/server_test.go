@@ -99,9 +99,9 @@ func TestRegisterHTTPIncludesEveryBoundary(t *testing.T) {
 
 func TestHTTPBoundaryDoesNotLogQueryOrHeaders(t *testing.T) {
 	var output bytes.Buffer
-	logger, err := infra.NewLoggerWithWriter(&output, conf.LogConfig{Level: "info"})
+	logger, err := infra.NewLoggerWithWriter(&output, &conf.LogConfig{Level: "info"})
 	require.NoError(t, err)
-	handler := HTTPBoundary(logger, conf.S3Config{Endpoint: "minio:9000"})(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+	handler := HTTPBoundary(logger, &conf.S3Config{Endpoint: "minio:9000"})(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		_, _ = io.WriteString(writer, "ok")
 	}))
 	request := httptest.NewRequest(http.MethodPut, "/api/assets/upload?token=secret-query", nil)
@@ -179,12 +179,12 @@ type exhaustedSetupRateLimiterFixture struct {
 
 func TestInitialAdministratorCreationUsesAuthenticationRateLimit(t *testing.T) {
 	cfg := &conf.Config{
-		HTTP: conf.ListenerConfig{
+		Http: &conf.ListenerConfig{
 			Port:    0,
 			Timeout: 1000,
 		},
 	}
-	logger, err := infra.NewLoggerWithWriter(io.Discard, conf.LogConfig{Level: "info"})
+	logger, err := infra.NewLoggerWithWriter(io.Discard, &conf.LogConfig{Level: "info"})
 	require.NoError(t, err)
 	server, err := NewHTTPServer(&Dependencies{
 		Config:      cfg,
@@ -208,12 +208,12 @@ func TestInvitationTokensAreExcludedFromRequestLogs(t *testing.T) {
 
 func TestSetupHTTPIsPublicAndClosesAfterInitialAdministrator(t *testing.T) {
 	cfg := &conf.Config{
-		HTTP: conf.ListenerConfig{
+		Http: &conf.ListenerConfig{
 			Port:    0,
 			Timeout: 1000,
 		},
 	}
-	logger, err := infra.NewLoggerWithWriter(io.Discard, conf.LogConfig{Level: "info"})
+	logger, err := infra.NewLoggerWithWriter(io.Discard, &conf.LogConfig{Level: "info"})
 	require.NoError(t, err)
 	limiter := cachetest.NewRateLimiter(t)
 	setupLogic := logic.NewSetupLogic(newServerSetupRepositoryFixture(t, &serverSetupRepositoryFixture{}), password.NewDefault(), newServerTransactionsFixture(t, &serverTransactionsFixture{}), newServerSetupUsersFixture(t, &serverSetupUsersFixture{}))
@@ -270,15 +270,15 @@ func TestAPIPrefixAllowsSetupPageAndRequiresAPINamespaceForSetupEndpoints(t *tes
 }
 
 func TestContentSecurityPolicyAllowsOnlyConfiguredUploadOrigin(t *testing.T) {
-	policy := contentSecurityPolicy(conf.S3Config{
+	policy := contentSecurityPolicy(&conf.S3Config{
 		Endpoint:       "minio:9000",
 		UploadEndpoint: "https://uploads.example.test",
 	})
 	assert.Contains(t, policy, "connect-src 'self' https://uploads.example.test;")
 	assert.NotContains(t, policy, "minio:9000")
-	policy = contentSecurityPolicy(conf.S3Config{
+	policy = contentSecurityPolicy(&conf.S3Config{
 		Endpoint: "s3.example.test",
-		UseSSL:   true,
+		UseSsl:   "on",
 	})
 	assert.Contains(t, policy, "connect-src 'self' https://s3.example.test;")
 }

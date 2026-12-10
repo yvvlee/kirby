@@ -29,7 +29,6 @@ type runtimeState struct {
 	snapshot       model.Snapshot
 	configReads    int
 	snapshotReads  int
-	used           int
 }
 
 func (s *runtimeState) tx(_ context.Context, operation func(context.Context) error) error {
@@ -119,7 +118,7 @@ func newRuntimeLogic(t *testing.T, manager *credential.Manager, state *runtimeSt
 	return container.RuntimeLogic
 }
 
-func TestRuntimeReadsDatabaseVersionBeforeSharedCache(t *testing.T) {
+func TestRuntimeCachesCredentialAndConfigAcrossInstances(t *testing.T) {
 	manager, state, full, contentCache := newRuntimeFixture(t)
 	firstInstance := newRuntimeLogic(t, manager, state, contentCache)
 	secondInstance := newRuntimeLogic(t, manager, state, contentCache)
@@ -129,18 +128,27 @@ func TestRuntimeReadsDatabaseVersionBeforeSharedCache(t *testing.T) {
 	assert.Equal(t, `"one"`, first.Content)
 	assert.Equal(t, uint64(1), first.Version)
 
+	cached, err := secondInstance.Read(context.Background(), full, "feature")
+	require.NoError(t, err)
+	assert.Equal(t, `"one"`, cached.Content)
+	assert.Equal(t, uint64(1), cached.Version)
+
 	state.mu.Lock()
+	assert.Equal(t, 1, state.configReads, "second request hits shared config cache without reading database")
+	assert.Equal(t, 1, state.snapshotReads, "second request hits shared config cache without reading snapshot")
 	state.config.RuntimeVersion = 2
 	state.snapshot.Content = snapshotContent(t, `"two"`)
 	state.mu.Unlock()
+
+	require.NoError(t, firstInstance.deletePublishedConfig(context.Background(), state.config.EnvironmentID, state.config.ProjectID, "feature"))
 	second, err := secondInstance.Read(context.Background(), full, "feature")
 	require.NoError(t, err)
 	assert.Equal(t, `"two"`, second.Content)
 	assert.Equal(t, uint64(2), second.Version)
 
 	state.mu.Lock()
-	assert.Equal(t, 2, state.configReads, "every request reads the database runtime version")
-	assert.Equal(t, 2, state.snapshotReads, "the new version cannot hit the old instance cache entry")
+	assert.Equal(t, 2, state.configReads, "cache invalidation reloads config from database")
+	assert.Equal(t, 2, state.snapshotReads, "cache invalidation reloads snapshot from database")
 	state.mu.Unlock()
 }
 
@@ -174,7 +182,7 @@ func TestRuntimeReloadsContentAfterCacheDeletion(t *testing.T) {
 	require.NoError(t, err)
 	container := wireTestContainer(t)
 	container.injectCache(contentCache)
-	require.NoError(t, (container.RuntimeLogic).deletePublishedConfigVersion(context.Background(), state.config.ID, "feature", 1))
+	require.NoError(t, (container.RuntimeLogic).deletePublishedConfig(context.Background(), state.config.EnvironmentID, state.config.ProjectID, "feature"))
 
 	_, err = logicLayer.Read(context.Background(), full, "feature")
 	require.NoError(t, err)
@@ -284,12 +292,6 @@ func (state *stateRepositoryFixture) configure(t *testing.T, m *mock_repository.
 		clone := state.state.key
 		clone.SecretHash = append([]byte(nil), state.state.key.SecretHash...)
 		return &clone, nil
-	}).AnyTimes()
-	m.EXPECT().MarkUsed(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, []byte, time.Time) (rowsAffected int64, err error) {
-		state.state.mu.Lock()
-		state.state.used++
-		state.state.mu.Unlock()
-		return
 	}).AnyTimes()
 }
 func (state *runtimeConfigsFixture) configure(t *testing.T, m *mock_repository.MockConfigRepository) {

@@ -16,8 +16,9 @@ tools:
 generate:
 	$(GO) tool buf build
 	@find api proto -type f -name '*.go' -delete
+	@find internal/conf -type f -name '*.pb*.go' -delete
 	$(GO) tool buf generate
-	$(GO) fmt ./api/... ./proto/...
+	$(GO) fmt ./api/... ./proto/... ./internal/conf/...
 	$(MAKE) generate-models generate-mocks generate-wire
 
 proto-deps:

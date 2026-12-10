@@ -32,7 +32,7 @@ func wireServer(ctx context.Context, webRoot string, version server.ApplicationV
 		cleanup()
 		return nil, nil, err
 	}
-	redisConfig := &config.Redis
+	redisConfig := config.Redis
 	client, cleanup2, err := infra.NewRedisClient(ctx, redisConfig, logger)
 	if err != nil {
 		cleanup()
@@ -50,7 +50,7 @@ func wireServer(ctx context.Context, webRoot string, version server.ApplicationV
 		cleanup()
 		return nil, nil, err
 	}
-	databaseConfig := &config.Database
+	databaseConfig := config.Database
 	db, cleanup3, err := infra.NewDB(ctx, databaseConfig, logger)
 	if err != nil {
 		cleanup2()
@@ -93,7 +93,7 @@ func wireServer(ctx context.Context, webRoot string, version server.ApplicationV
 	}
 	apiKeyLogic := logic.NewAPIKeyLogic(projectRepositoryImpl, projectAPIKeyRepositoryImpl, apikeyManager, resolver, auditLogRepositoryImpl, db, redisCache)
 	apiKeyService := service.NewAPIKeyService(apiKeyLogic)
-	objectStorageConfig := &config.ObjectStorage
+	objectStorageConfig := config.ObjectStorage
 	s3Storage, err := infra.NewS3Storage(ctx, objectStorageConfig)
 	if err != nil {
 		cleanup3()
@@ -218,7 +218,7 @@ func wireAdminPasswordReset(ctx context.Context) (*adminPasswordReset, func(), e
 	if err != nil {
 		return nil, nil, err
 	}
-	databaseConfig := &config.Database
+	databaseConfig := config.Database
 	logger, err := infra.NewLogger(config)
 	if err != nil {
 		cleanup()

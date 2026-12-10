@@ -905,21 +905,6 @@ func (mr *MockProjectAPIKeyRepositoryMockRecorder) LockByID(ctx, environmentID, 
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LockByID", reflect.TypeOf((*MockProjectAPIKeyRepository)(nil).LockByID), ctx, environmentID, projectID, keyID)
 }
 
-// MarkUsed mocks base method.
-func (m *MockProjectAPIKeyRepository) MarkUsed(ctx context.Context, secretHash []byte, usedAt time.Time) (int64, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "MarkUsed", ctx, secretHash, usedAt)
-	ret0, _ := ret[0].(int64)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// MarkUsed indicates an expected call of MarkUsed.
-func (mr *MockProjectAPIKeyRepositoryMockRecorder) MarkUsed(ctx, secretHash, usedAt any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "MarkUsed", reflect.TypeOf((*MockProjectAPIKeyRepository)(nil).MarkUsed), ctx, secretHash, usedAt)
-}
-
 // Update mocks base method.
 func (m *MockProjectAPIKeyRepository) Update(ctx context.Context, item *model.ProjectAPIKey) (int64, error) {
 	m.ctrl.T.Helper()

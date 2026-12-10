@@ -14,12 +14,12 @@ import (
 
 // NewGRPCServer registers the runtime service and its authentication boundary.
 func NewGRPCServer(deps *Dependencies) *kratosgrpc.Server {
-	limits := deps.Config.RateLimit.WithDefaults()
-	runtimeRate := adminmiddleware.RateLimit(deps.RateLimiter, "runtime", rateLimitQuota(limits.Runtime), adminmiddleware.RuntimeIdentityWithResolver(deps.ClientIPs))
+	limits := deps.Config.GetRateLimit().WithDefaults()
+	runtimeRate := adminmiddleware.RateLimit(deps.RateLimiter, "runtime", rateLimitQuota(limits.GetRuntime()), adminmiddleware.RuntimeIdentityWithResolver(deps.ClientIPs))
 	runtimeGRPCSelector := selector.Server(runtimeRate).Path(runtime.OperationApiConfig).Build()
 	grpcServer := kratosgrpc.NewServer(
-		kratosgrpc.Address(":"+strconv.Itoa(deps.Config.GRPC.Port)),
-		kratosgrpc.Timeout(time.Duration(deps.Config.GRPC.Timeout)*time.Millisecond),
+		kratosgrpc.Address(":"+strconv.Itoa(int(deps.Config.GetGrpc().GetPort()))),
+		kratosgrpc.Timeout(time.Duration(deps.Config.GetGrpc().GetTimeout())*time.Millisecond),
 		kratosgrpc.Middleware(
 			recovery.Recovery(),
 			adminmiddleware.ValidateRequest(),

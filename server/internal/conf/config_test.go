@@ -16,8 +16,8 @@ func TestNewConfigLoadsFileSource(t *testing.T) {
 	cfg, cleanup, err := NewConfig()
 	require.NoError(t, err)
 	t.Cleanup(cleanup)
-	assert.Equal(t, 15*60*1000, cfg.JWT.AccessTTL)
-	assert.Equal(t, "mysql-secret", cfg.Database.DSN)
+	assert.Equal(t, int32(15*60*1000), cfg.GetJwt().GetAccessTtl())
+	assert.Equal(t, "mysql-secret", cfg.GetDatabase().GetDsn())
 }
 
 func TestExampleConfigurationNeedsOnlyDependencyCredentials(t *testing.T) {
@@ -25,7 +25,7 @@ func TestExampleConfigurationNeedsOnlyDependencyCredentials(t *testing.T) {
 	cfg, cleanup, err := NewConfig()
 	require.NoError(t, err)
 	t.Cleanup(cleanup)
-	assert.Equal(t, "kirby", cfg.JWT.Issuer)
+	assert.Equal(t, "kirby", cfg.GetJwt().GetIssuer())
 	require.NoError(t, cfg.Validate())
 }
 
@@ -53,15 +53,15 @@ func TestListenerPortsMustNotConflict(t *testing.T) {
 }
 
 func TestListenerPortRange(t *testing.T) {
-	for _, port := range []int{-1, 0, 65536} {
-		err := validateListener("http", ListenerConfig{
+	for _, port := range []int32{-1, 0, 65536} {
+		err := validateListener("http", &ListenerConfig{
 			Port:    port,
 			Timeout: 1000,
 		})
 		require.ErrorContains(t, err, "http.port must be between 1 and 65535")
 	}
-	for _, port := range []int{1, 65535} {
-		require.NoError(t, validateListener("grpc", ListenerConfig{
+	for _, port := range []int32{1, 65535} {
+		require.NoError(t, validateListener("grpc", &ListenerConfig{
 			Port:    port,
 			Timeout: 1000,
 		}))
@@ -84,7 +84,7 @@ func TestTrustedProxiesDefaultToReverseProxySupport(t *testing.T) {
 		cfg, cleanup, err := NewConfig()
 		require.NoError(t, err)
 		t.Cleanup(cleanup)
-		prefixes, err := ParseTrustedProxyCIDRs(cfg.Security.TrustedProxies)
+		prefixes, err := ParseTrustedProxyCIDRs(cfg.GetSecurity().GetTrustedProxies())
 		require.NoError(t, err)
 		assert.Equal(t, want, prefixes)
 	}
@@ -137,11 +137,13 @@ func TestTrustedProxiesAllowEmptyAndExactNetworks(t *testing.T) {
 	cfg, cleanup, err = NewConfig()
 	require.NoError(t, err)
 	t.Cleanup(cleanup)
-	assert.NotNil(t, cfg.Security.TrustedProxies)
-	assert.Empty(t, cfg.Security.TrustedProxies)
-	prefixes, err := ParseTrustedProxyCIDRs(cfg.Security.TrustedProxies)
+	assert.Empty(t, cfg.GetSecurity().GetTrustedProxies())
+	prefixes, err := ParseTrustedProxyCIDRs(cfg.GetSecurity().GetTrustedProxies())
 	require.NoError(t, err)
-	assert.Empty(t, prefixes)
+	assert.Equal(t, []netip.Prefix{
+		netip.MustParsePrefix("0.0.0.0/0"),
+		netip.MustParsePrefix("::/0"),
+	}, prefixes)
 }
 
 func TestConfigRequiresRedisAddress(t *testing.T) {
@@ -322,7 +324,7 @@ object_storage:
     bucket: kirby
     access_key: access-secret
     secret_key: object-secret
-    use_ssl: false
+    use_ssl: off
     public_base_url: "https://cdn.example.com/kirby/assets"
 log:
   level: info

@@ -3,7 +3,6 @@ package logic
 import (
 	"context"
 	"fmt"
-	"time"
 
 	credential "github.com/yvvlee/kirby/server/internal/auth/api_key"
 	"github.com/yvvlee/kirby/server/internal/entity"
@@ -60,7 +59,6 @@ func NewRuntimeLogic(
 type runtimeRead struct {
 	secretHash     []byte
 	fullCredential string
-	configKey      string
 }
 
 // Read authenticates the API key before reading the published configuration.
@@ -73,67 +71,63 @@ func (l *RuntimeLogic) Read(ctx context.Context, fullCredential, configKey strin
 	if err != nil {
 		return nil, ErrUnauthenticated
 	}
-	request := runtimeRead{
+	scope, err := l.loadRuntimeCredential(ctx, runtimeRead{
 		secretHash:     secretHash,
 		fullCredential: fullCredential,
-		configKey:      configKey,
-	}
-	var result *RuntimeResult
-	err = l.transactions.TX(ctx, func(txctx context.Context) error {
-		scope, err := l.loadRuntimeCredential(txctx, request)
-		if err != nil {
-			return err
-		}
-		result, err = l.readConfig(txctx, scope.EnvironmentID, scope.ProjectID, request.configKey)
-		return err
 	})
 	if err != nil {
 		return nil, err
 	}
-	if _, err := l.repository.MarkUsed(ctx, secretHash, time.Now().UTC()); err != nil {
-		return nil, err
-	}
-	return result, nil
+	return l.loadPublishedConfig(ctx, scope.EnvironmentID, scope.ProjectID, configKey)
 }
 
 func (l *RuntimeLogic) authenticate(ctx context.Context, request runtimeRead) (*model.ProjectAPIKey, error) {
-	key, err := l.repository.LockByField(ctx, model.ProjectAPIKey_Cols().SecretHash(), request.secretHash)
-	if err != nil {
-		return nil, repository.WrapDatabaseError(err)
-	}
-	if key == nil || !l.credentials.Verify(request.fullCredential, key.SecretHash) || key.RevokedAt != nil {
-		return nil, ErrUnauthenticated
-	}
-	project, err := l.projects.FindRuntimeProject(ctx, key.EnvironmentID, key.ProjectID)
-	if err != nil {
-		return nil, err
-	}
-	if project == nil {
-		return nil, ErrUnauthenticated
-	}
-	return key, nil
+	var authenticated *model.ProjectAPIKey
+	err := l.transactions.TX(ctx, func(txctx context.Context) error {
+		key, err := l.repository.LockByField(txctx, model.ProjectAPIKey_Cols().SecretHash(), request.secretHash)
+		if err != nil {
+			return repository.WrapDatabaseError(err)
+		}
+		if key == nil || !l.credentials.Verify(request.fullCredential, key.SecretHash) || key.RevokedAt != nil {
+			return ErrUnauthenticated
+		}
+		project, err := l.projects.FindRuntimeProject(txctx, key.EnvironmentID, key.ProjectID)
+		if err != nil {
+			return err
+		}
+		if project == nil {
+			return ErrUnauthenticated
+		}
+		authenticated = key
+		return nil
+	})
+	return authenticated, err
 }
 
 func (l *RuntimeLogic) readConfig(ctx context.Context, environmentID, projectID int64, configKey string) (*RuntimeResult, error) {
-	config, err := l.configs.FindRuntimeConfig(ctx, environmentID, projectID, configKey)
-	if err != nil {
-		return nil, err
-	}
-	if config == nil {
-		return nil, repository.Missing("config")
-	}
-	if config.RuntimeVersion < 0 {
-		return nil, fmt.Errorf("invalid runtime version")
-	}
-	version := uint64(config.RuntimeVersion)
-	value, err := l.loadPublishedConfigVersion(ctx, config)
-	if err != nil {
-		return nil, err
-	}
-	return &RuntimeResult{
-		Content: value,
-		Version: version,
-	}, nil
+	var result *RuntimeResult
+	err := l.transactions.TX(ctx, func(txctx context.Context) error {
+		config, err := l.configs.FindRuntimeConfig(txctx, environmentID, projectID, configKey)
+		if err != nil {
+			return err
+		}
+		if config == nil {
+			return repository.Missing("config")
+		}
+		if config.RuntimeVersion < 0 {
+			return fmt.Errorf("invalid runtime version")
+		}
+		value, err := l.releasedContent(txctx, config)
+		if err != nil {
+			return err
+		}
+		result = &RuntimeResult{
+			Content: value,
+			Version: uint64(config.RuntimeVersion),
+		}
+		return nil
+	})
+	return result, err
 }
 
 func (l *RuntimeLogic) releasedContent(ctx context.Context, config *model.Config) (string, error) {

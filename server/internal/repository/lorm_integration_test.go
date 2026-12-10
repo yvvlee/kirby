@@ -513,24 +513,14 @@ func verifyLormAPIKey(f *lormIntegrationFixture) {
 	missing6, err := repository.FindByID(f.ctx, f.foreign.ID, f.project.ID, key.ID)
 	require.NoError(f.t, err)
 	require.Nil(f.t, missing6)
-	usedAt := time.Now().In(time.FixedZone("integration UTC+8", 8*60*60))
-	_, err = repository.MarkUsed(f.ctx, key.SecretHash, usedAt)
-	require.NoError(f.t, err)
-	used, err := repository.FindByID(f.ctx, f.environment.ID, f.project.ID, key.ID)
-	require.NoError(f.t, err)
-	require.NotNil(f.t, used.LastUsedAt)
-	require.WithinDuration(f.t, usedAt, *used.LastUsedAt, time.Microsecond)
-	require.WithinDuration(f.t, usedAt, used.UpdatedAt, time.Microsecond)
-	replacement := *used
+	replacement := *key
 	replacement.SecretHash = bytes.Repeat([]byte{2}, 32)
 	replacement.SecretSuffix = "5678"
-	replacement.LastUsedAt = nil
 	_, err = repository.Update(f.ctx, &replacement)
 	require.NoError(f.t, err)
 	rotated, err := repository.FindByID(f.ctx, f.environment.ID, f.project.ID, key.ID)
 	require.NoError(f.t, err)
 	require.Equal(f.t, replacement.SecretHash, rotated.SecretHash)
-	require.Nil(f.t, rotated.LastUsedAt)
 	revokedAt := time.Now().UTC()
 	rotated.RevokedAt = &revokedAt
 	_, err = repository.Update(f.ctx, rotated)

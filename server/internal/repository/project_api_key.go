@@ -2,7 +2,6 @@ package repository
 
 import (
 	"context"
-	"time"
 
 	"github.com/yvvlee/lorm"
 	"github.com/yvvlee/lorm/builder"
@@ -19,7 +18,6 @@ type ProjectAPIKeyRepository interface {
 	FindByID(ctx context.Context, environmentID, projectID, keyID int64) (*model.ProjectAPIKey, error)
 	LockByID(ctx context.Context, environmentID, projectID, keyID int64) (*model.ProjectAPIKey, error)
 	LockByField(ctx context.Context, field string, value any) (*model.ProjectAPIKey, error)
-	MarkUsed(ctx context.Context, secretHash []byte, usedAt time.Time) (rowsAffected int64, err error)
 }
 
 type ProjectAPIKeyRepositoryImpl struct {
@@ -69,28 +67,6 @@ func (r *ProjectAPIKeyRepositoryImpl) LockByID(ctx context.Context, environmentI
 		return nil, WrapDatabaseError(err)
 	}
 	return key, nil
-}
-
-// MarkUsed advances usage timestamps monotonically without reviving revoked credentials.
-func (r *ProjectAPIKeyRepositoryImpl) MarkUsed(ctx context.Context, secretHash []byte, usedAt time.Time) (int64, error) {
-	usedAt = usedAt.UTC()
-	fields := model.ProjectAPIKey_Cols()
-	rowsAffected, err := r.UpdateStmt().Where(builder.And{
-		builder.Eq{
-			fields.SecretHash(): secretHash,
-		},
-		builder.IsNull(fields.RevokedAt()),
-	}).Where(builder.Or{
-		builder.IsNull(fields.LastUsedAt()),
-		builder.Lt(fields.LastUsedAt(), usedAt),
-	}).SetMap(map[string]any{
-		fields.LastUsedAt(): usedAt,
-		fields.UpdatedAt():  usedAt,
-	}).Exec(ctx)
-	if err != nil {
-		return 0, WrapDatabaseError(err)
-	}
-	return rowsAffected, nil
 }
 
 // scope selects only this model's columns so joined rows cannot overwrite its fields.

@@ -60,7 +60,7 @@ object_storage:
     bucket: "kirby"
     access_key: "$s3_access_key"
     secret_key: "$s3_secret_key"
-    use_ssl: false
+    use_ssl: off
 log:
   level: info
 EOF

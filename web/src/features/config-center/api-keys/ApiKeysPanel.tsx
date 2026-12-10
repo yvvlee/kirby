@@ -168,32 +168,23 @@ export default function ApiKeysPanel({ projectId }: Props) {
           {
             title: t('名称'),
             dataIndex: 'name',
-            width: '20%',
+            width: '28%',
           },
           {
             title: t('Secret 尾号'),
-            width: '16%',
+            width: '22%',
             render: (_, key) => <code className="tabular-nums">{`****${key.secretSuffix ?? ''}`}</code>,
           },
           {
-            title: t('最后使用'),
-            width: '24%',
-            render: (_, key) => (
-              <span className="tabular-nums">
-                {key.lastUsedAt ? formatDateTime(key.lastUsedAt, locale) : t('从未使用')}
-              </span>
-            ),
-          },
-          {
             title: t('创建时间'),
-            width: '24%',
+            width: '30%',
             render: (_, key) => (
               <span className="tabular-nums">{formatDateTime(key.createdAt, locale)}</span>
             ),
           },
           ...(canManage ? [{
             title: t('操作'),
-            width: '16%',
+            width: '20%',
             render: (_: unknown, key: ProjectApiKey) => key.revokedAt ? <Tag>{t('已吊销')}</Tag> : <div className="table-actions"><Button type="link" onClick={() => confirmRotate(key)}>{t('轮换')}</Button><Button type="link" danger onClick={() => confirmRevoke(key)}>{t('吊销')}</Button></div>,
           }] : []),
         ]}

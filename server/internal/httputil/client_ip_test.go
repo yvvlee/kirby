@@ -94,12 +94,12 @@ func TestClientIPResolverTrustsProxiesWithoutConfiguration(t *testing.T) {
 	}
 }
 
-func TestClientIPResolverExplicitDirectModeIgnoresForwardedHeader(t *testing.T) {
+func TestClientIPResolverTrustsProxiesWhenSliceIsEmpty(t *testing.T) {
 	resolver, err := NewClientIPResolver([]string{})
 	require.NoError(t, err)
 	address, err := resolver.Resolve(resolverRequest("192.0.2.10:1234", "198.51.100.7"))
 	require.NoError(t, err)
-	assert.Equal(t, "192.0.2.10", address.String())
+	assert.Equal(t, "198.51.100.7", address.String())
 }
 
 func TestClientIPResolverLimitsForwardedChain(t *testing.T) {

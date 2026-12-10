@@ -21,14 +21,14 @@ func TestDockerConfigDefaults(t *testing.T) {
 	cfg, cleanup, err := NewConfig()
 	require.NoError(t, err)
 	t.Cleanup(cleanup)
-	require.Equal(t, 8080, cfg.HTTP.Port)
-	require.Equal(t, 9090, cfg.GRPC.Port)
-	require.Equal(t, 50, cfg.Database.MaxOpenConns)
-	require.Equal(t, "redis:6379", cfg.Redis.Address)
-	require.Equal(t, "kirby:", cfg.Redis.KeyPrefix)
-	require.Equal(t, "00123", cfg.ObjectStorage.S3.AccessKey)
-	require.Equal(t, "false", cfg.ObjectStorage.S3.SecretKey)
-	require.False(t, cfg.ObjectStorage.S3.UseSSL)
+	require.Equal(t, int32(8080), cfg.GetHttp().GetPort())
+	require.Equal(t, int32(9090), cfg.GetGrpc().GetPort())
+	require.Equal(t, int32(50), cfg.GetDatabase().GetMaxOpenConns())
+	require.Equal(t, "redis:6379", cfg.GetRedis().GetAddress())
+	require.Equal(t, "kirby:", cfg.GetRedis().GetKeyPrefix())
+	require.Equal(t, "00123", cfg.GetObjectStorage().GetS3().GetAccessKey())
+	require.Equal(t, "false", cfg.GetObjectStorage().GetS3().GetSecretKey())
+	require.False(t, cfg.GetObjectStorage().GetS3().UseSSL())
 }
 
 func TestDockerConfigEnvironmentOverrides(t *testing.T) {
@@ -45,22 +45,22 @@ func TestDockerConfigEnvironmentOverrides(t *testing.T) {
 	t.Setenv("KIRBY_S3_ENDPOINT", "s3.example:443")
 	t.Setenv("KIRBY_S3_BUCKET", "assets")
 	t.Setenv("KIRBY_S3_REGION", "test-region")
-	t.Setenv("KIRBY_S3_USE_SSL", "true")
+	t.Setenv("KIRBY_S3_USE_SSL", "on")
 	cfg, cleanup, err := NewConfig()
 	require.NoError(t, err)
 	t.Cleanup(cleanup)
-	require.Equal(t, 18080, cfg.HTTP.Port)
-	require.Equal(t, 19090, cfg.GRPC.Port)
-	require.Equal(t, DatabaseDriverPGSQL, cfg.Database.Driver)
-	require.Equal(t, 12, cfg.Database.MaxOpenConns)
-	require.Equal(t, "redis.example:6380", cfg.Redis.Address)
-	require.Equal(t, "001", cfg.Redis.Username)
-	require.Equal(t, "000123", cfg.Redis.Password)
-	require.Equal(t, 2, cfg.Redis.DB)
-	require.Equal(t, "s3.example:443", cfg.ObjectStorage.S3.Endpoint)
-	require.Equal(t, "assets", cfg.ObjectStorage.S3.Bucket)
-	require.Equal(t, "test-region", cfg.ObjectStorage.S3.Region)
-	require.True(t, cfg.ObjectStorage.S3.UseSSL)
+	require.Equal(t, int32(18080), cfg.GetHttp().GetPort())
+	require.Equal(t, int32(19090), cfg.GetGrpc().GetPort())
+	require.Equal(t, DatabaseDriverPGSQL, cfg.GetDatabase().GetDriver())
+	require.Equal(t, int32(12), cfg.GetDatabase().GetMaxOpenConns())
+	require.Equal(t, "redis.example:6380", cfg.GetRedis().GetAddress())
+	require.Equal(t, "001", cfg.GetRedis().GetUsername())
+	require.Equal(t, "000123", cfg.GetRedis().GetPassword())
+	require.Equal(t, int32(2), cfg.GetRedis().GetDb())
+	require.Equal(t, "s3.example:443", cfg.GetObjectStorage().GetS3().GetEndpoint())
+	require.Equal(t, "assets", cfg.GetObjectStorage().GetS3().GetBucket())
+	require.Equal(t, "test-region", cfg.GetObjectStorage().GetS3().GetRegion())
+	require.True(t, cfg.GetObjectStorage().GetS3().UseSSL())
 }
 
 func TestDockerConfigRejectsInvalidEnvironment(t *testing.T) {
@@ -72,7 +72,7 @@ func TestDockerConfigRejectsInvalidEnvironment(t *testing.T) {
 		{
 			name:  "KIRBY_HTTP_PORT",
 			value: "8080.5",
-			want:  "http.port must be an integer",
+			want:  "invalid value for int32 field port",
 		},
 		{
 			name:  "KIRBY_REDIS_DB",
@@ -82,7 +82,7 @@ func TestDockerConfigRejectsInvalidEnvironment(t *testing.T) {
 		{
 			name:  "KIRBY_S3_USE_SSL",
 			value: "invalid",
-			want:  "object_storage.s3.use_ssl must be true or false",
+			want:  "object_storage.s3.use_ssl must be on or off",
 		},
 		{
 			name:  "KIRBY_DB_DSN",

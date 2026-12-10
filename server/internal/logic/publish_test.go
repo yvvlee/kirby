@@ -59,6 +59,7 @@ func newPublishState(t *testing.T) *publishState {
 				ID:      10,
 				Version: 4,
 			},
+			EnvironmentID:  5,
 			ProjectID:      20,
 			Key:            "feature",
 			RuntimeVersion: 0,
@@ -199,9 +200,9 @@ type testAuthorizerFixture struct {
 }
 
 type publishCleanupCall struct {
-	projectID      int64
-	configKey      string
-	runtimeVersion int64
+	environmentID int64
+	projectID     int64
+	configKey     string
 }
 
 type testCacheFixture struct {
@@ -267,9 +268,9 @@ func TestPublishSwitchesReleaseWithStableLockOrder(t *testing.T) {
 	assert.Equal(t, "request-1", state.audits[0].RequestID)
 	require.Len(t, cache.calls, 1)
 	assert.Equal(t, publishCleanupCall{
-		projectID:      10,
-		configKey:      "feature",
-		runtimeVersion: 0,
+		environmentID: 5,
+		projectID:     20,
+		configKey:     "feature",
 	}, cache.calls[0])
 }
 
@@ -537,7 +538,7 @@ func TestCacheCleanupFailureDoesNotChangeCommittedResult(t *testing.T) {
 	cache := &testCacheFixture{err: errCache}
 	logicLayer := publishNewTestLogic(t, state, &testAuthorizerFixture{}, cache)
 	var logs bytes.Buffer
-	logger, loggerErr := infra.NewLoggerWithWriter(&logs, conf.LogConfig{})
+	logger, loggerErr := infra.NewLoggerWithWriter(&logs, &conf.LogConfig{})
 	require.NoError(t, loggerErr)
 	logicLayer.logger = logger
 
@@ -657,14 +658,14 @@ func (state *testCacheFixture) configure(t *testing.T, m *mock_infra.MockCache) 
 	state.MockCache = m
 	m.EXPECT().Delete(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, cacheKey string) error {
 		parts := strings.Split(cacheKey, ":")
-		projectID, _ := strconv.ParseInt(parts[2], 10, 64)
-		configKey := parts[3]
-		runtimeVersion, _ := strconv.ParseInt(parts[4], 10, 64)
+		environmentID, _ := strconv.ParseInt(parts[2], 10, 64)
+		projectID, _ := strconv.ParseInt(parts[3], 10, 64)
+		configKey := parts[4]
 		state.mu.Lock()
 		state.calls = append(state.calls, publishCleanupCall{
-			projectID:      projectID,
-			configKey:      configKey,
-			runtimeVersion: runtimeVersion,
+			environmentID: environmentID,
+			projectID:     projectID,
+			configKey:     configKey,
 		})
 		state.mu.Unlock()
 		return state.err

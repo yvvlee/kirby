@@ -167,7 +167,6 @@ func (l *APIKeyLogic) Rotate(ctx context.Context, param *entity.RotateAPIKeyPara
 		replacement := *locked
 		replacement.SecretHash = append([]byte(nil), generated.Hash...)
 		replacement.SecretSuffix = generated.SecretSuffix
-		replacement.LastUsedAt = nil
 		replacement.UpdatedAt = now
 		if err := writeModel("API key", l.repository.Update, txctx, &replacement); err != nil {
 			return err

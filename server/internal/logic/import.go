@@ -168,9 +168,9 @@ func (l *ImportLogic) importSnapshot(
 	return importOutcome{
 		snapshotID: target.snapshot.ID,
 		cleanup: &cacheTarget{
-			configID:       target.config.ID,
-			configKey:      target.config.Key,
-			runtimeVersion: target.config.RuntimeVersion,
+			environmentID: target.config.EnvironmentID,
+			projectID:     target.config.ProjectID,
+			configKey:     target.config.Key,
 		},
 	}, nil
 }
@@ -341,8 +341,8 @@ func (l *ImportLogic) cleanupImport(ctx context.Context, target *cacheTarget) {
 	if target == nil {
 		return
 	}
-	if err := l.runtime.deletePublishedConfigVersion(ctx, target.configID, target.configKey, target.runtimeVersion); err != nil {
-		l.logger.ErrorContext(ctx, "清理导入后的配置缓存失败", "config_id", target.configID, "config_key", target.configKey, "runtime_version", target.runtimeVersion, "error", err)
+	if err := l.runtime.deletePublishedConfig(ctx, target.environmentID, target.projectID, target.configKey); err != nil {
+		l.logger.ErrorContext(ctx, "清理导入后的配置缓存失败", "environment_id", target.environmentID, "project_id", target.projectID, "config_key", target.configKey, "error", err)
 	}
 }
 
@@ -520,9 +520,9 @@ func canonicalTargetContent(
 }
 
 type cacheTarget struct {
-	configID       int64
-	configKey      string
-	runtimeVersion int64
+	environmentID int64
+	projectID     int64
+	configKey     string
 }
 
 func importAudit(actor permission.Actor, param *entity.ImportSnapshotParam, snapshotID int64) *model.AuditLog {

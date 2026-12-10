@@ -283,9 +283,9 @@ func (change *publicationChange) result() *model.Snapshot {
 
 func (change *publicationChange) cleanupKey() cleanupKey {
 	return cleanupKey{
-		configID:       change.config.ID,
-		configKey:      change.config.Key,
-		runtimeVersion: change.config.RuntimeVersion,
+		environmentID: change.config.EnvironmentID,
+		projectID:     change.config.ProjectID,
+		configKey:     change.config.Key,
 	}
 }
 
@@ -368,13 +368,13 @@ func validateSnapshot(snapshot *model.Snapshot, config *model.Config) error {
 }
 
 type cleanupKey struct {
-	configID       int64
-	configKey      string
-	runtimeVersion int64
+	environmentID int64
+	projectID     int64
+	configKey     string
 }
 
 func (l *PublishLogic) cleanup(ctx context.Context, key cleanupKey) {
-	if err := l.runtime.deletePublishedConfigVersion(ctx, key.configID, key.configKey, key.runtimeVersion); err != nil {
-		l.logger.ErrorContext(ctx, "清理发布后的配置缓存失败", "config_id", key.configID, "config_key", key.configKey, "runtime_version", key.runtimeVersion, "error", err)
+	if err := l.runtime.deletePublishedConfig(ctx, key.environmentID, key.projectID, key.configKey); err != nil {
+		l.logger.ErrorContext(ctx, "清理发布后的配置缓存失败", "environment_id", key.environmentID, "project_id", key.projectID, "config_key", key.configKey, "error", err)
 	}
 }

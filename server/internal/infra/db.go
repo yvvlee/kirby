@@ -33,7 +33,7 @@ type Transactor interface {
 // Returns: the shared DB, its cleanup function, or an initialization error.
 // Throws: none.
 func NewDB(ctx context.Context, cfg *conf.DatabaseConfig, logger *slog.Logger) (*DB, func(), error) {
-	engine, err := OpenEngine(ctx, *cfg, logger)
+	engine, err := OpenEngine(ctx, cfg, logger)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -49,12 +49,12 @@ func NewDB(ctx context.Context, cfg *conf.DatabaseConfig, logger *slog.Logger) (
 // Parameters: ctx controls startup; cfg selects the database; logger records database failures.
 // Returns: the connected engine, or a connection/schema initialization error.
 // Throws: none.
-func OpenEngine(ctx context.Context, cfg conf.DatabaseConfig, logger *slog.Logger) (*lorm.Engine, error) {
-	driver, err := databaseDriver(cfg.Driver)
+func OpenEngine(ctx context.Context, cfg *conf.DatabaseConfig, logger *slog.Logger) (*lorm.Engine, error) {
+	driver, err := databaseDriver(cfg.GetDriver())
 	if err != nil {
 		return nil, err
 	}
-	if err := initializeDatabase(ctx, driver, cfg.DSN); err != nil {
+	if err := initializeDatabase(ctx, driver, cfg.GetDsn()); err != nil {
 		return nil, err
 	}
 	return connectEngine(ctx, cfg, driver, logger)
@@ -86,17 +86,17 @@ func initializeDatabase(ctx context.Context, driver, dsn string) (err error) {
 	return nil
 }
 
-func connectEngine(ctx context.Context, cfg conf.DatabaseConfig, driver string, logger lorm.Logger) (*lorm.Engine, error) {
-	engine, err := lorm.NewEngineContext(ctx, driver, cfg.DSN,
+func connectEngine(ctx context.Context, cfg *conf.DatabaseConfig, driver string, logger lorm.Logger) (*lorm.Engine, error) {
+	engine, err := lorm.NewEngineContext(ctx, driver, cfg.GetDsn(),
 		lorm.WithLogger(logger),
 		// Installation secrets and credential hashes are SQL parameters.
 		lorm.WithLogSQLArgs(false),
-		lorm.WithMaxOpenConns(cfg.MaxOpenConns),
-		lorm.WithMaxIdleConns(cfg.MaxIdleConns),
-		lorm.WithConnMaxLifetime(time.Duration(cfg.ConnMaxLifetime)*time.Millisecond),
+		lorm.WithMaxOpenConns(int(cfg.GetMaxOpenConns())),
+		lorm.WithMaxIdleConns(int(cfg.GetMaxIdleConns())),
+		lorm.WithConnMaxLifetime(time.Duration(cfg.GetConnMaxLifetime())*time.Millisecond),
 	)
 	if err != nil {
-		return nil, fmt.Errorf("connect to %s: %w", cfg.Driver, err)
+		return nil, fmt.Errorf("connect to %s: %w", cfg.GetDriver(), err)
 	}
 	return engine, nil
 }

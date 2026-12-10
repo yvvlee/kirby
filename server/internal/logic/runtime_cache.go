@@ -5,8 +5,6 @@ import (
 	"encoding/hex"
 	"strconv"
 	"time"
-
-	"github.com/yvvlee/kirby/server/internal/model"
 )
 
 const (
@@ -21,6 +19,10 @@ type runtimeCredentialScope struct {
 
 func runtimeAPIKeyCacheKey(secretHash []byte) string {
 	return "runtime:api-key:" + hex.EncodeToString(secretHash)
+}
+
+func runtimeConfigCacheKey(environmentID, projectID int64, configKey string) string {
+	return "runtime:config:" + strconv.FormatInt(environmentID, 10) + ":" + strconv.FormatInt(projectID, 10) + ":" + configKey
 }
 
 func (l *RuntimeLogic) loadRuntimeCredential(ctx context.Context, request runtimeRead) (runtimeCredentialScope, error) {
@@ -38,19 +40,18 @@ func (l *RuntimeLogic) loadRuntimeCredential(ctx context.Context, request runtim
 	return scope, err
 }
 
-func (l *RuntimeLogic) loadPublishedConfigVersion(ctx context.Context, config *model.Config) (string, error) {
-	var content string
-	key := l.contentCacheKey(config.ID, config.Key, config.RuntimeVersion)
-	err := l.cache.Once(ctx, key, &content, contentTTL, func(loadCtx context.Context) (any, error) {
-		return l.releasedContent(loadCtx, config)
+func (l *RuntimeLogic) loadPublishedConfig(ctx context.Context, environmentID, projectID int64, configKey string) (*RuntimeResult, error) {
+	var result RuntimeResult
+	key := runtimeConfigCacheKey(environmentID, projectID, configKey)
+	err := l.cache.Once(ctx, key, &result, contentTTL, func(loadCtx context.Context) (any, error) {
+		return l.readConfig(loadCtx, environmentID, projectID, configKey)
 	})
-	return content, err
+	if err != nil {
+		return nil, err
+	}
+	return &result, nil
 }
 
-func (l *RuntimeLogic) deletePublishedConfigVersion(ctx context.Context, configID int64, configKey string, runtimeVersion int64) error {
-	return l.cache.Delete(ctx, l.contentCacheKey(configID, configKey, runtimeVersion))
-}
-
-func (l *RuntimeLogic) contentCacheKey(configID int64, configKey string, runtimeVersion int64) string {
-	return "runtime:scoped-config:" + strconv.FormatInt(configID, 10) + ":" + configKey + ":" + strconv.FormatInt(runtimeVersion, 10)
+func (l *RuntimeLogic) deletePublishedConfig(ctx context.Context, environmentID, projectID int64, configKey string) error {
+	return l.cache.Delete(ctx, runtimeConfigCacheKey(environmentID, projectID, configKey))
 }

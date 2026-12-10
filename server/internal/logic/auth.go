@@ -74,17 +74,17 @@ func NewAuthLogic(
 	settings repository.ApplicationSettingsRepository,
 	environments repository.EnvironmentRepository,
 ) (*AuthLogic, error) {
-	if time.Duration(cfg.JWT.RefreshTTL)*time.Millisecond != refreshTokenTTL {
+	if time.Duration(cfg.GetJwt().GetRefreshTtl())*time.Millisecond != refreshTokenTTL {
 		return nil, fmt.Errorf("refresh TTL must be %s", refreshTokenTTL)
 	}
-	if time.Duration(cfg.JWT.RefreshTTL)*time.Millisecond <= tokens.AccessTTL() {
+	if time.Duration(cfg.GetJwt().GetRefreshTtl())*time.Millisecond <= tokens.AccessTTL() {
 		return nil, fmt.Errorf("refresh TTL must be greater than access TTL")
 	}
 	dummyHash, err := hasher.Hash("kirby-dummy-password-that-is-never-valid")
 	if err != nil {
 		return nil, fmt.Errorf("create constant-work password hash: %w", err)
 	}
-	loginRule := cfg.RateLimit.WithDefaults().Login
+	loginRule := cfg.GetRateLimit().WithDefaults().GetLogin()
 	return &AuthLogic{
 		environments: environments,
 		users:        users,
@@ -92,14 +92,14 @@ func NewAuthLogic(
 		refresh:      refresh,
 		rateLimiter:  rateLimiter,
 		loginLimit: infra.RateLimit{
-			Rate:   loginRule.Rate,
-			Burst:  loginRule.Burst,
+			Rate:   int(loginRule.GetRate()),
+			Burst:  int(loginRule.GetBurst()),
 			Period: loginRule.WindowDuration(),
 		},
 		passwords:    hasher,
 		tokens:       tokens,
 		transactions: transactions,
-		refreshTTL:   time.Duration(cfg.JWT.RefreshTTL) * time.Millisecond,
+		refreshTTL:   time.Duration(cfg.GetJwt().GetRefreshTtl()) * time.Millisecond,
 		dummyHash:    dummyHash,
 	}, nil
 }

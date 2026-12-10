@@ -22,7 +22,7 @@ func NewRedisClient(ctx context.Context, cfg *conf.RedisConfig, logger *slog.Log
 		Addr:     cfg.Address,
 		Username: cfg.Username,
 		Password: cfg.Password,
-		DB:       cfg.DB,
+		DB:       int(cfg.GetDb()),
 	})
 	if err := client.Ping(ctx).Err(); err != nil {
 		_ = client.Close()

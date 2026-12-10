@@ -15,7 +15,6 @@ func APIKeyToProto(item *model.ProjectAPIKey) *common.ProjectApiKey {
 		Name:         item.Name,
 		CreatedBy:    formatActor(item.CreatedBy),
 		CreatedAt:    timestamp(item.CreatedAt),
-		LastUsedAt:   optionalTime(item.LastUsedAt),
 		RevokedAt:    optionalTime(item.RevokedAt),
 		SecretSuffix: item.SecretSuffix,
 	}

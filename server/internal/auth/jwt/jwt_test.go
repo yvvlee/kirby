@@ -70,15 +70,13 @@ func expiredToken(t *testing.T) string {
 	past := time.Now().Add(-16 * time.Minute)
 	claims := Claims{
 		SessionID: "session",
-		RegisteredClaims: jwtlib.RegisteredClaims{
-			Issuer:    "kirby-test",
-			Subject:   "7",
-			Audience:  jwtlib.ClaimStrings{Audience},
-			ExpiresAt: jwtlib.NewNumericDate(past.Add(15 * time.Minute)),
-			NotBefore: jwtlib.NewNumericDate(past),
-			IssuedAt:  jwtlib.NewNumericDate(past),
-			ID:        "expired",
-		},
+		Issuer:    "kirby-test",
+		Subject:   "7",
+		Audience:  jwtlib.ClaimStrings{Audience},
+		ExpiresAt: jwtlib.NewNumericDate(past.Add(15 * time.Minute)),
+		NotBefore: jwtlib.NewNumericDate(past),
+		IssuedAt:  jwtlib.NewNumericDate(past),
+		ID:        "expired",
 	}
 	token := jwtlib.NewWithClaims(jwtlib.SigningMethodHS256, claims)
 	token.Header["kid"] = "new"

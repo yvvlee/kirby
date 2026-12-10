@@ -51,10 +51,10 @@ func suiteLogger() *slog.Logger {
 
 func suiteConfig() *conf.Config {
 	return &conf.Config{
-		JWT: conf.JWTConfig{
+		Jwt: &conf.JWTConfig{
 			Issuer:     "logic-test",
-			AccessTTL:  int((15 * time.Minute) / time.Millisecond),
-			RefreshTTL: int(refreshTokenTTL / time.Millisecond),
+			AccessTtl:  int32((15 * time.Minute) / time.Millisecond),
+			RefreshTtl: int32(refreshTokenTTL / time.Millisecond),
 		},
 	}
 }

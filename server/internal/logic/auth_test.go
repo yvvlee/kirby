@@ -43,16 +43,16 @@ func newAuthTestLogic(t *testing.T, users *authTestUsersFixture, refresh *authTe
 	hasher, err := password.New(bcrypt.MinCost)
 	require.NoError(t, err)
 	cfg := &conf.Config{
-		JWT: conf.JWTConfig{
+		Jwt: &conf.JWTConfig{
 			Issuer:     "auth-test",
-			AccessTTL:  15 * 60 * 1000,
-			RefreshTTL: 7 * 24 * 60 * 60 * 1000,
+			AccessTtl:  15 * 60 * 1000,
+			RefreshTtl: 7 * 24 * 60 * 60 * 1000,
 		},
 	}
 	tokens, err := authjwt.New(authjwt.Config{
-		Issuer:    cfg.JWT.Issuer,
+		Issuer:    cfg.GetJwt().GetIssuer(),
 		ActiveKID: "primary",
-		AccessTTL: time.Duration(cfg.JWT.AccessTTL) * time.Millisecond,
+		AccessTTL: time.Duration(cfg.GetJwt().GetAccessTtl()) * time.Millisecond,
 		Keys: map[string]string{
 			"primary": "01234567890123456789012345678901",
 		},
@@ -60,7 +60,7 @@ func newAuthTestLogic(t *testing.T, users *authTestUsersFixture, refresh *authTe
 	require.NoError(t, err)
 
 	container := wireTestContainer(t)
-	container.AuthLogic.refreshTTL = time.Duration(cfg.JWT.RefreshTTL) * time.Millisecond
+	container.AuthLogic.refreshTTL = time.Duration(cfg.GetJwt().GetRefreshTtl()) * time.Millisecond
 
 	users.configure(t, container.AuthLogic.users.(*mock_repository.MockUserRepository))
 	refresh.configure(t, container.AuthLogic.refresh.(*mock_repository.MockRefreshTokenRepository))

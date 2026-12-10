@@ -145,7 +145,7 @@ they do not overwrite literal values in a mounted custom YAML file.
 | `KIRBY_S3_BUCKET` | `object_storage.s3.bucket` | `kirby` |
 | `KIRBY_S3_ACCESS_KEY` | `object_storage.s3.access_key` | Required |
 | `KIRBY_S3_SECRET_KEY` | `object_storage.s3.secret_key` | Required |
-| `KIRBY_S3_USE_SSL` | `object_storage.s3.use_ssl` | `false` |
+| `KIRBY_S3_USE_SSL` | `object_storage.s3.use_ssl` | `off` (`on` / `off`) |
 | `KIRBY_S3_PUBLIC_BASE_URL` | `object_storage.s3.public_base_url` | Empty |
 
 `KIRBY_CONFIG_PATH` selects the YAML file itself. For a mounted file, the path

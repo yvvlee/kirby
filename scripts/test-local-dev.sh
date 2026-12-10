@@ -113,7 +113,7 @@ object_storage:
     bucket: "kirby"
     access_key: "kirby-ci-minio"
     secret_key: "kirby-ci-minio-password"
-    use_ssl: false
+    use_ssl: off
 log:
   level: info
 EOF

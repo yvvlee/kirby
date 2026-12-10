@@ -9,69 +9,90 @@ import (
 	"github.com/yvvlee/kirby/server/internal/testutil/cachetest"
 )
 
-func TestRuntimeCacheDeletionPreservesOtherScopesAndGenerations(t *testing.T) {
+func TestRuntimeCacheDeletionPreservesOtherScopes(t *testing.T) {
 	ctx := context.Background()
 	container := wireTestContainer(t)
 	container.injectCache(cachetest.New(t))
 	content := container.RuntimeLogic
 
 	entries := []struct {
-		configID int64
-		key      string
-		version  int64
-		value    string
+		environmentID int64
+		projectID     int64
+		key           string
+		result        RuntimeResult
 	}{
 		{
-			configID: 10,
-			key:      "feature",
-			version:  1,
-			value:    "old",
+			environmentID: 1,
+			projectID:     20,
+			key:           "feature",
+			result: RuntimeResult{
+				Content: `"old"`,
+				Version: 1,
+			},
 		},
 		{
-			configID: 10,
-			key:      "feature",
-			version:  2,
-			value:    "current",
+			environmentID: 2,
+			projectID:     20,
+			key:           "feature",
+			result: RuntimeResult{
+				Content: `"other environment"`,
+				Version: 1,
+			},
 		},
 		{
-			configID: 11,
-			key:      "feature",
-			version:  1,
-			value:    "other environment",
+			environmentID: 1,
+			projectID:     21,
+			key:           "feature",
+			result: RuntimeResult{
+				Content: `"other project"`,
+				Version: 1,
+			},
 		},
 		{
-			configID: 10,
-			key:      "other",
-			version:  1,
-			value:    "other key",
+			environmentID: 1,
+			projectID:     20,
+			key:           "other",
+			result: RuntimeResult{
+				Content: `"other key"`,
+				Version: 1,
+			},
 		},
 	}
 	for _, entry := range entries {
-		var cached string
-		cacheKey := content.contentCacheKey(entry.configID, entry.key, entry.version)
+		var cached RuntimeResult
+		cacheKey := runtimeConfigCacheKey(entry.environmentID, entry.projectID, entry.key)
 		require.NoError(t, content.cache.Once(ctx, cacheKey, &cached, contentTTL, func(context.Context) (any, error) {
-			return entry.value, nil
+			return entry.result, nil
 		}))
 	}
-	require.NoError(t, content.deletePublishedConfigVersion(ctx, 10, "feature", 1))
+	require.NoError(t, content.deletePublishedConfig(ctx, 1, 20, "feature"))
 
 	reloaded := false
-	var got string
-	require.NoError(t, content.cache.Once(ctx, content.contentCacheKey(10, "feature", 1), &got, contentTTL, func(context.Context) (any, error) {
+	var got RuntimeResult
+	require.NoError(t, content.cache.Once(ctx, runtimeConfigCacheKey(1, 20, "feature"), &got, contentTTL, func(context.Context) (any, error) {
 		reloaded = true
-		return "reloaded", nil
+		return RuntimeResult{
+			Content: `"reloaded"`,
+			Version: 2,
+		}, nil
 	}))
 	require.True(t, reloaded)
-	require.Equal(t, "reloaded", got)
+	require.Equal(t, RuntimeResult{
+		Content: `"reloaded"`,
+		Version: 2,
+	}, got)
 
 	for _, entry := range entries[1:] {
 		called := false
-		var value string
-		require.NoError(t, content.cache.Once(ctx, content.contentCacheKey(entry.configID, entry.key, entry.version), &value, contentTTL, func(context.Context) (any, error) {
+		var value RuntimeResult
+		require.NoError(t, content.cache.Once(ctx, runtimeConfigCacheKey(entry.environmentID, entry.projectID, entry.key), &value, contentTTL, func(context.Context) (any, error) {
 			called = true
-			return "unexpected", nil
+			return RuntimeResult{
+				Content: `"unexpected"`,
+				Version: 99,
+			}, nil
 		}))
 		require.False(t, called)
-		require.Equal(t, entry.value, value)
+		require.Equal(t, entry.result, value)
 	}
 }

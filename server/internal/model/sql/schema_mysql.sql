@@ -112,7 +112,6 @@ CREATE TABLE `project_api_keys` (
   `secret_hash` BINARY(32) NOT NULL,
   `secret_suffix` CHAR(4) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   `created_by` BIGINT UNSIGNED NOT NULL,
-  `last_used_at` DATETIME(6) NULL,
   `revoked_at` DATETIME(6) NULL,
   `created_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   `updated_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),

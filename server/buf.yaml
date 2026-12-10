@@ -2,6 +2,7 @@ version: v2
 modules:
   - path: proto
   - path: api
+  - path: internal/conf
 deps:
   - buf.build/googleapis/googleapis
   - buf.build/envoyproxy/protoc-gen-validate

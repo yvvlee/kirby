@@ -104,7 +104,6 @@ CREATE TABLE "project_api_keys" (
   "secret_hash" BYTEA NOT NULL,
   "secret_suffix" CHAR(4) NOT NULL,
   "created_by" BIGINT NOT NULL,
-  "last_used_at" TIMESTAMP(6) NULL,
   "revoked_at" TIMESTAMP(6) NULL,
   "created_at" TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   "updated_at" TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),

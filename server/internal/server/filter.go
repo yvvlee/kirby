@@ -67,7 +67,7 @@ func isAPIRequest(request *http.Request) bool {
 // Parameters: logger records requests; storage supplies the allowed direct-upload origin.
 // Returns: the HTTP boundary filter.
 // Throws: writes an internal-server-error response when a handler panics.
-func HTTPBoundary(logger *slog.Logger, storage conf.S3Config) kratoshttp.FilterFunc {
+func HTTPBoundary(logger *slog.Logger, storage *conf.S3Config) kratoshttp.FilterFunc {
 	policy := contentSecurityPolicy(storage)
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
@@ -146,14 +146,14 @@ func logRequestPath(path string) string {
 	return path
 }
 
-func contentSecurityPolicy(storage conf.S3Config) string {
-	origin := storage.UploadEndpoint
+func contentSecurityPolicy(storage *conf.S3Config) string {
+	origin := storage.GetUploadEndpoint()
 	if origin == "" {
 		scheme := "http://"
-		if storage.UseSSL {
+		if storage.UseSSL() {
 			scheme = "https://"
 		}
-		origin = scheme + storage.Endpoint
+		origin = scheme + storage.GetEndpoint()
 	}
 	return "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' " + origin + "; worker-src 'self' blob:; form-action 'self'"
 }

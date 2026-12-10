@@ -33,7 +33,7 @@ object_storage:
     bucket: ${S3_BUCKET:kirby}
     access_key: ${S3_ACCESS_KEY}
     secret_key: ${S3_SECRET_KEY}
-    use_ssl: ${S3_USE_SSL:false}
+    use_ssl: ${S3_USE_SSL:off}
     public_base_url: ${S3_PUBLIC_BASE_URL}
 
 log:

@@ -45,7 +45,7 @@ func LoadFile(configPath string) (*Config, func(), error) {
 	}()
 
 	var bc Config
-	if err = scanConfig(c, &bc); err != nil {
+	if err = c.Scan(&bc); err != nil {
 		return nil, nil, err
 	}
 	if err = bc.Validate(); err != nil {

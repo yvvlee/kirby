@@ -323,8 +323,6 @@ func (m *ProjectAPIKey) LormFieldPtr(name string) any {
 		return &m.SecretSuffix
 	case "created_by":
 		return &m.CreatedBy
-	case "last_used_at":
-		return &m.LastUsedAt
 	case "revoked_at":
 		return &m.RevokedAt
 	default:
@@ -343,7 +341,6 @@ func (m *ProjectAPIKey) LormScan(row lorm.RowScanner) error {
 		&m.SecretHash,
 		&m.SecretSuffix,
 		&m.CreatedBy,
-		&m.LastUsedAt,
 		&m.RevokedAt,
 	)
 }
@@ -368,11 +365,6 @@ func (m *ProjectAPIKey) LormFieldValue(name string) any {
 		return m.SecretSuffix
 	case "created_by":
 		return m.CreatedBy
-	case "last_used_at":
-		if m.LastUsedAt == nil {
-			return nil
-		}
-		return m.LastUsedAt
 	case "revoked_at":
 		if m.RevokedAt == nil {
 			return nil
@@ -393,7 +385,6 @@ var _lorm_file_configuration_bbc90acc_ProjectAPIKey_insert_columns = []string{
 	"secret_hash",
 	"secret_suffix",
 	"created_by",
-	"last_used_at",
 	"revoked_at",
 }
 
@@ -406,7 +397,6 @@ var _lorm_file_configuration_bbc90acc_ProjectAPIKey_insert_columns_without_auto_
 	"secret_hash",
 	"secret_suffix",
 	"created_by",
-	"last_used_at",
 	"revoked_at",
 }
 
@@ -438,11 +428,6 @@ func (m *ProjectAPIKey) LormBeforeInsert(now lorm.HookTime) lorm.InsertPlan {
 	plan.Values = append(plan.Values, m.SecretHash)
 	plan.Values = append(plan.Values, m.SecretSuffix)
 	plan.Values = append(plan.Values, m.CreatedBy)
-	if m.LastUsedAt == nil {
-		plan.Values = append(plan.Values, nil)
-	} else {
-		plan.Values = append(plan.Values, m.LastUsedAt)
-	}
 	if m.RevokedAt == nil {
 		plan.Values = append(plan.Values, nil)
 	} else {
@@ -465,7 +450,7 @@ func (m *ProjectAPIKey) LormAfterInsert(result lorm.InsertResult) error {
 
 func (m *ProjectAPIKey) LormBeforeUpdate(now lorm.HookTime) (lorm.UpdatePlan, error) {
 	plan := lorm.UpdatePlan{
-		Set:       make([]lorm.ColumnValue, 0, 11),
+		Set:       make([]lorm.ColumnValue, 0, 10),
 		Where:     make([]lorm.ColumnValue, 0),
 		Increment: make([]string, 0, 1),
 	}
@@ -502,17 +487,6 @@ func (m *ProjectAPIKey) LormBeforeUpdate(now lorm.HookTime) (lorm.UpdatePlan, er
 		Column: "created_by",
 		Value:  m.CreatedBy,
 	})
-	if m.LastUsedAt == nil {
-		plan.Set = append(plan.Set, lorm.ColumnValue{
-			Column: "last_used_at",
-			Value:  nil,
-		})
-	} else {
-		plan.Set = append(plan.Set, lorm.ColumnValue{
-			Column: "last_used_at",
-			Value:  m.LastUsedAt,
-		})
-	}
 	if m.RevokedAt == nil {
 		plan.Set = append(plan.Set, lorm.ColumnValue{
 			Column: "revoked_at",
@@ -619,12 +593,6 @@ func (f *lormFields_ProjectAPIKey) CreatedBy() string {
 	}
 	return f.alias + ".created_by"
 }
-func (f *lormFields_ProjectAPIKey) LastUsedAt() string {
-	if f.alias == "" {
-		return "last_used_at"
-	}
-	return f.alias + ".last_used_at"
-}
 func (f *lormFields_ProjectAPIKey) RevokedAt() string {
 	if f.alias == "" {
 		return "revoked_at"
@@ -643,7 +611,6 @@ func (f *lormFields_ProjectAPIKey) All() []string {
 		f.SecretHash(),
 		f.SecretSuffix(),
 		f.CreatedBy(),
-		f.LastUsedAt(),
 		f.RevokedAt(),
 	}
 }
@@ -2136,7 +2103,7 @@ func (f *lormFields_Snapshot) All() []string {
 	}
 }
 
-const _lorm_file_configuration_bbc90acc_raw = "{\"Path\":\"configuration.go\",\"LormImportAlias\":\"lorm\",\"Package\":\"model\",\"Imports\":[{\"Path\":\"\\\"time\\\"\",\"Alias\":\"\"},{\"Path\":\"\\\"github.com/yvvlee/lorm\\\"\",\"Alias\":\"\"},{\"Path\":\"\\\"github.com/yvvlee/kirby/server/proto/common\\\"\",\"Alias\":\"\"}],\"Structs\":[{\"Name\":\"Project\",\"TableName\":\"projects\",\"Fields\":[{\"Name\":\"ID\",\"FullName\":\"Meta.ID\",\"DBField\":\"id\",\"Type\":\"int64\",\"Flag\":3},{\"Name\":\"CreatedBy\",\"FullName\":\"Meta.CreatedBy\",\"DBField\":\"created_by\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"UpdatedBy\",\"FullName\":\"Meta.UpdatedBy\",\"DBField\":\"updated_by\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"CreatedAt\",\"FullName\":\"Meta.CreatedAt\",\"DBField\":\"created_at\",\"Type\":\"time.Time\",\"Flag\":8},{\"Name\":\"UpdatedAt\",\"FullName\":\"Meta.UpdatedAt\",\"DBField\":\"updated_at\",\"Type\":\"time.Time\",\"Flag\":16},{\"Name\":\"Version\",\"FullName\":\"Meta.Version\",\"DBField\":\"version\",\"Type\":\"int64\",\"Flag\":32},{\"Name\":\"Key\",\"FullName\":\"Key\",\"DBField\":\"key\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"Name\",\"FullName\":\"Name\",\"DBField\":\"name\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"Description\",\"FullName\":\"Description\",\"DBField\":\"description\",\"Type\":\"string\",\"Flag\":0}],\"PrimaryKeys\":[\"id\"]},{\"Name\":\"ProjectAPIKey\",\"TableName\":\"project_api_keys\",\"Fields\":[{\"Name\":\"ID\",\"FullName\":\"RecordMeta.ID\",\"DBField\":\"id\",\"Type\":\"int64\",\"Flag\":3},{\"Name\":\"CreatedAt\",\"FullName\":\"RecordMeta.CreatedAt\",\"DBField\":\"created_at\",\"Type\":\"time.Time\",\"Flag\":8},{\"Name\":\"UpdatedAt\",\"FullName\":\"RecordMeta.UpdatedAt\",\"DBField\":\"updated_at\",\"Type\":\"time.Time\",\"Flag\":16},{\"Name\":\"EnvironmentID\",\"FullName\":\"EnvironmentID\",\"DBField\":\"environment_id\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"ProjectID\",\"FullName\":\"ProjectID\",\"DBField\":\"project_id\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"Name\",\"FullName\":\"Name\",\"DBField\":\"name\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"SecretHash\",\"FullName\":\"SecretHash\",\"DBField\":\"secret_hash\",\"Type\":\"[]byte\",\"Flag\":0},{\"Name\":\"SecretSuffix\",\"FullName\":\"SecretSuffix\",\"DBField\":\"secret_suffix\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"CreatedBy\",\"FullName\":\"CreatedBy\",\"DBField\":\"created_by\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"LastUsedAt\",\"FullName\":\"LastUsedAt\",\"DBField\":\"last_used_at\",\"Type\":\"*time.Time\",\"Flag\":0},{\"Name\":\"RevokedAt\",\"FullName\":\"RevokedAt\",\"DBField\":\"revoked_at\",\"Type\":\"*time.Time\",\"Flag\":0}],\"PrimaryKeys\":[\"id\"]},{\"Name\":\"Config\",\"TableName\":\"configs\",\"Fields\":[{\"Name\":\"ID\",\"FullName\":\"Meta.ID\",\"DBField\":\"id\",\"Type\":\"int64\",\"Flag\":3},{\"Name\":\"CreatedBy\",\"FullName\":\"Meta.CreatedBy\",\"DBField\":\"created_by\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"UpdatedBy\",\"FullName\":\"Meta.UpdatedBy\",\"DBField\":\"updated_by\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"CreatedAt\",\"FullName\":\"Meta.CreatedAt\",\"DBField\":\"created_at\",\"Type\":\"time.Time\",\"Flag\":8},{\"Name\":\"UpdatedAt\",\"FullName\":\"Meta.UpdatedAt\",\"DBField\":\"updated_at\",\"Type\":\"time.Time\",\"Flag\":16},{\"Name\":\"Version\",\"FullName\":\"Meta.Version\",\"DBField\":\"version\",\"Type\":\"int64\",\"Flag\":32},{\"Name\":\"EnvironmentID\",\"FullName\":\"EnvironmentID\",\"DBField\":\"environment_id\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"ProjectID\",\"FullName\":\"ProjectID\",\"DBField\":\"project_id\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"Key\",\"FullName\":\"Key\",\"DBField\":\"key\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"Description\",\"FullName\":\"Description\",\"DBField\":\"description\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"IsArray\",\"FullName\":\"IsArray\",\"DBField\":\"is_array\",\"Type\":\"bool\",\"Flag\":0},{\"Name\":\"Type\",\"FullName\":\"Type\",\"DBField\":\"type_json\",\"Type\":\"*common.Field_Type\",\"Flag\":4},{\"Name\":\"Value\",\"FullName\":\"Value\",\"DBField\":\"value\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"RuntimeVersion\",\"FullName\":\"RuntimeVersion\",\"DBField\":\"runtime_version\",\"Type\":\"int64\",\"Flag\":0}],\"PrimaryKeys\":[\"id\"]},{\"Name\":\"Structure\",\"TableName\":\"structures\",\"Fields\":[{\"Name\":\"ID\",\"FullName\":\"Meta.ID\",\"DBField\":\"id\",\"Type\":\"int64\",\"Flag\":3},{\"Name\":\"CreatedBy\",\"FullName\":\"Meta.CreatedBy\",\"DBField\":\"created_by\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"UpdatedBy\",\"FullName\":\"Meta.UpdatedBy\",\"DBField\":\"updated_by\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"CreatedAt\",\"FullName\":\"Meta.CreatedAt\",\"DBField\":\"created_at\",\"Type\":\"time.Time\",\"Flag\":8},{\"Name\":\"UpdatedAt\",\"FullName\":\"Meta.UpdatedAt\",\"DBField\":\"updated_at\",\"Type\":\"time.Time\",\"Flag\":16},{\"Name\":\"Version\",\"FullName\":\"Meta.Version\",\"DBField\":\"version\",\"Type\":\"int64\",\"Flag\":32},{\"Name\":\"ConfigID\",\"FullName\":\"ConfigID\",\"DBField\":\"config_id\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"Key\",\"FullName\":\"Key\",\"DBField\":\"key\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"Name\",\"FullName\":\"Name\",\"DBField\":\"name\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"Description\",\"FullName\":\"Description\",\"DBField\":\"description\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"Fields\",\"FullName\":\"Fields\",\"DBField\":\"fields_json\",\"Type\":\"[]*common.Field\",\"Flag\":4}],\"PrimaryKeys\":[\"id\"]},{\"Name\":\"ConfigEnum\",\"TableName\":\"config_enums\",\"Fields\":[{\"Name\":\"ID\",\"FullName\":\"Meta.ID\",\"DBField\":\"id\",\"Type\":\"int64\",\"Flag\":3},{\"Name\":\"CreatedBy\",\"FullName\":\"Meta.CreatedBy\",\"DBField\":\"created_by\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"UpdatedBy\",\"FullName\":\"Meta.UpdatedBy\",\"DBField\":\"updated_by\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"CreatedAt\",\"FullName\":\"Meta.CreatedAt\",\"DBField\":\"created_at\",\"Type\":\"time.Time\",\"Flag\":8},{\"Name\":\"UpdatedAt\",\"FullName\":\"Meta.UpdatedAt\",\"DBField\":\"updated_at\",\"Type\":\"time.Time\",\"Flag\":16},{\"Name\":\"Version\",\"FullName\":\"Meta.Version\",\"DBField\":\"version\",\"Type\":\"int64\",\"Flag\":32},{\"Name\":\"ConfigID\",\"FullName\":\"ConfigID\",\"DBField\":\"config_id\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"Key\",\"FullName\":\"Key\",\"DBField\":\"key\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"Name\",\"FullName\":\"Name\",\"DBField\":\"name\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"Description\",\"FullName\":\"Description\",\"DBField\":\"description\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"Values\",\"FullName\":\"Values\",\"DBField\":\"values_json\",\"Type\":\"[]*common.SelectOption\",\"Flag\":4}],\"PrimaryKeys\":[\"id\"]},{\"Name\":\"Snapshot\",\"TableName\":\"snapshots\",\"Fields\":[{\"Name\":\"ID\",\"FullName\":\"Meta.ID\",\"DBField\":\"id\",\"Type\":\"int64\",\"Flag\":3},{\"Name\":\"CreatedBy\",\"FullName\":\"Meta.CreatedBy\",\"DBField\":\"created_by\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"UpdatedBy\",\"FullName\":\"Meta.UpdatedBy\",\"DBField\":\"updated_by\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"CreatedAt\",\"FullName\":\"Meta.CreatedAt\",\"DBField\":\"created_at\",\"Type\":\"time.Time\",\"Flag\":8},{\"Name\":\"UpdatedAt\",\"FullName\":\"Meta.UpdatedAt\",\"DBField\":\"updated_at\",\"Type\":\"time.Time\",\"Flag\":16},{\"Name\":\"Version\",\"FullName\":\"Meta.Version\",\"DBField\":\"version\",\"Type\":\"int64\",\"Flag\":32},{\"Name\":\"ProjectID\",\"FullName\":\"ProjectID\",\"DBField\":\"project_id\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"ConfigID\",\"FullName\":\"ConfigID\",\"DBField\":\"config_id\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"ConfigKey\",\"FullName\":\"ConfigKey\",\"DBField\":\"config_key\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"Description\",\"FullName\":\"Description\",\"DBField\":\"description\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"Content\",\"FullName\":\"Content\",\"DBField\":\"content\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"Status\",\"FullName\":\"Status\",\"DBField\":\"status\",\"Type\":\"common.Snapshot_Status\",\"Flag\":0},{\"Name\":\"Tags\",\"FullName\":\"Tags\",\"DBField\":\"tags_json\",\"Type\":\"[]common.Snapshot_Tag\",\"Flag\":4},{\"Name\":\"IsUsing\",\"FullName\":\"IsUsing\",\"DBField\":\"is_using\",\"Type\":\"bool\",\"Flag\":0},{\"Name\":\"PublishedAt\",\"FullName\":\"PublishedAt\",\"DBField\":\"published_at\",\"Type\":\"*time.Time\",\"Flag\":0},{\"Name\":\"PublishedBy\",\"FullName\":\"PublishedBy\",\"DBField\":\"published_by\",\"Type\":\"*int64\",\"Flag\":0}],\"PrimaryKeys\":[\"id\"]}]}"
+const _lorm_file_configuration_bbc90acc_raw = "{\"Path\":\"configuration.go\",\"LormImportAlias\":\"lorm\",\"Package\":\"model\",\"Imports\":[{\"Path\":\"\\\"time\\\"\",\"Alias\":\"\"},{\"Path\":\"\\\"github.com/yvvlee/lorm\\\"\",\"Alias\":\"\"},{\"Path\":\"\\\"github.com/yvvlee/kirby/server/proto/common\\\"\",\"Alias\":\"\"}],\"Structs\":[{\"Name\":\"Project\",\"TableName\":\"projects\",\"Fields\":[{\"Name\":\"ID\",\"FullName\":\"Meta.ID\",\"DBField\":\"id\",\"Type\":\"int64\",\"Flag\":3},{\"Name\":\"CreatedBy\",\"FullName\":\"Meta.CreatedBy\",\"DBField\":\"created_by\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"UpdatedBy\",\"FullName\":\"Meta.UpdatedBy\",\"DBField\":\"updated_by\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"CreatedAt\",\"FullName\":\"Meta.CreatedAt\",\"DBField\":\"created_at\",\"Type\":\"time.Time\",\"Flag\":8},{\"Name\":\"UpdatedAt\",\"FullName\":\"Meta.UpdatedAt\",\"DBField\":\"updated_at\",\"Type\":\"time.Time\",\"Flag\":16},{\"Name\":\"Version\",\"FullName\":\"Meta.Version\",\"DBField\":\"version\",\"Type\":\"int64\",\"Flag\":32},{\"Name\":\"Key\",\"FullName\":\"Key\",\"DBField\":\"key\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"Name\",\"FullName\":\"Name\",\"DBField\":\"name\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"Description\",\"FullName\":\"Description\",\"DBField\":\"description\",\"Type\":\"string\",\"Flag\":0}],\"PrimaryKeys\":[\"id\"]},{\"Name\":\"ProjectAPIKey\",\"TableName\":\"project_api_keys\",\"Fields\":[{\"Name\":\"ID\",\"FullName\":\"RecordMeta.ID\",\"DBField\":\"id\",\"Type\":\"int64\",\"Flag\":3},{\"Name\":\"CreatedAt\",\"FullName\":\"RecordMeta.CreatedAt\",\"DBField\":\"created_at\",\"Type\":\"time.Time\",\"Flag\":8},{\"Name\":\"UpdatedAt\",\"FullName\":\"RecordMeta.UpdatedAt\",\"DBField\":\"updated_at\",\"Type\":\"time.Time\",\"Flag\":16},{\"Name\":\"EnvironmentID\",\"FullName\":\"EnvironmentID\",\"DBField\":\"environment_id\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"ProjectID\",\"FullName\":\"ProjectID\",\"DBField\":\"project_id\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"Name\",\"FullName\":\"Name\",\"DBField\":\"name\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"SecretHash\",\"FullName\":\"SecretHash\",\"DBField\":\"secret_hash\",\"Type\":\"[]byte\",\"Flag\":0},{\"Name\":\"SecretSuffix\",\"FullName\":\"SecretSuffix\",\"DBField\":\"secret_suffix\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"CreatedBy\",\"FullName\":\"CreatedBy\",\"DBField\":\"created_by\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"RevokedAt\",\"FullName\":\"RevokedAt\",\"DBField\":\"revoked_at\",\"Type\":\"*time.Time\",\"Flag\":0}],\"PrimaryKeys\":[\"id\"]},{\"Name\":\"Config\",\"TableName\":\"configs\",\"Fields\":[{\"Name\":\"ID\",\"FullName\":\"Meta.ID\",\"DBField\":\"id\",\"Type\":\"int64\",\"Flag\":3},{\"Name\":\"CreatedBy\",\"FullName\":\"Meta.CreatedBy\",\"DBField\":\"created_by\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"UpdatedBy\",\"FullName\":\"Meta.UpdatedBy\",\"DBField\":\"updated_by\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"CreatedAt\",\"FullName\":\"Meta.CreatedAt\",\"DBField\":\"created_at\",\"Type\":\"time.Time\",\"Flag\":8},{\"Name\":\"UpdatedAt\",\"FullName\":\"Meta.UpdatedAt\",\"DBField\":\"updated_at\",\"Type\":\"time.Time\",\"Flag\":16},{\"Name\":\"Version\",\"FullName\":\"Meta.Version\",\"DBField\":\"version\",\"Type\":\"int64\",\"Flag\":32},{\"Name\":\"EnvironmentID\",\"FullName\":\"EnvironmentID\",\"DBField\":\"environment_id\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"ProjectID\",\"FullName\":\"ProjectID\",\"DBField\":\"project_id\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"Key\",\"FullName\":\"Key\",\"DBField\":\"key\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"Description\",\"FullName\":\"Description\",\"DBField\":\"description\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"IsArray\",\"FullName\":\"IsArray\",\"DBField\":\"is_array\",\"Type\":\"bool\",\"Flag\":0},{\"Name\":\"Type\",\"FullName\":\"Type\",\"DBField\":\"type_json\",\"Type\":\"*common.Field_Type\",\"Flag\":4},{\"Name\":\"Value\",\"FullName\":\"Value\",\"DBField\":\"value\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"RuntimeVersion\",\"FullName\":\"RuntimeVersion\",\"DBField\":\"runtime_version\",\"Type\":\"int64\",\"Flag\":0}],\"PrimaryKeys\":[\"id\"]},{\"Name\":\"Structure\",\"TableName\":\"structures\",\"Fields\":[{\"Name\":\"ID\",\"FullName\":\"Meta.ID\",\"DBField\":\"id\",\"Type\":\"int64\",\"Flag\":3},{\"Name\":\"CreatedBy\",\"FullName\":\"Meta.CreatedBy\",\"DBField\":\"created_by\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"UpdatedBy\",\"FullName\":\"Meta.UpdatedBy\",\"DBField\":\"updated_by\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"CreatedAt\",\"FullName\":\"Meta.CreatedAt\",\"DBField\":\"created_at\",\"Type\":\"time.Time\",\"Flag\":8},{\"Name\":\"UpdatedAt\",\"FullName\":\"Meta.UpdatedAt\",\"DBField\":\"updated_at\",\"Type\":\"time.Time\",\"Flag\":16},{\"Name\":\"Version\",\"FullName\":\"Meta.Version\",\"DBField\":\"version\",\"Type\":\"int64\",\"Flag\":32},{\"Name\":\"ConfigID\",\"FullName\":\"ConfigID\",\"DBField\":\"config_id\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"Key\",\"FullName\":\"Key\",\"DBField\":\"key\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"Name\",\"FullName\":\"Name\",\"DBField\":\"name\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"Description\",\"FullName\":\"Description\",\"DBField\":\"description\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"Fields\",\"FullName\":\"Fields\",\"DBField\":\"fields_json\",\"Type\":\"[]*common.Field\",\"Flag\":4}],\"PrimaryKeys\":[\"id\"]},{\"Name\":\"ConfigEnum\",\"TableName\":\"config_enums\",\"Fields\":[{\"Name\":\"ID\",\"FullName\":\"Meta.ID\",\"DBField\":\"id\",\"Type\":\"int64\",\"Flag\":3},{\"Name\":\"CreatedBy\",\"FullName\":\"Meta.CreatedBy\",\"DBField\":\"created_by\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"UpdatedBy\",\"FullName\":\"Meta.UpdatedBy\",\"DBField\":\"updated_by\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"CreatedAt\",\"FullName\":\"Meta.CreatedAt\",\"DBField\":\"created_at\",\"Type\":\"time.Time\",\"Flag\":8},{\"Name\":\"UpdatedAt\",\"FullName\":\"Meta.UpdatedAt\",\"DBField\":\"updated_at\",\"Type\":\"time.Time\",\"Flag\":16},{\"Name\":\"Version\",\"FullName\":\"Meta.Version\",\"DBField\":\"version\",\"Type\":\"int64\",\"Flag\":32},{\"Name\":\"ConfigID\",\"FullName\":\"ConfigID\",\"DBField\":\"config_id\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"Key\",\"FullName\":\"Key\",\"DBField\":\"key\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"Name\",\"FullName\":\"Name\",\"DBField\":\"name\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"Description\",\"FullName\":\"Description\",\"DBField\":\"description\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"Values\",\"FullName\":\"Values\",\"DBField\":\"values_json\",\"Type\":\"[]*common.SelectOption\",\"Flag\":4}],\"PrimaryKeys\":[\"id\"]},{\"Name\":\"Snapshot\",\"TableName\":\"snapshots\",\"Fields\":[{\"Name\":\"ID\",\"FullName\":\"Meta.ID\",\"DBField\":\"id\",\"Type\":\"int64\",\"Flag\":3},{\"Name\":\"CreatedBy\",\"FullName\":\"Meta.CreatedBy\",\"DBField\":\"created_by\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"UpdatedBy\",\"FullName\":\"Meta.UpdatedBy\",\"DBField\":\"updated_by\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"CreatedAt\",\"FullName\":\"Meta.CreatedAt\",\"DBField\":\"created_at\",\"Type\":\"time.Time\",\"Flag\":8},{\"Name\":\"UpdatedAt\",\"FullName\":\"Meta.UpdatedAt\",\"DBField\":\"updated_at\",\"Type\":\"time.Time\",\"Flag\":16},{\"Name\":\"Version\",\"FullName\":\"Meta.Version\",\"DBField\":\"version\",\"Type\":\"int64\",\"Flag\":32},{\"Name\":\"ProjectID\",\"FullName\":\"ProjectID\",\"DBField\":\"project_id\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"ConfigID\",\"FullName\":\"ConfigID\",\"DBField\":\"config_id\",\"Type\":\"int64\",\"Flag\":0},{\"Name\":\"ConfigKey\",\"FullName\":\"ConfigKey\",\"DBField\":\"config_key\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"Description\",\"FullName\":\"Description\",\"DBField\":\"description\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"Content\",\"FullName\":\"Content\",\"DBField\":\"content\",\"Type\":\"string\",\"Flag\":0},{\"Name\":\"Status\",\"FullName\":\"Status\",\"DBField\":\"status\",\"Type\":\"common.Snapshot_Status\",\"Flag\":0},{\"Name\":\"Tags\",\"FullName\":\"Tags\",\"DBField\":\"tags_json\",\"Type\":\"[]common.Snapshot_Tag\",\"Flag\":4},{\"Name\":\"IsUsing\",\"FullName\":\"IsUsing\",\"DBField\":\"is_using\",\"Type\":\"bool\",\"Flag\":0},{\"Name\":\"PublishedAt\",\"FullName\":\"PublishedAt\",\"DBField\":\"published_at\",\"Type\":\"*time.Time\",\"Flag\":0},{\"Name\":\"PublishedBy\",\"FullName\":\"PublishedBy\",\"DBField\":\"published_by\",\"Type\":\"*int64\",\"Flag\":0}],\"PrimaryKeys\":[\"id\"]}]}"
 
 var _lorm_file_configuration_bbc90acc_model_descriptor_map = func() map[string]*lorm.ModelDescriptor {
 	var file lorm.FileDescriptor

@@ -13,14 +13,20 @@ plugins:
       - UseProtoNames=true
       - EmitUnpopulated=true
       - DiscardUnknown=true
+    exclude_types:
+      - kirby.conf
   - local: [go, tool, protoc-gen-go-http]
     out: .
     opt: module=github.com/yvvlee/kirby/server
+    exclude_types:
+      - kirby.conf
   - local: [go, tool, protoc-gen-validate]
     out: .
     opt:
       - module=github.com/yvvlee/kirby/server
       - lang=go
+    exclude_types:
+      - kirby.conf
   - local: [go, tool, protoc-gen-go-grpc]
     out: .
     opt: module=github.com/yvvlee/kirby/server

@@ -105,9 +105,9 @@ func loadInstallationSecrets(t *testing.T, ctx context.Context, driver, dsn stri
 func verifyInstallationCredentials(t *testing.T, first, second *model.ApplicationSecrets) {
 	t.Helper()
 	cfg := &conf.Config{
-		JWT: conf.JWTConfig{
+		Jwt: &conf.JWTConfig{
 			Issuer:    "kirby-integration",
-			AccessTTL: 15 * 60 * 1000,
+			AccessTtl: 15 * 60 * 1000,
 		},
 	}
 	issuer, err := auth.ProvideJWTManager(cfg, first)
