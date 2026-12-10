@@ -13,6 +13,7 @@ import (
 	"github.com/yvvlee/kirby/server/internal/httputil"
 	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/logic"
+	"github.com/yvvlee/kirby/server/internal/middleware"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
 	"github.com/yvvlee/kirby/server/internal/server"
@@ -28,6 +29,7 @@ func wireServer(ctx context.Context, webRoot string, version server.ApplicationV
 		permission.ProviderSet,
 		repository.ProviderSet,
 		logic.ProviderSet,
+		middleware.ProviderSet,
 		service.ProviderSet,
 		server.ProviderSet,
 		server.NewWebHandler,

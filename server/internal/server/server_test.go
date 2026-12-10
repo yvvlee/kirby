@@ -16,6 +16,7 @@ import (
 	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/infra/mock_infra"
 	"github.com/yvvlee/kirby/server/internal/logic"
+	"github.com/yvvlee/kirby/server/internal/middleware"
 	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/repository/mock_repository"
 	"github.com/yvvlee/kirby/server/internal/service"
@@ -186,12 +187,11 @@ func TestInitialAdministratorCreationUsesAuthenticationRateLimit(t *testing.T) {
 	}
 	logger, err := infra.NewLoggerWithWriter(io.Discard, &conf.LogConfig{Level: "info"})
 	require.NoError(t, err)
-	server, err := NewHTTPServer(&Dependencies{
-		Config:      cfg,
-		Logger:      logger,
-		RateLimiter: newExhaustedSetupRateLimiterFixture(t, &exhaustedSetupRateLimiterFixture{}),
+	server := NewHTTPServer(&Dependencies{
+		Config:   cfg,
+		Logger:   logger,
+		Selector: middleware.NewSelector(cfg, newExhaustedSetupRateLimiterFixture(t, &exhaustedSetupRateLimiterFixture{}), nil, nil, nil),
 	}, nil, nil)
-	require.NoError(t, err)
 	request := httptest.NewRequest(http.MethodPost, "https://kirby.example.com/api/setup/admin", strings.NewReader(`{"username":"owner","nickname":"Owner","email":"owner@example.com","password":"initial-password"}`))
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Origin", "https://kirby.example.com")
@@ -218,13 +218,12 @@ func TestSetupHTTPIsPublicAndClosesAfterInitialAdministrator(t *testing.T) {
 	limiter := cachetest.NewRateLimiter(t)
 	setupLogic := logic.NewSetupLogic(newServerSetupRepositoryFixture(t, &serverSetupRepositoryFixture{}), password.NewDefault(), newServerTransactionsFixture(t, &serverTransactionsFixture{}), newServerSetupUsersFixture(t, &serverSetupUsersFixture{}))
 	setupService := service.NewSetupService(setupLogic)
-	server, err := NewHTTPServer(&Dependencies{
-		Config:      cfg,
-		Logger:      logger,
-		RateLimiter: limiter,
-		Setup:       setupService,
+	server := NewHTTPServer(&Dependencies{
+		Config:   cfg,
+		Logger:   logger,
+		Selector: middleware.NewSelector(cfg, limiter, nil, nil, nil),
+		Setup:    setupService,
 	}, nil, nil)
-	require.NoError(t, err)
 
 	status := httptest.NewRecorder()
 	server.ServeHTTP(status, httptest.NewRequest(http.MethodGet, "https://kirby.example.com/api/setup/status", nil))

@@ -1,52 +1,34 @@
 package server
 
 import (
-	"context"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	kratoserrors "github.com/go-kratos/kratos/v3/errors"
 	"github.com/go-kratos/kratos/v3/middleware/recovery"
-	"github.com/go-kratos/kratos/v3/middleware/selector"
 	kratoshttp "github.com/go-kratos/kratos/v3/transport/http"
 
 	"github.com/yvvlee/kirby/server/api/admin"
 	"github.com/yvvlee/kirby/server/api/runtime"
 	"github.com/yvvlee/kirby/server/internal/health"
-	"github.com/yvvlee/kirby/server/internal/httputil"
-	adminmiddleware "github.com/yvvlee/kirby/server/internal/middleware"
+	"github.com/yvvlee/kirby/server/internal/middleware"
 	"github.com/yvvlee/kirby/server/proto/errs"
 )
 
 // NewHTTPServer registers management, setup, runtime, health, and web routes.
-func NewHTTPServer(deps *Dependencies, webHandler http.Handler, probe *health.Probe) (*kratoshttp.Server, error) {
-	clientIPs := deps.ClientIPs
-	if clientIPs == nil {
-		var err error
-		clientIPs, err = httputil.NewClientIPResolver(deps.Config.GetSecurity().GetTrustedProxies())
-		if err != nil {
-			return nil, err
-		}
-	}
-	limits := deps.Config.GetRateLimit().WithDefaults()
-	adminAuth := adminmiddleware.AdminAuth(deps.Tokens, deps.Users)
-	adminRate := adminmiddleware.RateLimit(deps.RateLimiter, "admin", rateLimitQuota(limits.GetAdmin()), adminmiddleware.AuthorizationIdentityWithResolver(clientIPs))
-	authRate := adminmiddleware.RateLimit(deps.RateLimiter, "auth", rateLimitQuota(limits.GetAuth()), adminmiddleware.ClientIdentityWithResolver(clientIPs))
-	runtimeRate := adminmiddleware.RateLimit(deps.RateLimiter, "runtime", rateLimitQuota(limits.GetRuntime()), adminmiddleware.RuntimeIdentityWithResolver(clientIPs))
-
-	adminSelector := selector.Server(adminRate, adminAuth).Match(func(_ context.Context, operation string) bool {
-		return strings.HasPrefix(operation, "/kirby.admin.v1.") && !publicManagementOperation(operation)
-	}).Build()
-	authSelector := selector.Server(authRate).Path(admin.OperationAuthServiceRegister, admin.OperationAuthServiceLogin, admin.OperationAuthServiceRefresh, admin.OperationSetupServiceCreateInitialAdmin).Build()
-	runtimeHTTPSelector := selector.Server(runtimeRate, adminmiddleware.HTTPAPIKey).Path(runtime.OperationApiConfig).Build()
-
+func NewHTTPServer(deps *Dependencies, webHandler http.Handler, probe *health.Probe) *kratoshttp.Server {
 	httpServer := kratoshttp.NewServer(
 		kratoshttp.Address(":"+strconv.Itoa(int(deps.Config.GetHttp().GetPort()))),
 		kratoshttp.Timeout(time.Duration(deps.Config.GetHttp().GetTimeout())*time.Millisecond),
 		kratoshttp.Filter(HTTPBoundary(deps.Logger, deps.Config.GetObjectStorage().GetS3()), APIPrefix()),
-		kratoshttp.Middleware(recovery.Recovery(), adminmiddleware.ValidateRequest(), authSelector, adminSelector, runtimeHTTPSelector),
+		kratoshttp.Middleware(
+			recovery.Recovery(),
+			middleware.ValidateRequest(),
+			deps.Selector.Auth(),
+			deps.Selector.Admin(),
+			deps.Selector.RuntimeHTTP(),
+		),
 		kratoshttp.NotFoundHandler(http.HandlerFunc(notFoundHandler)),
 		kratoshttp.MethodNotAllowedHandler(http.HandlerFunc(methodNotAllowedHandler)),
 	)
@@ -54,7 +36,7 @@ func NewHTTPServer(deps *Dependencies, webHandler http.Handler, probe *health.Pr
 	health.Register(httpServer, probe)
 	registerWebRoutes(httpServer, webHandler)
 
-	return httpServer, nil
+	return httpServer
 }
 
 func notFoundHandler(writer http.ResponseWriter, request *http.Request) {
@@ -64,22 +46,6 @@ func notFoundHandler(writer http.ResponseWriter, request *http.Request) {
 func methodNotAllowedHandler(writer http.ResponseWriter, request *http.Request) {
 	err := kratoserrors.New(http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "method not allowed")
 	kratoshttp.DefaultErrorEncoder(writer, request, err)
-}
-
-func publicManagementOperation(operation string) bool {
-	switch operation {
-	case admin.OperationSystemSettingsServiceGetRegistrationStatus,
-		admin.OperationProjectInvitationServiceGetProjectInvitation,
-		admin.OperationAuthServiceLogin,
-		admin.OperationAuthServiceRegister,
-		admin.OperationAuthServiceRefresh,
-		admin.OperationAuthServiceLogout,
-		admin.OperationSetupServiceGetSetupStatus,
-		admin.OperationSetupServiceCreateInitialAdmin:
-		return true
-	default:
-		return false
-	}
 }
 
 func registerHTTP(server *kratoshttp.Server, deps *Dependencies) {

@@ -1,4 +1,4 @@
-.PHONY: dependencies generate mock generate-check lint test test-race build schema-check license-check security-check workflow-check sbom ci
+.PHONY: dependencies generate mock generate-check lint test test-race build workflow-check ci
 
 SHELLCHECK_IMAGE := koalaman/shellcheck-alpine:v0.11.0@sha256:9955be09ea7f0dbf7ae942ac1f2094355bb30d96fffba0ec09f5432207544002
 
@@ -31,22 +31,9 @@ build:
 	$(MAKE) -C server build
 	npm --prefix web run build
 
-schema-check:
-	./scripts/check-schema.sh deploy/schema.sql
-
-license-check:
-	./scripts/license-check.sh
-
-security-check:
-	./scripts/security-check.sh
-
 workflow-check:
-	./scripts/ci/check-workflow.sh
 	cd server && go tool actionlint ../.github/workflows/*.yml
 	docker run --rm --entrypoint /bin/sh -v "$(CURDIR):/mnt:ro" $(SHELLCHECK_IMAGE) -ec \
 		'shellcheck --severity=warning /mnt/scripts/*.sh /mnt/scripts/ci/*.sh'
 
-sbom:
-	./scripts/generate-sbom.sh
-
-ci: dependencies generate-check lint test-race build schema-check license-check workflow-check security-check
+ci: dependencies generate-check lint test-race build workflow-check

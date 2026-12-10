@@ -14,6 +14,7 @@ import (
 	"github.com/yvvlee/kirby/server/internal/httputil"
 	"github.com/yvvlee/kirby/server/internal/infra"
 	"github.com/yvvlee/kirby/server/internal/logic"
+	"github.com/yvvlee/kirby/server/internal/middleware"
 	"github.com/yvvlee/kirby/server/internal/permission"
 	"github.com/yvvlee/kirby/server/internal/repository"
 	"github.com/yvvlee/kirby/server/internal/server"
@@ -72,6 +73,7 @@ func wireServer(ctx context.Context, webRoot string, version server.ApplicationV
 		return nil, nil, err
 	}
 	userRepositoryImpl := repository.NewUserRepository(db)
+	selector := middleware.NewSelector(config, redisRateLimiter, clientIPResolver, manager, userRepositoryImpl)
 	projectRepositoryImpl := repository.NewProjectRepository(db)
 	projectAPIKeyRepositoryImpl := repository.NewProjectAPIKeyRepository(db)
 	apikeyManager, err := auth.ProvideCredentialManager(applicationSecrets)
@@ -167,10 +169,7 @@ func wireServer(ctx context.Context, webRoot string, version server.ApplicationV
 	dependencies := &server.Dependencies{
 		Config:                 config,
 		Logger:                 logger,
-		RateLimiter:            redisRateLimiter,
-		ClientIPs:              clientIPResolver,
-		Tokens:                 manager,
-		Users:                  userRepositoryImpl,
+		Selector:               selector,
 		APIKeys:                apiKeyService,
 		Assets:                 assetService,
 		Auth:                   authService,
@@ -197,14 +196,7 @@ func wireServer(ctx context.Context, webRoot string, version server.ApplicationV
 		cleanup()
 		return nil, nil, err
 	}
-	app, err := server.NewApplication(ctx, dependencies, handler, version)
-	if err != nil {
-		cleanup4()
-		cleanup3()
-		cleanup2()
-		cleanup()
-		return nil, nil, err
-	}
+	app := server.NewApplication(ctx, dependencies, handler, version)
 	return app, func() {
 		cleanup4()
 		cleanup3()
