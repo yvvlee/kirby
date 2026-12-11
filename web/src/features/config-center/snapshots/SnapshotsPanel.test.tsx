@@ -194,7 +194,7 @@ describe('SnapshotsPanel', () => {
 
     const importDialog = await screen.findByRole('dialog', { name: '导入快照到目标环境' })
     await waitFor(() => expect(within(importDialog).getByLabelText('快照描述')).toHaveValue('Release v1'))
-    expect(within(importDialog).getByDisplayValue('环境 11 / 快照 101')).toBeInTheDocument()
+    expect(within(importDialog).getByDisplayValue('【Production】环境 / 【Release v1(id: 101)】')).toBeInTheDocument()
     expect(within(importDialog).getByText('冲突时报错并创建新配置')).toBeInTheDocument()
     expect(within(importDialog).getByText('发布版本')).toBeInTheDocument()
   })

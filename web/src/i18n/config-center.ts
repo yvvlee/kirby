@@ -239,7 +239,7 @@ export const configCenterMessages: Record<string, string> = {
   '导入快照到目标环境': 'Import snapshot to target environment',
   '导入': 'Import',
   '源快照': 'Source snapshot',
-  '环境 {{environmentId}} / 快照 {{snapshotId}}': 'Environment {{environmentId}} / Snapshot {{snapshotId}}',
+  '【{{environmentName}}】环境 / 【{{snapshotDescription}}(id: {{snapshotId}})】': '[{{environmentName}}] Environment / [{{snapshotDescription}} (id: {{snapshotId}})]',
   '目标环境': 'Target environment',
   '请选择目标环境': 'Select a target environment',
   '目标项目': 'Target project',
