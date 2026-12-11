@@ -18,7 +18,7 @@ const finalKey =
   'environments/11/projects/7/assets/223e4567-e89b-42d3-a456-426614174000.png'
 const ticket = {
   objectKey: uploadKey,
-  uploadUrl: 'https://objects.example.com/kirby',
+  uploadURL: 'https://objects.example.com/kirby',
   uploadMethod: 'POST',
   headers: {},
   formFields: {
@@ -78,7 +78,7 @@ describe('asset direct upload contract', () => {
       { signal: controller.signal },
     )
     expect(objectTransport.post).toHaveBeenCalledWith(
-      ticket.uploadUrl,
+      ticket.uploadURL,
       expect.any(FormData),
       expect.objectContaining({ headers: {}, withCredentials: false }),
     )
@@ -98,7 +98,7 @@ describe('asset direct upload contract', () => {
     managementClient.post.mockResolvedValueOnce({
       data: {
         ...ticket,
-        uploadUrl: '/kirby/',
+        uploadURL: '/kirby/',
       },
     })
     await expect(uploadAsset(11, 7, file())).rejects.toThrow('must be an HTTP URL')
@@ -130,10 +130,10 @@ describe('asset direct upload contract', () => {
 
   it('rejects non-HTTP upload and completion URLs', async () => {
     managementClient.post.mockResolvedValueOnce({
-      data: { ...ticket, uploadUrl: 'javascript:alert(1)' },
+      data: { ...ticket, uploadURL: 'javascript:alert(1)' },
     })
     await expect(uploadAsset(11, 7, file())).rejects.toThrow(
-      'asset uploadUrl must be an HTTP URL',
+      'asset uploadURL must be an HTTP URL',
     )
 
     managementClient.post

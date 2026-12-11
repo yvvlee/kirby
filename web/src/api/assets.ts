@@ -249,7 +249,7 @@ function requireTicket(
   }
   return {
     objectKey,
-    uploadURL: requireHttpUrl('asset uploadUrl', source.uploadUrl),
+    uploadURL: requireHttpUrl('asset uploadURL', source.uploadURL),
     uploadMethod,
     headers,
     formFields,
@@ -310,7 +310,7 @@ export async function uploadObject(
   options: AssetUploadOptions = {},
 ): Promise<void> {
   const asset = requireFile(file)
-  const uploadURL = requireHttpUrl('asset uploadUrl', ticket.uploadURL)
+  const uploadURL = requireHttpUrl('asset uploadURL', ticket.uploadURL)
   const headers = safeUploadHeaders(ticket.headers)
   const form = new FormData()
   Object.entries(safeUploadFields(ticket.formFields)).forEach(
