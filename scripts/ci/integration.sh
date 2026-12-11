@@ -53,7 +53,6 @@ jwt:
   access_ttl: 900000
   refresh_ttl: 604800000
 object_storage:
-  driver: s3
   s3:
     endpoint: "$s3_endpoint"
     region: "us-east-1"
@@ -61,6 +60,7 @@ object_storage:
     access_key: "$s3_access_key"
     secret_key: "$s3_secret_key"
     use_ssl: off
+    public_base_url: "http://$s3_endpoint/kirby"
 log:
   level: info
 EOF
