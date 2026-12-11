@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"runtime/debug"
 	"strings"
 	"time"
@@ -155,5 +156,13 @@ func contentSecurityPolicy(storage *conf.S3Config) string {
 		}
 		origin = scheme + storage.GetEndpoint()
 	}
-	return "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' " + origin + "; worker-src 'self' blob:; form-action 'self'"
+	imageOrigin := origin
+	if publicURL := storage.GetPublicBaseUrl(); publicURL != "" {
+		parsed, err := url.Parse(publicURL)
+		if err != nil {
+			panic("validated public base URL cannot be parsed")
+		}
+		imageOrigin = parsed.Scheme + "://" + parsed.Host
+	}
+	return "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: " + imageOrigin + "; font-src 'self' data:; connect-src 'self' " + origin + "; worker-src 'self' blob:; form-action 'self'"
 }

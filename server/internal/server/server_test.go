@@ -272,8 +272,10 @@ func TestContentSecurityPolicyAllowsOnlyConfiguredUploadOrigin(t *testing.T) {
 	policy := contentSecurityPolicy(&conf.S3Config{
 		Endpoint:       "minio:9000",
 		UploadEndpoint: "https://uploads.example.test",
+		PublicBaseUrl:  "https://cdn.example.test/kirby",
 	})
 	assert.Contains(t, policy, "connect-src 'self' https://uploads.example.test;")
+	assert.Contains(t, policy, "img-src 'self' data: blob: https://cdn.example.test;")
 	assert.NotContains(t, policy, "minio:9000")
 	policy = contentSecurityPolicy(&conf.S3Config{
 		Endpoint: "s3.example.test",
