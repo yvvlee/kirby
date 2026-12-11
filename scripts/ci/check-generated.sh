@@ -2,9 +2,9 @@
 set -eu
 
 repo_dir=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
-# Generated API code must never become a source dependency of a clean checkout.
-if [ -e "$repo_dir/.git" ] && git -C "$repo_dir" ls-files 'server/api/*.go' | grep -q .; then
-  echo "server/api Go output must not be tracked by Git" >&2
+# Generated Protobuf Go files must never become a tracked source dependency.
+if [ -e "$repo_dir/.git" ] && git -C "$repo_dir" ls-files 'server/api/*.go' 'server/proto/*.go' 'server/internal/conf/*.pb*.go' | grep -q .; then
+  echo "generated Protobuf Go output must not be tracked by Git" >&2
   exit 1
 fi
 
@@ -14,7 +14,8 @@ trap 'rm -rf "$work_dir"' EXIT INT TERM
 snapshot() {
   (
     cd "$repo_dir"
-    find server/api -type f -name '*.go'
+    find server/api server/proto -type f -name '*.go'
+    find server/internal/conf -type f -name '*.pb*.go'
     find server/internal -type f \( -name '*_gen.go' -o -name '*_gen_test.go' \)
     printf '%s\n' server/cmd/kirby/wire_gen.go
   ) | LC_ALL=C sort | while IFS= read -r path; do
@@ -22,7 +23,7 @@ snapshot() {
   done
 }
 
-# Generate from source first: API Go files are deliberately absent in a fresh checkout.
+# Generate from source first: Protobuf Go files are deliberately absent in a fresh checkout.
 (cd "$repo_dir/server" && make generate)
 # Compare consecutive generations to check determinism.
 snapshot > "$work_dir/before"

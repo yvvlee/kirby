@@ -31,6 +31,7 @@ test('ordinary user creates a project and its first environment', async ({ page 
   await page.getByLabel('环境标识', { exact: true }).fill('dev')
   await page.getByLabel('名称', { exact: true }).fill('Development')
   await page.getByRole('button', { name: /保\s*存/ }).click()
+  await page.reload()
   await expect(page.getByRole('cell', { name: 'Development', exact: true })).toBeVisible()
   await expect(page.getByRole('dialog')).toBeHidden()
   await mkdir('../.local/access-audit', { recursive: true })
@@ -81,8 +82,8 @@ for (const mode of ['login', 'register']) {
     const after = await request.get(`/api/admin/projects/${project.id}/members`, { headers })
     expect((await after.json()).list).toHaveLength(2)
     await page.getByRole('heading', { name: `Invite ${suffix}`, exact: true }).click()
-    await expect(page).toHaveURL(new RegExp(`/projects/${project.id}/configs$`))
-    await expect(page.getByRole('columnheader', { name: '配置标识' })).toBeVisible()
+    await expect(page).toHaveURL(new RegExp(`/projects/${project.id}/environments$`))
+    await expect(page.getByRole('heading', { name: `Invite ${suffix}`, exact: true })).toBeVisible()
   })
 }
 

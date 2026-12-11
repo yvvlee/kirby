@@ -23,12 +23,8 @@ func NewApplication(ctx context.Context, deps *Dependencies, webHandler http.Han
 	probe := health.NewProbe()
 	httpServer := NewHTTPServer(deps, webHandler, probe)
 	grpcServer := NewGRPCServer(deps)
-	name := "kirby"
-	if deps.Config.App != nil && deps.Config.App.Name != "" {
-		name = deps.Config.App.Name
-	}
 	return kratos.New(
-		kratos.Name(name), kratos.Version(string(version)), kratos.Context(ctx),
+		kratos.Name("kirby"), kratos.Version(string(version)), kratos.Context(ctx),
 		kratos.Server(httpServer, grpcServer),
 		kratos.Logger(deps.Logger),
 		kratos.AfterStart(func(context.Context) error { probe.SetReady(true); return nil }),

@@ -42,6 +42,8 @@ jobs:
           cache-dependency-path: server/go.sum
       - run: go mod download
         working-directory: server
+      - run: make generate
+        working-directory: server
       - run: make lint-tools
         working-directory: server
       - run: make lint

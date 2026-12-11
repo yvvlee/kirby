@@ -87,6 +87,9 @@ func initializeDatabase(ctx context.Context, driver, dsn string) (err error) {
 }
 
 func connectEngine(ctx context.Context, cfg *conf.DatabaseConfig, driver string, logger lorm.Logger) (*lorm.Engine, error) {
+	if !cfg.IsLogEnabled() {
+		logger = nil
+	}
 	engine, err := lorm.NewEngineContext(ctx, driver, cfg.GetDsn(),
 		lorm.WithLogger(logger),
 		// Installation secrets and credential hashes are SQL parameters.

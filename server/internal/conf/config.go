@@ -132,6 +132,11 @@ func (c *Config) Validate() error {
 	return nil
 }
 
+// IsLogEnabled reports whether SQL execution logging is enabled (defaults to true unless "off").
+func (database *DatabaseConfig) IsLogEnabled() bool {
+	return database.GetLogEnabled() != "off"
+}
+
 func (database *DatabaseConfig) validate() error {
 	if database.GetDriver() != DatabaseDriverMySQL && database.GetDriver() != DatabaseDriverPGSQL {
 		return fmt.Errorf("database.driver must be %q or %q", DatabaseDriverMySQL, DatabaseDriverPGSQL)
@@ -147,6 +152,9 @@ func (database *DatabaseConfig) validate() error {
 	}
 	if database.GetConnMaxLifetime() <= 0 {
 		return fmt.Errorf("database.conn_max_lifetime must be greater than zero")
+	}
+	if logEnabled := database.GetLogEnabled(); logEnabled != "" && logEnabled != "on" && logEnabled != "off" {
+		return fmt.Errorf("database.log_enabled must be on or off")
 	}
 	return nil
 }

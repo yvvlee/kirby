@@ -6,7 +6,6 @@ option go_package = "github.com/yvvlee/kirby/server/internal/conf;conf";
 
 // Global application configuration. All duration fields use milliseconds.
 message Config {
-  AppConfig app = 1;
   ListenerConfig http = 2;
   ListenerConfig grpc = 3;
   DatabaseConfig database = 4;
@@ -16,12 +15,6 @@ message Config {
   RateLimitConfig rate_limit = 8;
   ObjectStorageConfig object_storage = 9;
   LogConfig log = 10;
-}
-
-// Basic application identity metadata.
-message AppConfig {
-  string name = 1;
-  string version = 2;
 }
 
 // Network listener settings.
@@ -37,6 +30,7 @@ message DatabaseConfig {
   int32 max_open_conns = 3;
   int32 max_idle_conns = 4;
   int32 conn_max_lifetime = 5;
+  string log_enabled = 6;
 }
 
 // Shared Redis cache and rate-limiter settings.

@@ -1,10 +1,10 @@
 # Kratos strips KIRBY_ before resolving these placeholders.
 http:
   port: ${HTTP_PORT:8080}
-  timeout: 120000
+  timeout: ${HTTP_TIMEOUT:120000}
 grpc:
   port: ${GRPC_PORT:9090}
-  timeout: 10000
+  timeout: ${GRPC_TIMEOUT:10000}
 
 database:
   driver: ${DB_DRIVER:mysql}
@@ -12,6 +12,7 @@ database:
   max_open_conns: ${DB_MAX_OPEN_CONNS:50}
   max_idle_conns: ${DB_MAX_IDLE_CONNS:10}
   conn_max_lifetime: ${DB_CONN_MAX_LIFETIME:300000}
+  log_enabled: ${DB_LOG_ENABLED:on}
 
 redis:
   address: ${REDIS_ADDRESS:redis:6379}
@@ -21,8 +22,8 @@ redis:
   key_prefix: ${REDIS_KEY_PREFIX:kirby:}
 
 jwt:
-  issuer: kirby
-  access_ttl: 900000
+  issuer: ${JWT_ISSUER:kirby}
+  access_ttl: ${JWT_ACCESS_TTL:900000}
   refresh_ttl: 604800000
 
 object_storage:
@@ -37,4 +38,4 @@ object_storage:
     public_base_url: ${S3_PUBLIC_BASE_URL}
 
 log:
-  level: info
+  level: ${LOG_LEVEL:info}

@@ -185,7 +185,7 @@ func validateEnvironmentColumns(ctx context.Context, reader schemaReader, schema
 		return fmt.Errorf("read environment isolation schema: %w", err)
 	}
 	if count != 2 {
-		return fmt.Errorf("database requires environment isolation migration; see docs/environment-isolation.md")
+		return fmt.Errorf("database requires environment isolation migration; see docs/architecture.md")
 	}
 	return nil
 }

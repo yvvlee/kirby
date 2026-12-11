@@ -127,7 +127,7 @@ test('Monaco editor menu and find widget follow locale without losing the previe
   await expect(englishEditor.locator('.view-lines')).toContainText(marker)
 })
 
-test('API error language changes without changing the error code', async ({ request }) => {
+test('API errors keep a stable backend message for frontend translation', async ({ request }) => {
   const chinese = await request.get('/api/admin/projects', { headers: { 'Accept-Language': 'zh-CN' } })
   const english = await request.get('/api/admin/projects', { headers: { 'Accept-Language': 'en-US' } })
   expect(chinese.status()).toBe(401)
@@ -135,7 +135,10 @@ test('API error language changes without changing the error code', async ({ requ
   const zh = await chinese.json()
   const en = await english.json()
   expect(zh.reason).toBe(en.reason)
-  expect(zh.message).not.toBe(en.message)
-  expect(zh.message).toMatch(/[\p{Script=Han}]/u)
-  expect(en.message).not.toMatch(/[\p{Script=Han}]/u)
+  expect(zh.message).toBe(en.message)
+  expect(zh).toEqual(expect.objectContaining({
+    code: 401,
+    reason: 'AuthFailed',
+    message: expect.any(String),
+  }))
 })

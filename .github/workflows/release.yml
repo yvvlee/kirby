@@ -23,7 +23,7 @@ env:
   GO_VERSION: 1.27.5
   NODE_VERSION: 24.19.0
   GOTOOLCHAIN: local
-  KIRBY_IMAGE: docker.io/mshadow/kirby
+  KIRBY_IMAGE: docker.io/yvvlee/kirby
   RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
 
 jobs:

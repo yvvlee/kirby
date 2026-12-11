@@ -37,6 +37,7 @@ tmp/
 .vscode/
 *.swp
 
-# API Go sources are generated from Proto before every build.
+# Generated Go sources are produced from Proto before every build.
 server/api/**/*.go
 server/proto/**/*.go
+server/internal/conf/*.pb*.go

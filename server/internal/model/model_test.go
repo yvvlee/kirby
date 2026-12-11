@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
-	"os"
 	"reflect"
 	"regexp"
 	"sort"
@@ -112,7 +111,7 @@ func TestFixedStatusValues(t *testing.T) {
 func TestSchemaKeepsCriticalDatabaseGuarantees(t *testing.T) {
 	t.Parallel()
 
-	schemaBytes, err := os.ReadFile("../../../deploy/schema.sql")
+	schemaBytes, err := schemaSQL.ReadFile("sql/schema_mysql.sql")
 	if err != nil {
 		t.Fatalf("read schema: %v", err)
 	}

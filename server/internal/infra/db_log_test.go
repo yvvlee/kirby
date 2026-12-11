@@ -49,3 +49,28 @@ func TestDatabaseLogsRetainFailuresWithoutCredentialArguments(t *testing.T) {
 	}
 	require.NoError(t, mock.ExpectationsWereMet())
 }
+
+func TestDatabaseLogDisabledSuppressesSQLLogs(t *testing.T) {
+	database, mock, err := sqlmock.NewWithDSN(t.Name())
+	require.NoError(t, err)
+	defer database.Close()
+	var output bytes.Buffer
+	logger, err := NewLoggerWithWriter(&output, &conf.LogConfig{Level: "DEBUG"})
+	require.NoError(t, err)
+	cfg := &conf.DatabaseConfig{
+		Driver:     conf.DatabaseDriverMySQL,
+		Dsn:        t.Name(),
+		LogEnabled: "off",
+	}
+	engine, err := connectEngine(context.Background(), cfg, "sqlmock", logger)
+	require.NoError(t, err)
+	defer engine.Close()
+	query := "SELECT 1"
+	mock.ExpectExec(regexp.QuoteMeta(query)).WillReturnResult(sqlmock.NewResult(0, 1))
+
+	_, err = engine.Exec(context.Background(), query)
+
+	require.NoError(t, err)
+	require.Empty(t, output.String())
+	require.NoError(t, mock.ExpectationsWereMet())
+}

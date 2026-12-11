@@ -16,6 +16,7 @@ database:
   max_open_conns: 50
   max_idle_conns: 10
   conn_max_lifetime: 300000
+  log_enabled: on
 
 redis:
   address: "redis:6379"

@@ -107,7 +107,7 @@ CREATE TABLE "project_api_keys" (
   "revoked_at" TIMESTAMP(6) NULL,
   "created_at" TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   "updated_at" TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
-  PRIMARY KEY ("id"),
+  PRIMARY KEY ("id")
 );
 
 CREATE TABLE "configs" (
