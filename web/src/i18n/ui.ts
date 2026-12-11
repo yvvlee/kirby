@@ -147,7 +147,7 @@ export const uiMessages: Record<string, string> = {
   '邀请链接无效或已过期': 'Invitation link is invalid or expired',
   '加入失败': 'Could not join the project',
   '项目邀请': 'Project invitation',
-  '你将以 {{role}} 身份加入项目 {{projectId}}。': 'You will join project {{projectId}} as {{role}}.',
+  '你将以 {{role}} 身份加入项目 {{projectName}}。': 'You will join project {{projectName}} as {{role}}.',
   '有效期至 {{expiresAt}}': 'Expires {{expiresAt}}',
   '确认加入项目': 'Accept invitation',
   '登录后确认': 'Sign in to accept',

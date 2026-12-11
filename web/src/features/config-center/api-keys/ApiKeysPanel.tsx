@@ -155,40 +155,42 @@ export default function ApiKeysPanel({ projectId }: Props) {
           </Button>
         </div>
       ) : null}
-      <Table<ProjectApiKey>
-        className="api-keys-table"
-        tableLayout="fixed"
-        rowKey="id"
-        loading={keys.isLoading}
-        dataSource={keys.data ?? []}
-        locale={{ emptyText: t('当前环境还没有 API Key') }}
-        pagination={false}
-        scroll={{ x: 640 }}
-        columns={[
-          {
-            title: t('名称'),
-            dataIndex: 'name',
-            width: '28%',
-          },
-          {
-            title: t('Secret 尾号'),
-            width: '22%',
-            render: (_, key) => <code className="tabular-nums">{`****${key.secretSuffix ?? ''}`}</code>,
-          },
-          {
-            title: t('创建时间'),
-            width: '30%',
-            render: (_, key) => (
-              <span className="tabular-nums">{formatDateTime(key.createdAt, locale)}</span>
-            ),
-          },
-          ...(canManage ? [{
-            title: t('操作'),
-            width: '20%',
-            render: (_: unknown, key: ProjectApiKey) => key.revokedAt ? <Tag>{t('已吊销')}</Tag> : <div className="table-actions"><Button type="link" onClick={() => confirmRotate(key)}>{t('轮换')}</Button><Button type="link" danger onClick={() => confirmRevoke(key)}>{t('吊销')}</Button></div>,
-          }] : []),
-        ]}
-      />
+      <div className="table-container">
+        <Table<ProjectApiKey>
+          className="api-keys-table"
+          tableLayout="fixed"
+          rowKey="id"
+          loading={keys.isLoading}
+          dataSource={keys.data ?? []}
+          locale={{ emptyText: t('当前环境还没有 API Key') }}
+          pagination={false}
+          scroll={{ x: 640 }}
+          columns={[
+            {
+              title: t('名称'),
+              dataIndex: 'name',
+              width: '28%',
+            },
+            {
+              title: t('Secret 尾号'),
+              width: '22%',
+              render: (_, key) => <code className="tabular-nums">{`****${key.secretSuffix ?? ''}`}</code>,
+            },
+            {
+              title: t('创建时间'),
+              width: '30%',
+              render: (_, key) => (
+                <span className="tabular-nums">{formatDateTime(key.createdAt, locale)}</span>
+              ),
+            },
+            ...(canManage ? [{
+              title: t('操作'),
+              width: '20%',
+              render: (_: unknown, key: ProjectApiKey) => key.revokedAt ? <Tag>{t('已吊销')}</Tag> : <div className="table-actions"><Button type="link" onClick={() => confirmRotate(key)}>{t('轮换')}</Button><Button type="link" danger onClick={() => confirmRevoke(key)}>{t('吊销')}</Button></div>,
+            }] : []),
+          ]}
+        />
+      </div>
       {createOpen ? (
         <CreateApiKeyModal
           loading={create.isPending}

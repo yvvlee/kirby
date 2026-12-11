@@ -314,6 +314,7 @@ export const configCenterMessages: Record<string, string> = {
   '拖拽排序': 'Drag to reorder',
   '当前配置': 'Current configuration',
   '当前配置（{{environment}}）': 'Current configuration ({{environment}})',
+  '无当前快照': 'No current snapshot',
   '待创建快照': 'Pending snapshot',
   '快照 #{{id}}': 'Snapshot #{{id}}',
   '所选快照': 'Selected snapshot',

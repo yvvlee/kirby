@@ -6,6 +6,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import client, { type KirbyRequestOptions } from '@/api/client'
 import { getApiErrorMessage } from '@/api/errors'
 import { getRegistrationStatus } from '@/api/auth'
+import type { ProjectInvitation } from '@/api/project-invitations'
 import { useEnvironment } from '@/auth/environment-state'
 import { useAuth } from '@/auth/auth-state'
 import { useTranslation } from '@/i18n'
@@ -13,11 +14,7 @@ import LanguageSwitcher from '@/i18n/LanguageSwitcher'
 import { projectRoleLabel } from '@/i18n/project-roles'
 import { formatDateTime } from '@/utils/format-time'
 
-type Invitation = {
-  projectID: string
-  role: string
-  expiresAt: string
-}
+type Invitation = Omit<ProjectInvitation, 'token'>
 
 export default function InvitationPage() {
   const { t, locale } = useTranslation()
@@ -96,11 +93,16 @@ export default function InvitationPage() {
         ) : invitation ? (
           <Space direction="vertical" size="middle" style={{ width: '100%' }}>
             <Typography.Paragraph style={{ marginBottom: 0 }}>
-              {t('你将以 {{role}} 身份加入项目 {{projectId}}。', {
+              {t('你将以 {{role}} 身份加入项目 {{projectName}}。', {
                 role: projectRoleLabel(invitation.role),
-                projectId: invitation.projectID,
+                projectName: invitation.projectName?.trim() || String(invitation.projectID),
               })}
             </Typography.Paragraph>
+            {invitation.projectDescription ? (
+              <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
+                {invitation.projectDescription}
+              </Typography.Paragraph>
+            ) : null}
             <Typography.Text type="secondary" className="tabular-nums">
               {t('有效期至 {{expiresAt}}', {
                 expiresAt: formatDateTime(invitation.expiresAt, locale),

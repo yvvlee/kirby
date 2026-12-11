@@ -101,34 +101,37 @@ export default function EnvironmentPermissionsPage() {
       <p className="secondary-text" style={{ margin: 0 }}>
         {t('Owner 始终拥有所有权限。更改仅影响当前环境。')}
       </p>
-      <Table<PermissionRole>
-        rowKey="role"
-        loading={matrix.isLoading}
-        dataSource={roles}
-        pagination={false}
-        columns={[
-          {
-            title: t('角色'),
-            dataIndex: 'role',
-            render: (role: string) => projectRoleLabel(role),
-          },
-          ...points.map((point) => ({
-            title: point.name,
-            render: (_: unknown, item: PermissionRole) => (
-              <Checkbox
-                aria-label={`${projectRoleLabel(item.role)} ${point.name}`}
-                checked={
-                  item.role === 'OWNER' || item.permissions.includes(point.key)
-                }
-                disabled={item.role === 'OWNER' || save.isPending}
-                onChange={(event) =>
-                  toggle(item.role, point.key, event.target.checked)
-                }
-              />
-            ),
-          })),
-        ]}
-      />
+      <div className="table-container">
+        <Table<PermissionRole>
+          rowKey="role"
+          loading={matrix.isLoading}
+          dataSource={roles}
+          pagination={false}
+          scroll={{ x: 'max-content' }}
+          columns={[
+            {
+              title: t('角色'),
+              dataIndex: 'role',
+              render: (role: string) => projectRoleLabel(role),
+            },
+            ...points.map((point) => ({
+              title: point.name,
+              render: (_: unknown, item: PermissionRole) => (
+                <Checkbox
+                  aria-label={`${projectRoleLabel(item.role)} ${point.name}`}
+                  checked={
+                    item.role === 'OWNER' || item.permissions.includes(point.key)
+                  }
+                  disabled={item.role === 'OWNER' || save.isPending}
+                  onChange={(event) =>
+                    toggle(item.role, point.key, event.target.checked)
+                  }
+                />
+              ),
+            })),
+          ]}
+        />
+      </div>
       <div>
         <Button
           type="primary"

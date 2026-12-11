@@ -135,50 +135,52 @@ export default function EnvironmentsPage() {
               {t('新建环境')}
             </Button>
           </div>
-          <Table<Environment>
-            rowKey="id"
-            loading={!environmentState.initialized || environmentState.switching}
-            dataSource={projectEnvironments}
-            locale={{ emptyText: t('暂无环境') }}
-            pagination={false}
-            scroll={{ x: 760 }}
-            columns={[
-              {
-                title: t('名称'),
-                dataIndex: 'name',
-                width: 180,
-              },
-              {
-                title: t('标识'),
-                dataIndex: 'key',
-                width: 160,
-                render: (value: string) => <code className="tabular-nums">{value}</code>,
-              },
-              {
-                title: t('说明'),
-                dataIndex: 'description',
-              },
-              {
-                title: t('状态'),
-                width: 100,
-                render: (_, item) => (
-                  <Tag color={item.enabled ? 'green' : 'default'}>
-                    {t(item.enabled ? '启用' : '停用')}
-                  </Tag>
-                ),
-              },
-              {
-                title: t('操作'),
-                width: 90,
-                fixed: 'right',
-                render: (_, item) => (
-                  <Button type="link" onClick={() => showEdit(item)}>
-                    {t('编辑')}
-                  </Button>
-                ),
-              },
-            ]}
-          />
+          <div className="table-container">
+            <Table<Environment>
+              rowKey="id"
+              loading={!environmentState.initialized || environmentState.switching}
+              dataSource={projectEnvironments}
+              locale={{ emptyText: t('暂无环境') }}
+              pagination={false}
+              scroll={{ x: 760 }}
+              columns={[
+                {
+                  title: t('名称'),
+                  dataIndex: 'name',
+                  width: 180,
+                },
+                {
+                  title: t('标识'),
+                  dataIndex: 'key',
+                  width: 160,
+                  render: (value: string) => <code className="tabular-nums">{value}</code>,
+                },
+                {
+                  title: t('说明'),
+                  dataIndex: 'description',
+                },
+                {
+                  title: t('状态'),
+                  width: 100,
+                  render: (_, item) => (
+                    <Tag color={item.enabled ? 'green' : 'default'}>
+                      {t(item.enabled ? '启用' : '停用')}
+                    </Tag>
+                  ),
+                },
+                {
+                  title: t('操作'),
+                  width: 90,
+                  fixed: 'right',
+                  render: (_, item) => (
+                    <Button type="link" onClick={() => showEdit(item)}>
+                      {t('编辑')}
+                    </Button>
+                  ),
+                },
+              ]}
+            />
+          </div>
         </>
       )}
       <Modal

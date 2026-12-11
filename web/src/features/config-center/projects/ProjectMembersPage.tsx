@@ -192,75 +192,77 @@ export default function ProjectMembersPage() {
           ) : null}
         </Space>
       ) : null}
-      <Table<ProjectMember>
-        rowKey={(member) => String(member.user.id)}
-        loading={members.isLoading}
-        dataSource={members.data?.list ?? []}
-        pagination={false}
-        scroll={{ x: 640 }}
-        columns={[
-          {
-            title: t('昵称'),
-            render: (_, member) => member.user.nickname ?? member.user.username,
-          },
-          {
-            title: t('用户名'),
-            render: (_, member) => member.user.username,
-          },
-          {
-            title: t('角色'),
-            width: 216,
-            render: (_, member) =>
-              editable(member) ? (
-                <Select
-                  aria-label={t('角色')}
-                  className="member-table-role-select"
-                  value={member.role}
-                  options={options}
-                  disabled={change.isPending}
-                  onChange={async (role) => {
-                    try {
-                      await change.mutateAsync(() =>
-                        updateProjectMemberRole(projectId, member.user.id, role),
-                      )
-                      void message.success(t('成员角色已更新'))
-                    } catch {
-                      // Displayed via change.error Alert
-                    }
-                  }}
-                />
-              ) : (
-                <Tag>{projectRoleLabel(member.role)}</Tag>
-              ),
-          },
-          {
-            title: t('操作'),
-            width: 120,
-            render: (_, member) =>
-              editable(member) ? (
-                <div className="table-actions">
-                  <Popconfirm
-                    title={t('确认移除此成员？')}
-                    onConfirm={async () => {
+      <div className="table-container">
+        <Table<ProjectMember>
+          rowKey={(member) => String(member.user.id)}
+          loading={members.isLoading}
+          dataSource={members.data?.list ?? []}
+          pagination={false}
+          scroll={{ x: 640 }}
+          columns={[
+            {
+              title: t('昵称'),
+              render: (_, member) => member.user.nickname ?? member.user.username,
+            },
+            {
+              title: t('用户名'),
+              render: (_, member) => member.user.username,
+            },
+            {
+              title: t('角色'),
+              width: 216,
+              render: (_, member) =>
+                editable(member) ? (
+                  <Select
+                    aria-label={t('角色')}
+                    className="member-table-role-select"
+                    value={member.role}
+                    options={options}
+                    disabled={change.isPending}
+                    onChange={async (role) => {
                       try {
                         await change.mutateAsync(() =>
-                          removeProjectMember(projectId, member.user.id),
+                          updateProjectMemberRole(projectId, member.user.id, role),
                         )
-                        void message.success(t('成员已移除'))
+                        void message.success(t('成员角色已更新'))
                       } catch {
                         // Displayed via change.error Alert
                       }
                     }}
-                  >
-                    <Button type="link" danger disabled={change.isPending}>
-                      {t('移除')}
-                    </Button>
-                  </Popconfirm>
-                </div>
-              ) : null,
-          },
-        ]}
-      />
+                  />
+                ) : (
+                  <Tag>{projectRoleLabel(member.role)}</Tag>
+                ),
+            },
+            {
+              title: t('操作'),
+              width: 120,
+              render: (_, member) =>
+                editable(member) ? (
+                  <div className="table-actions">
+                    <Popconfirm
+                      title={t('确认移除此成员？')}
+                      onConfirm={async () => {
+                        try {
+                          await change.mutateAsync(() =>
+                            removeProjectMember(projectId, member.user.id),
+                          )
+                          void message.success(t('成员已移除'))
+                        } catch {
+                          // Displayed via change.error Alert
+                        }
+                      }}
+                    >
+                      <Button type="link" danger disabled={change.isPending}>
+                        {t('移除')}
+                      </Button>
+                    </Popconfirm>
+                  </div>
+                ) : null,
+            },
+          ]}
+        />
+      </div>
     </section>
   )
 }

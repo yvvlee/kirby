@@ -8,14 +8,13 @@ import (
 
 	"github.com/yvvlee/kirby/server/api/admin"
 	"github.com/yvvlee/kirby/server/internal/logic"
-	"github.com/yvvlee/kirby/server/internal/model"
 	"github.com/yvvlee/kirby/server/internal/permission"
 )
 
 type projectInvitationLogic interface {
 	Create(ctx context.Context, actor permission.Actor, projectID int64, role string) (*logic.ProjectInvitationResult, error)
-	Get(ctx context.Context, token string) (*model.ProjectInvitation, error)
-	Accept(ctx context.Context, actor permission.Actor, token string) (*model.ProjectInvitation, error)
+	Get(ctx context.Context, token string) (*logic.ProjectInvitationResult, error)
+	Accept(ctx context.Context, actor permission.Actor, token string) (*logic.ProjectInvitationResult, error)
 	Revoke(ctx context.Context, actor permission.Actor, token string) error
 }
 
@@ -46,9 +45,7 @@ func (s *ProjectInvitationService) CreateProjectInvitation(
 	if err != nil {
 		return nil, apiError(err)
 	}
-	reply := invitationReply(result.Invitation)
-	reply.Token = result.Token
-	return reply, nil
+	return invitationReply(result), nil
 }
 
 // GetProjectInvitation previews a link without joining.
@@ -56,11 +53,11 @@ func (s *ProjectInvitationService) GetProjectInvitation(
 	ctx context.Context,
 	req *admin.ProjectInvitationTokenRequest,
 ) (*admin.ProjectInvitationReply, error) {
-	item, err := s.logic.Get(ctx, req.Token)
+	result, err := s.logic.Get(ctx, req.Token)
 	if err != nil {
 		return nil, apiError(err)
 	}
-	return invitationReply(item), nil
+	return invitationReply(result), nil
 }
 
 // AcceptProjectInvitation consumes a token and creates membership atomically.
@@ -72,11 +69,11 @@ func (s *ProjectInvitationService) AcceptProjectInvitation(
 	if err != nil {
 		return nil, apiError(err)
 	}
-	item, err := s.logic.Accept(ctx, actor, req.Token)
+	result, err := s.logic.Accept(ctx, actor, req.Token)
 	if err != nil {
 		return nil, apiError(err)
 	}
-	return invitationReply(item), nil
+	return invitationReply(result), nil
 }
 
 // RevokeProjectInvitation invalidates an invitation immediately.
@@ -94,10 +91,16 @@ func (s *ProjectInvitationService) RevokeProjectInvitation(
 	return &emptypb.Empty{}, nil
 }
 
-func invitationReply(item *model.ProjectInvitation) *admin.ProjectInvitationReply {
-	return &admin.ProjectInvitationReply{
-		ProjectID: item.ProjectID,
-		Role:      item.Role,
-		ExpiresAt: item.ExpiresAt.Format(time.RFC3339),
+func invitationReply(result *logic.ProjectInvitationResult) *admin.ProjectInvitationReply {
+	reply := &admin.ProjectInvitationReply{
+		ProjectID: result.Invitation.ProjectID,
+		Role:      result.Invitation.Role,
+		ExpiresAt: result.Invitation.ExpiresAt.Format(time.RFC3339),
+		Token:     result.Token,
 	}
+	if result.Project != nil {
+		reply.ProjectName = result.Project.Name
+		reply.ProjectDescription = result.Project.Description
+	}
+	return reply
 }

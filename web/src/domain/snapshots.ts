@@ -87,6 +87,33 @@ export function parseSnapshotContent(content: string): unknown {
   }
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+export function isMissingSnapshotError(error: unknown): boolean {
+  if (!isRecord(error) || !isRecord(error.response) || error.response.status !== 404) {
+    return false
+  }
+  const data = isRecord(error.response.data) ? error.response.data : null
+  if (!data) {
+    return true
+  }
+  if (
+    typeof data.reason === 'string' &&
+    data.reason !== 'ResourceNotFound' &&
+    data.reason !== 'NotFound'
+  ) {
+    return false
+  }
+  const metadata = isRecord(data.metadata) ? data.metadata : null
+  const resource =
+    typeof metadata?.resource === 'string'
+      ? metadata.resource.trim().toLowerCase()
+      : null
+  return resource === null || resource === 'snapshot'
+}
+
 export function snapshotActionError(
   error: unknown,
   action: string,

@@ -129,6 +129,8 @@ describe('Auth pages layout and status transitions', () => {
     clientMocks.get.mockResolvedValue({
       data: {
         projectID: '42',
+        projectName: 'Billing Service',
+        projectDescription: 'Shared billing configurations',
         role: 'MEMBER',
         expiresAt: '2026-06-01T12:00:00.000Z',
       },
@@ -136,7 +138,9 @@ describe('Auth pages layout and status transitions', () => {
 
     const { container } = renderWithProviders(<InvitationPage />, { route: '/invitations/tok' })
 
-    expect(await screen.findByText(/你将以 .* 身份加入项目 42。/)).toBeInTheDocument()
+    expect(await screen.findByText(/你将以 .* 身份加入项目 Billing Service。/)).toBeInTheDocument()
+    expect(screen.getByText('Shared billing configurations')).toBeInTheDocument()
+    expect(screen.queryByText(/项目 42/)).not.toBeInTheDocument()
     expect(container.querySelector('.login-panel .auth-header [data-testid="language-selector"]')).toBeInTheDocument()
     expect(screen.queryByText(/2026-06-01T12:00:00/)).not.toBeInTheDocument()
   })

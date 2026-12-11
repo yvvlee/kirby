@@ -13,9 +13,10 @@ import (
 	"github.com/yvvlee/kirby/server/internal/repository"
 )
 
-// ProjectInvitationResult carries the persisted invitation and optional one-time token.
+// ProjectInvitationResult carries the persisted invitation, its project metadata, and optional one-time token.
 type ProjectInvitationResult struct {
 	Invitation *model.ProjectInvitation
+	Project    *model.Project
 	Token      string
 }
 
@@ -73,6 +74,7 @@ func (l *ProjectInvitationLogic) Create(ctx context.Context, actor permission.Ac
 		CreatedBy: actor.UserID,
 		ExpiresAt: time.Now().UTC().Add(24 * time.Hour),
 	}
+	var project *model.Project
 	if err := l.transactions.TX(ctx, func(txctx context.Context) error {
 		scope, err := l.projects.LockByID(txctx, 0, item.ProjectID)
 		if err != nil {
@@ -81,6 +83,7 @@ func (l *ProjectInvitationLogic) Create(ctx context.Context, actor permission.Ac
 		if scope == nil {
 			return repository.Missing("project")
 		}
+		project = scope
 		if err := l.authorizeLocked(txctx, actor.UserID, item.ProjectID, item.Role); err != nil {
 			return err
 		}
@@ -91,18 +94,34 @@ func (l *ProjectInvitationLogic) Create(ctx context.Context, actor permission.Ac
 	}
 	return &ProjectInvitationResult{
 		Invitation: item,
+		Project:    project,
 		Token:      token,
 	}, nil
 }
 
 // Get previews an active invitation by bearer token without consuming it.
-func (l *ProjectInvitationLogic) Get(ctx context.Context, token string) (*model.ProjectInvitation, error) {
-	return l.active(ctx, token)
+func (l *ProjectInvitationLogic) Get(ctx context.Context, token string) (*ProjectInvitationResult, error) {
+	item, err := l.active(ctx, token)
+	if err != nil {
+		return nil, err
+	}
+	project, err := l.projects.FindByID(ctx, 0, item.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	if project == nil {
+		return nil, repository.Missing("project")
+	}
+	return &ProjectInvitationResult{
+		Invitation: item,
+		Project:    project,
+	}, nil
 }
 
 // Accept consumes an invitation token and grants project membership atomically.
-func (l *ProjectInvitationLogic) Accept(ctx context.Context, actor permission.Actor, token string) (*model.ProjectInvitation, error) {
+func (l *ProjectInvitationLogic) Accept(ctx context.Context, actor permission.Actor, token string) (*ProjectInvitationResult, error) {
 	var item *model.ProjectInvitation
+	var project *model.Project
 	err := l.transactions.TX(ctx, func(txctx context.Context) error {
 		var err error
 		item, err = l.active(txctx, token)
@@ -116,6 +135,7 @@ func (l *ProjectInvitationLogic) Accept(ctx context.Context, actor permission.Ac
 		if scope == nil {
 			return repository.Missing("project")
 		}
+		project = scope
 		if err := l.validCreator(txctx, item); err != nil {
 			return err
 		}
@@ -133,7 +153,10 @@ func (l *ProjectInvitationLogic) Accept(ctx context.Context, actor permission.Ac
 	if err != nil {
 		return nil, err
 	}
-	return item, nil
+	return &ProjectInvitationResult{
+		Invitation: item,
+		Project:    project,
+	}, nil
 }
 
 // Revoke invalidates an active invitation immediately.

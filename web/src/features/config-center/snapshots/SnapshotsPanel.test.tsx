@@ -11,10 +11,22 @@ import { formatDateTime } from '@/utils/format-time'
 import SnapshotsPanel from './SnapshotsPanel'
 
 vi.mock('@/components/DiffEditor/DiffEditor', () => ({
-  default: ({ leftTitle, rightTitle }: { leftTitle?: React.ReactNode; rightTitle?: React.ReactNode }) => (
+  default: ({
+    leftTitle,
+    rightTitle,
+    leftValue,
+    rightValue,
+  }: {
+    leftTitle?: React.ReactNode
+    rightTitle?: React.ReactNode
+    leftValue?: unknown
+    rightValue?: unknown
+  }) => (
     <div data-testid="diff-editor-mock">
       {leftTitle ? <div data-testid="diff-left-title">{leftTitle}</div> : null}
       {rightTitle ? <div data-testid="diff-right-title">{rightTitle}</div> : null}
+      <pre data-testid="diff-left-value">{JSON.stringify(leftValue)}</pre>
+      <pre data-testid="diff-right-value">{JSON.stringify(rightValue)}</pre>
     </div>
   ),
 }))
@@ -214,5 +226,67 @@ describe('SnapshotsPanel', () => {
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(within(secondDialog).queryByRole('alert')).not.toBeInTheDocument()
     expect(within(secondDialog).getByTestId('diff-right-title')).toHaveTextContent('快照 #102')
+  })
+
+  it('allows creating the first snapshot when no current snapshot exists yet', async () => {
+    vi.mocked(snapshotsApi.listSnapshots).mockResolvedValue({
+      list: [],
+      page: { page: 1, limit: 10, total: 0 },
+    } as never)
+    vi.mocked(snapshotsApi.getCurrentSnapshot).mockRejectedValue({
+      response: {
+        status: 404,
+        data: { reason: 'ResourceNotFound', metadata: { resource: 'snapshot' } },
+      },
+    })
+    vi.mocked(snapshotsApi.previewCreatingSnapshot).mockResolvedValue({ content: '{"key":"test"}' } as never)
+    vi.mocked(snapshotsApi.createSnapshot).mockResolvedValue({ snapshot: { id: 1 } } as never)
+
+    const user = userEvent.setup()
+    renderPanel()
+
+    await screen.findByText('当前配置还没有快照')
+    await user.click(screen.getByRole('button', { name: /创建快照/ }))
+    const createDialog = await screen.findByRole('dialog', { name: '创建快照' })
+
+    expect(await within(createDialog).findByTestId('diff-left-title')).toHaveTextContent('无当前快照')
+    expect(within(createDialog).getByTestId('diff-right-title')).toHaveTextContent('待创建快照')
+    expect(within(createDialog).getByTestId('diff-left-value')).toHaveTextContent('{}')
+    expect(within(createDialog).getByTestId('diff-right-value')).toHaveTextContent('{"key":"test"}')
+    expect(within(createDialog).queryByRole('alert')).not.toBeInTheDocument()
+
+    await user.click(within(createDialog).getByRole('combobox'))
+    await user.click(await screen.findByTitle('发布版本'))
+    await user.type(within(createDialog).getByLabelText('快照描述'), 'Initial snapshot')
+    await user.click(within(createDialog).getByRole('button', { name: /创\s*建/ }))
+
+    await waitFor(() =>
+      expect(snapshotsApi.createSnapshot).toHaveBeenCalledWith(11, {
+        configID: 9,
+        projectID: 7,
+        description: 'Initial snapshot',
+        tags: ['RELEASE'],
+      }),
+    )
+  })
+
+  it('still surfaces non-snapshot errors from getCurrentSnapshot in create modal', async () => {
+    vi.mocked(snapshotsApi.getCurrentSnapshot).mockRejectedValue({
+      response: {
+        status: 404,
+        data: { reason: 'ResourceNotFound', metadata: { resource: 'environment' } },
+      },
+    })
+    vi.mocked(snapshotsApi.previewCreatingSnapshot).mockResolvedValue({ content: '{"key":"test"}' } as never)
+
+    const user = userEvent.setup()
+    renderPanel()
+
+    await screen.findByText('Release v1')
+    await user.click(screen.getByRole('button', { name: /创建快照/ }))
+    const createDialog = await screen.findByRole('dialog', { name: '创建快照' })
+
+    expect(await within(createDialog).findByRole('alert')).toBeInTheDocument()
+    expect(within(createDialog).queryByTestId('diff-editor-mock')).not.toBeInTheDocument()
   })
 })

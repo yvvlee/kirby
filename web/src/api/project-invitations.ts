@@ -3,6 +3,8 @@ import type { Identifier } from './types'
 
 export type ProjectInvitation = {
   projectID: Identifier
+  projectName?: string
+  projectDescription?: string
   role: string
   expiresAt: string
   token: string

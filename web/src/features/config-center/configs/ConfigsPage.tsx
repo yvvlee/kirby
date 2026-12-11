@@ -96,21 +96,25 @@ export default function ConfigsPage() {
           {canWrite ? <Button type="primary" onClick={() => { setCreateError(null); form.setFieldsValue({ key: '', description: '' }); setOpen(true) }}>{t('创建配置')}</Button> : null}
         </Space>
       </div>
-      {canRead ? <Table<ConfigSummary>
-        rowKey="id"
-        loading={configs.isLoading}
-        dataSource={configs.data ?? []}
-        locale={{ emptyText: t('当前项目还没有配置') }}
-        pagination={false}
-        scroll={{ x: 820 }}
-        columns={[
-          { title: t('配置标识'), dataIndex: 'key', width: 190, render: (key: string) => <code className="tabular-nums">{key}</code> },
-          { title: t('描述'), dataIndex: 'description' },
-          { title: t('发布状态'), width: 120, align: 'center', render: (_, config) => <Tag color={config.isReleased ? 'green' : 'default'}>{config.isReleased ? t('已发布') : t('未发布')}</Tag> },
-          { title: t('更新时间'), width: 190, render: (_, config) => <span className="tabular-nums">{formatDateTime(config.updatedAt, locale)}</span> },
-          { title: t('操作'), width: 190, fixed: 'right', render: (_, config) => <div className="table-actions"><Button type="link" onClick={() => navigate(`/projects/${projectId}/configs/${config.id}`)}>{t('查看详情')}</Button>{canWrite ? <Button type="link" danger onClick={() => confirmRemove(config)}>{t('删除')}</Button> : null}</div> },
-        ]}
-      /> : <Alert type="info" message={t('当前环境未授予配置读取权限')} />}
+      {canRead ? (
+        <div className="table-container">
+          <Table<ConfigSummary>
+            rowKey="id"
+            loading={configs.isLoading}
+            dataSource={configs.data ?? []}
+            locale={{ emptyText: t('当前项目还没有配置') }}
+            pagination={false}
+            scroll={{ x: 820 }}
+            columns={[
+              { title: t('配置标识'), dataIndex: 'key', width: 190, render: (key: string) => <code className="tabular-nums">{key}</code> },
+              { title: t('描述'), dataIndex: 'description' },
+              { title: t('发布状态'), width: 120, align: 'center', render: (_, config) => <Tag color={config.isReleased ? 'green' : 'default'}>{config.isReleased ? t('已发布') : t('未发布')}</Tag> },
+              { title: t('更新时间'), width: 190, render: (_, config) => <span className="tabular-nums">{formatDateTime(config.updatedAt, locale)}</span> },
+              { title: t('操作'), width: 190, fixed: 'right', render: (_, config) => <div className="table-actions"><Button type="link" onClick={() => navigate(`/projects/${projectId}/configs/${config.id}`)}>{t('查看详情')}</Button>{canWrite ? <Button type="link" danger onClick={() => confirmRemove(config)}>{t('删除')}</Button> : null}</div> },
+            ]}
+          />
+        </div>
+      ) : <Alert type="info" message={t('当前环境未授予配置读取权限')} />}
       <Modal title={t('创建配置')} open={open} width={540} confirmLoading={save.isPending} onCancel={() => { setOpen(false); setCreateError(null); form.resetFields() }} onOk={() => form.submit()} afterClose={() => form.resetFields()} destroyOnHidden>
         {createError ? <Alert className="management-alert" type="error" showIcon message={getApiErrorMessage(createError, t('配置操作失败'))} /> : null}
         <Form form={form} layout="vertical" onFinish={submit} preserve={false} autoComplete="off">

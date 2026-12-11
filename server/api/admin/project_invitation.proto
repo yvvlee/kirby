@@ -66,4 +66,8 @@ message ProjectInvitationReply {
   string expiresAt = 3;
   // Token identifying the invitation.
   string token = 4;
+  // Human-readable name of the project.
+  string projectName = 5;
+  // Human-readable description of the project.
+  string projectDescription = 6;
 }

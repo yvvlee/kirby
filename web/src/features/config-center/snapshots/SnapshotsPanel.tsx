@@ -13,7 +13,7 @@ import { queryKeys } from '@/app/query-keys'
 import { useEnvironment } from '@/auth/environment-state'
 import { useTranslation } from '@/i18n'
 import { localizedError } from '@/i18n/errors'
-import { normalizeSnapshotList, parseSnapshotContent, SNAPSHOT_TAG_OPTIONS, snapshotActionError, snapshotStatusLabel, type SnapshotStatus } from '@/domain/snapshots'
+import { isMissingSnapshotError, normalizeSnapshotList, parseSnapshotContent, SNAPSHOT_TAG_OPTIONS, snapshotActionError, snapshotStatusLabel, type SnapshotStatus } from '@/domain/snapshots'
 import { formatDateTime } from '@/utils/format-time'
 import { normalizeConfigList, type ConfigSummary, type Project } from '../queries'
 import { nextImportRequestIdentity } from './import-request'
@@ -75,6 +75,21 @@ function contentOf(snapshot: Record<string, unknown>): unknown {
   return parseSnapshotContent(snapshot.content)
 }
 
+async function readOptionalCurrentSnapshot(
+  environmentId: Identifier,
+  configId: Identifier,
+): Promise<{ hasCurrent: boolean; content: unknown }> {
+  try {
+    const reply = await getCurrentSnapshot(environmentId, configId)
+    return { hasCurrent: true, content: contentOf(requireSnapshot(reply, 'current')) }
+  } catch (error: unknown) {
+    if (isMissingSnapshotError(error)) {
+      return { hasCurrent: false, content: {} }
+    }
+    throw error
+  }
+}
+
 export default function SnapshotsPanel({ projectId, configId, onChanged }: Props) {
   const { t, locale } = useTranslation()
   const { message, modal } = App.useApp()
@@ -84,10 +99,10 @@ export default function SnapshotsPanel({ projectId, configId, onChanged }: Props
   const [createForm] = Form.useForm<CreateForm>()
   const [importForm] = Form.useForm<ImportForm>()
   const [createOpen, setCreateOpen] = useState(false)
-  const [createDiff, setCreateDiff] = useState<{ current: unknown; preview: unknown } | null>(null)
+  const [createDiff, setCreateDiff] = useState<{ current: unknown; preview: unknown; hasCurrent: boolean } | null>(null)
   const [compareOpen, setCompareOpen] = useState(false)
   const [compareTarget, setCompareTarget] = useState<SnapshotRow | null>(null)
-  const [compareDiff, setCompareDiff] = useState<{ current: unknown; snapshot: unknown } | null>(null)
+  const [compareDiff, setCompareDiff] = useState<{ current: unknown; snapshot: unknown; hasCurrent: boolean } | null>(null)
   const [importOpen, setImportOpen] = useState(false)
   const [sourceSnapshot, setSourceSnapshot] = useState<SnapshotRow | null>(null)
   const [targetAllowed, setTargetAllowed] = useState(false)
@@ -158,11 +173,17 @@ export default function SnapshotsPanel({ projectId, configId, onChanged }: Props
     const requestId = ++createRequestSeq.current
     setCreateError(null); setCreateDiff(null); setCreateOpen(true)
     try {
-      const [currentReply, previewReply] = await Promise.all([getCurrentSnapshot(environment.currentId, configId), previewCreatingSnapshot(environment.currentId, configId)])
+      const [current, previewReply] = await Promise.all([
+        readOptionalCurrentSnapshot(environment.currentId, configId),
+        previewCreatingSnapshot(environment.currentId, configId),
+      ])
       if (requestId !== createRequestSeq.current) return
-      const current = requireSnapshot(currentReply, 'current')
       if (typeof previewReply.content !== 'string') throw localizedError('快照预览响应缺少 content', {}, TypeError)
-      setCreateDiff({ current: contentOf(current), preview: parseSnapshotContent(previewReply.content) })
+      setCreateDiff({
+        current: current.content,
+        preview: parseSnapshotContent(previewReply.content),
+        hasCurrent: current.hasCurrent,
+      })
     } catch (error: unknown) {
       if (requestId !== createRequestSeq.current) return
       setCreateError(error)
@@ -177,9 +198,16 @@ export default function SnapshotsPanel({ projectId, configId, onChanged }: Props
     const requestId = ++compareRequestSeq.current
     setCompareTarget(row); setCompareError(null); setCompareDiff(null); setCompareOpen(true)
     try {
-      const [currentReply, snapshotReply] = await Promise.all([getCurrentSnapshot(environment.currentId, configId), getSnapshot(environment.currentId, row.id)])
+      const [current, snapshotReply] = await Promise.all([
+        readOptionalCurrentSnapshot(environment.currentId, configId),
+        getSnapshot(environment.currentId, row.id),
+      ])
       if (requestId !== compareRequestSeq.current) return
-      setCompareDiff({ current: contentOf(requireSnapshot(currentReply, 'current')), snapshot: contentOf(requireSnapshot(snapshotReply, 'detail')) })
+      setCompareDiff({
+        current: current.content,
+        snapshot: contentOf(requireSnapshot(snapshotReply, 'detail')),
+        hasCurrent: current.hasCurrent,
+      })
     } catch (error: unknown) {
       if (requestId !== compareRequestSeq.current) return
       setCompareError(error)
@@ -350,7 +378,7 @@ export default function SnapshotsPanel({ projectId, configId, onChanged }: Props
           label: t(option.label),
         }))} /></Form.Item><Form.Item label={t('快照描述')} name="description" rules={[{ required: true, message: t('请输入快照描述') }, { min: 2, max: 255, message: t('快照描述长度为 2 到 255 个字符') }]}><Input.TextArea rows={3} maxLength={255} showCount autoComplete="off" /></Form.Item>{createDiff ? (
           <Suspense fallback={<Skeleton active paragraph={{ rows: 6 }} />}>
-            <DiffEditor leftTitle={leftDiffTitle} rightTitle={t('待创建快照')} leftValue={createDiff.current} rightValue={createDiff.preview} />
+            <DiffEditor leftTitle={createDiff.hasCurrent ? leftDiffTitle : t('无当前快照')} rightTitle={t('待创建快照')} leftValue={createDiff.current} rightValue={createDiff.preview} />
           </Suspense>
         ) : createError ? null : <Skeleton active paragraph={{ rows: 6 }} />}</Form>
       </Modal>
@@ -358,7 +386,7 @@ export default function SnapshotsPanel({ projectId, configId, onChanged }: Props
         {compareError ? <Alert className="management-alert" type="error" showIcon message={snapshotActionError(compareError, t('读取快照'))} /> : null}
         {compareDiff ? (
           <Suspense fallback={<Skeleton active paragraph={{ rows: 6 }} />}>
-            <DiffEditor leftTitle={leftDiffTitle} rightTitle={compareRightTitle} leftValue={compareDiff.current} rightValue={compareDiff.snapshot} />
+            <DiffEditor leftTitle={compareDiff.hasCurrent ? leftDiffTitle : t('无当前快照')} rightTitle={compareRightTitle} leftValue={compareDiff.current} rightValue={compareDiff.snapshot} />
           </Suspense>
         ) : compareError ? null : <Skeleton active paragraph={{ rows: 6 }} />}
       </Modal>
