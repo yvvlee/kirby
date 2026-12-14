@@ -4,7 +4,7 @@
 
 - **Database**: MySQL 8.4 or PostgreSQL
 - **Cache**: Redis 7+
-- **Object Storage**: Pre-created S3-compatible bucket (public read on `environments/*` only, 1-day lifecycle rule on `uploads/`, CORS allowing `POST` from your web origin; see [`deploy/README.md`](../deploy/README.md))
+- **Object Storage**: Pre-created S3-compatible bucket configured with public read on `environments/*`, upload lifecycle cleanup, and CORS (see [`deploy/README.md`](../deploy/README.md#s3-bucket-policies))
 - **Ingress**: TLS-terminating reverse proxy forwarding `Host`, `X-Forwarded-Proto`, and `X-Forwarded-For`
 
 Kirby runs as a stateless `scratch` container (`65532:65532`) listening on `8080` (HTTP + Web UI) and `9090` (gRPC).

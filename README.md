@@ -12,34 +12,34 @@
 </p>
 
 <p align="center">
-  <b>English (Default)</b> | <a href="README.zh-CN.md">简体中文</a>
+  <b>English</b> | <a href="README.zh-CN.md">简体中文</a>
 </p>
 
 ---
 
 ## Why Kirby?
 
-Operational and business configurations (campaign rules, feature combinations, UI banners, pricing tiers) are frequently updated by product managers and operators—not engineers. Traditional options fall into an awkward trade-off:
+Operational and business configurations (campaign rules, feature combinations, UI banners, pricing tiers) are frequently updated by product managers and operators rather than engineers. Common approaches involve a trade-off:
 
-- **Raw JSON in a generic config center**: High learning curve for non-engineers, field meanings rely on out-of-band documentation, and a single typo or invalid enum can break production.
-- **Custom admin CRUD pages for every feature**: Engineers spend repetitive cycles building tables, APIs, and forms just to expose new business settings.
+- **Raw JSON in a generic config center**: Hard for non-engineers to edit safely, field meanings depend on external docs, and typos or invalid values can break production.
+- **Custom admin CRUD pages for every feature**: Engineers repeatedly build tables, APIs, and forms just to expose new business settings.
 
-**Kirby solves this with a schema-driven workflow:**
+Kirby addresses this with a schema-driven workflow:
 
-1. **Engineers define the model**: Model nested structures (`Structure`), enums (`Enum`), types, constraints, and field descriptions once—turning the schema itself into living documentation.
-2. **Kirby generates the form**: Automatically renders the schema into an intuitive, validated form (nested objects, arrays, dropdowns, asset uploads) with the same experience as a purpose-built admin panel.
-3. **Safe delivery at runtime**: Edit drafts, review visual diffs, manage per-environment permissions, and publish or roll back atomically—while backend services consume clean, validated JSON over low-latency HTTP or gRPC.
+1. **Engineers define the model**: Model nested structures (`Structure`), enums (`Enum`), types, constraints, and field descriptions once.
+2. **Kirby generates the form**: Renders the schema into a validated form (nested objects, arrays, dropdowns, asset uploads) for day-to-day editing.
+3. **Safe delivery at runtime**: Review read-only form and config-value JSON diffs, manage per-environment permissions, and publish or roll back atomically—while services consume validated JSON over HTTP or gRPC.
 
 ### Built-in Governance & Runtime
 
-- **Project & Environment Isolation**: Strict `Project -> Environment -> Configuration` hierarchy with project roles (`Owner`, `Maintainer`, `Member`, `Guest`) and per-environment permissions (`Read`, `Write`, `Publish`, `Manage API Keys`).
-- **Snapshots & Rollback**: Draft/published separation, visual diffs, versioned snapshots, cross-environment import/export, and atomic rollback.
-- **Fast Dual-Protocol Runtime**: HTTP and gRPC read APIs accelerated by two-level Redis caching and authenticated via environment-scoped API keys.
-- **Simple Deployment**: Single stateless `scratch` Docker image with automatic schema initialization for MySQL 8.4 and PostgreSQL.
+- **Project & Environment Isolation**: `Project -> Environment -> Configuration` hierarchy with project roles (`Owner`, `Maintainer`, `Member`, `Guest`) and per-environment permissions (`Read`, `Write`, `Publish`, `Manage API Keys`).
+- **Snapshots & Cross-Environment Reuse**: Draft/published separation, versioned snapshots, import/export across environments, and atomic rollback.
+- **Dual-Protocol Runtime**: HTTP and gRPC read APIs backed by two-level Redis caching and authenticated via environment-scoped API keys.
+- **Container Deployment**: Single stateless `scratch` Docker image with automatic schema initialization for MySQL 8.4 and PostgreSQL.
 
 ## Quick Start
 
-### Option 1: Docker Compose (Recommended)
+### Option 1: Docker Compose
 
 Run the full local stack (Kirby, MySQL, Redis, and MinIO-compatible storage):
 

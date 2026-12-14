@@ -11,17 +11,16 @@ The Go backend is the sole authentication and authorization boundary. Every mana
 
 ## Runtime API Keys
 
-- Each key is 32 random bytes encoded as 43 base64url characters, shown **once** at creation/rotation.
+- Each key is 32 random bytes encoded as 43 base64url characters, shown once at creation/rotation.
 - Only an HMAC-SHA256 digest (keyed with the persisted `application_secrets` pepper) and a 4-character suffix are stored.
-- Keys are bound to one `(project_id, environment_id)` scope.
-- Runtime lookups cache `secretHash -> scope` in Redis for 1 minute; revoking or rotating a key deletes the cache entry immediately.
+- Keys are scoped to one `(project_id, environment_id)` and immediately invalidated from Redis cache on rotation or revocation.
 - Recommended zero-downtime rotation: create a second key -> deploy to clients -> revoke the old key.
 
 ## Uploads & Assets
 
 - Server-generated UUID object keys encode environment and project scope (`uploads/` -> `environments/<env-id>/...`).
 - Upload completion validates object size, MIME type, and scope before copying to the immutable `environments/` prefix.
-- Published assets are served directly via `object_storage.s3.public_base_url` (CDN / public bucket); never store secrets in uploaded assets.
+- Published assets are served publicly via `object_storage.s3.public_base_url`; never store secrets in uploaded assets.
 
 ## Rate Limiting
 

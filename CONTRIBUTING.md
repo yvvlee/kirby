@@ -10,26 +10,13 @@ Thank you for your interest in contributing to Kirby.
    ```sh
    make -C server generate
    ```
+   Never edit generated `*.pb*.go`, `*_lorm_gen.go`, `*mock_gen*.go`, or `*wire_gen*.go` files manually.
 4. Run the local verification suite from the repository root:
    ```sh
    make ci
    ```
+   Run `npm --prefix web run check:i18n` whenever UI copy changes. See [Development Guide](docs/development.md) for code generation details and individual backend/frontend commands.
 5. Update relevant documentation when configuration, APIs, or workflows change.
-
-## Code Generation
-
-Go build tools (`buf`, `protoc-gen-*`, `lormgen`, `mockgen`, `wire`, `golangci-lint`, `actionlint`) are pinned via `tool` directives in `server/go.mod`. No global installations are required.
-
-- `server/proto/`: shared protobuf definitions (`common`, `errs`).
-- `server/api/`: public HTTP/gRPC contracts (`admin`, `runtime`).
-- `server/internal/conf/conf.proto`: server configuration schema.
-
-Never edit generated `*.pb*.go`, `*_lorm_gen.go`, `*_mock_gen*.go`, or `*wire_gen*.go` files manually; always regenerate them with `make -C server generate`.
-
-## Testing Expectations
-
-- **Backend**: Add package tests and verify `make -C server lint` and `make -C server test-race`.
-- **Frontend**: Add Vitest coverage and verify `npm run lint`, `npm run test -- --run`, and `npm run build` in `web/`. Run `npm run check:i18n` whenever UI copy changes.
 
 ## Commit Style
 
