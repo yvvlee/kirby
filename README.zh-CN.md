@@ -35,13 +35,13 @@ Kirby 采用模型驱动的工作流：
 - **多项目与多环境隔离**：`项目 -> 环境 -> 配置` 层级，支持项目角色（`Owner` / `Maintainer` / `Member` / `Guest`）与环境权限矩阵（读、写、发布、API Key 管理）。
 - **快照与跨环境复用**：草稿与发布态分离、版本快照、跨环境导入导出与原子回滚。
 - **双协议运行时**：HTTP / gRPC 配置读取接口，内置两级 Redis 缓存，使用环境专属 API Key 鉴权。
-- **容器部署**：单进程 `scratch` 容器镜像，空库自动初始化表结构，支持 MySQL 8.4 与 PostgreSQL。
+- **容器部署**：单进程 `scratch` 容器镜像，空库自动初始化表结构，支持 PostgreSQL 与 MySQL。
 
 ## 快速开始
 
 ### 方式一：Docker Compose
 
-在本地启动完整运行栈（Kirby、MySQL、Redis 与 MinIO 兼容对象存储）：
+在本地启动完整运行栈（Kirby、PostgreSQL、Redis 与 MinIO 兼容对象存储）：
 
 ```sh
 git clone https://github.com/yvvlee/kirby.git && cd kirby
@@ -62,7 +62,7 @@ docker run --env-file /path/to/kirby.env -p 8080:8080 -p 9090:9090 yvvlee/kirby:
 
 ### 方式二：本地源码开发
 
-**环境要求**：Go 1.27+、Node.js 24+，以及运行中的 MySQL 8.4（或 PostgreSQL）、Redis 7 和已创建存储桶的 S3 兼容服务。
+**环境要求**：Go 1.27+、Node.js 24+，以及运行中的 PostgreSQL（或 MySQL 8.4）、Redis 7 和已创建存储桶的 S3 兼容服务。
 
 ```sh
 mkdir -p .local

@@ -10,8 +10,8 @@ grpc:
   timeout: 10000
 
 database:
-  driver: mysql
-  dsn: CHANGE_ME_MYSQL_USER:CHANGE_ME_MYSQL_PASSWORD@tcp(mysql:3306)/kirby?charset=utf8mb4&parseTime=true&loc=UTC
+  driver: pgsql
+  dsn: postgres://kirby:CHANGE_ME_POSTGRES_PASSWORD@postgres:5432/kirby?sslmode=disable
   max_open_conns: 50
   max_idle_conns: 10
   conn_max_lifetime: 300000

@@ -2,7 +2,7 @@
 
 Configuration templates and deployment assets in this directory:
 
-- `docker-compose.yml`: Full local stack (Kirby, MySQL 8.4, Redis 7, and Silo / MinIO-compatible S3).
+- `docker-compose.yml`: Full local stack (Kirby, PostgreSQL, Redis 7, and Silo / MinIO-compatible S3).
 - `config.docker.yaml` & `docker.env.example`: Default container config with `KIRBY_*` placeholders.
 - `config.compose.yaml`: Config template for Docker Compose.
 - `config.example.yaml`: Production multi-instance config template.

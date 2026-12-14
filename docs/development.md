@@ -4,7 +4,7 @@
 
 - Go 1.27+ (all Go dev tools—`buf`, `protoc-gen-*`, `lormgen`, `mockgen`, `wire`, `golangci-lint`, `actionlint`—are pinned via `tool` directives in `server/go.mod`)
 - Node.js 24+ and npm
-- MySQL 8.4 (or PostgreSQL), Redis 7, and an S3-compatible service (e.g. MinIO / Silo)
+- PostgreSQL (or MySQL 8.4), Redis 7, and an S3-compatible service (e.g. MinIO / Silo)
 
 Install dependencies from the repository root:
 

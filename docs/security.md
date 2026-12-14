@@ -29,7 +29,7 @@ The Go backend is the sole authentication and authorization boundary. Every mana
 
 ## Operational Controls
 
-- Terminate TLS at your ingress and isolate MySQL, Redis, and S3 on private networks.
+- Terminate TLS at your ingress and isolate the database, Redis, and S3 on private networks.
 - Protect `application_secrets` and database backups like signing keys.
 - Optionally restrict trusted proxy CIDRs with `security.trusted_proxies`.
 

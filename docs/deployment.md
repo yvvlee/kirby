@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- **Database**: MySQL 8.4 or PostgreSQL
+- **Database**: PostgreSQL or MySQL 8.4
 - **Cache**: Redis 7+
 - **Object Storage**: Pre-created S3-compatible bucket configured with public read on `environments/*`, upload lifecycle cleanup, and CORS (see [`deploy/README.md`](../deploy/README.md#s3-bucket-policies))
 - **Ingress**: TLS-terminating reverse proxy forwarding `Host`, `X-Forwarded-Proto`, and `X-Forwarded-For`
@@ -25,7 +25,7 @@ docker run --env-file /path/to/kirby.env -p 8080:8080 -p 9090:9090 yvvlee/kirby:
 | `KIRBY_HTTP_TIMEOUT` | `http.timeout` | `120000` (ms) | |
 | `KIRBY_GRPC_PORT` | `grpc.port` | `9090` | |
 | `KIRBY_GRPC_TIMEOUT` | `grpc.timeout` | `10000` (ms) | |
-| `KIRBY_DB_DRIVER` | `database.driver` | `mysql` (`mysql` / `pgsql`) | |
+| `KIRBY_DB_DRIVER` | `database.driver` | `pgsql` (`pgsql` / `mysql`) | |
 | `KIRBY_DB_DSN` | `database.dsn` | — | Yes |
 | `KIRBY_DB_MAX_OPEN_CONNS` | `database.max_open_conns` | `50` | |
 | `KIRBY_DB_MAX_IDLE_CONNS` | `database.max_idle_conns` | `10` | |

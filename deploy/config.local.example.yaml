@@ -9,8 +9,8 @@ grpc:
   timeout: 10000
 
 database:
-  driver: mysql
-  dsn: "kirby:kirby-local-password@tcp(127.0.0.1:3306)/kirby?charset=utf8mb4&parseTime=true&loc=UTC"
+  driver: pgsql
+  dsn: "postgres://kirby:kirby-local-password@127.0.0.1:5432/kirby?sslmode=disable"
   max_open_conns: 20
   max_idle_conns: 5
   conn_max_lifetime: 300000

@@ -11,7 +11,7 @@ Kirby separates administration and runtime traffic into two planes served by one
 
 | Component | Responsibility |
 |---|---|
-| Relational DB (MySQL 8.4 / PostgreSQL) | Authoritative store for configurations, snapshots, users, permissions, API keys, and audit logs; initialized automatically on an empty database from `server/internal/model/sql/` |
+| Relational DB (PostgreSQL / MySQL) | Authoritative store for configurations, snapshots, users, permissions, API keys, and audit logs; initialized automatically on an empty database from `server/internal/model/sql/` |
 | Redis | Two-level runtime read cache and distributed rate-limit counters |
 | S3-compatible storage | Private temporary uploads (`uploads/`) and immutable published assets (`environments/`) served via `public_base_url` |
 | Kirby server | Stateless HTTP/gRPC server and static React bundle; no durable local state |

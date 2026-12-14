@@ -35,13 +35,13 @@ Kirby addresses this with a schema-driven workflow:
 - **Project & Environment Isolation**: `Project -> Environment -> Configuration` hierarchy with project roles (`Owner`, `Maintainer`, `Member`, `Guest`) and per-environment permissions (`Read`, `Write`, `Publish`, `Manage API Keys`).
 - **Snapshots & Cross-Environment Reuse**: Draft/published separation, versioned snapshots, import/export across environments, and atomic rollback.
 - **Dual-Protocol Runtime**: HTTP and gRPC read APIs backed by two-level Redis caching and authenticated via environment-scoped API keys.
-- **Container Deployment**: Single stateless `scratch` Docker image with automatic schema initialization for MySQL 8.4 and PostgreSQL.
+- **Container Deployment**: Single stateless `scratch` Docker image with automatic schema initialization for PostgreSQL and MySQL.
 
 ## Quick Start
 
 ### Option 1: Docker Compose
 
-Run the full local stack (Kirby, MySQL, Redis, and MinIO-compatible storage):
+Run the full local stack (Kirby, PostgreSQL, Redis, and MinIO-compatible storage):
 
 ```sh
 git clone https://github.com/yvvlee/kirby.git && cd kirby
@@ -62,7 +62,7 @@ docker run --env-file /path/to/kirby.env -p 8080:8080 -p 9090:9090 yvvlee/kirby:
 
 ### Option 2: Local Development from Source
 
-**Prerequisites**: Go 1.27+, Node.js 24+, and running MySQL 8.4 (or PostgreSQL), Redis 7, and S3-compatible storage with a prepared bucket.
+**Prerequisites**: Go 1.27+, Node.js 24+, and running PostgreSQL (or MySQL 8.4), Redis 7, and S3-compatible storage with a prepared bucket.
 
 ```sh
 mkdir -p .local

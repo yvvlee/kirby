@@ -12,7 +12,7 @@ Defined in [`server/internal/conf/conf.proto`](../server/internal/conf/conf.prot
 |---|---|
 | `http.port`, `http.timeout` | HTTP port (`1–65535`, must differ from `grpc.port`) and request timeout (ms) |
 | `grpc.port`, `grpc.timeout` | gRPC port (`1–65535`) and request timeout (ms) |
-| `database.driver` | `mysql` or `pgsql` |
+| `database.driver` | `pgsql` or `mysql` |
 | `database.dsn` | Database DSN (required) |
 | `database.max_open_conns`, `max_idle_conns` | Connection pool limits per instance |
 | `database.conn_max_lifetime` | Max connection lifetime in ms (`> 0`) |
