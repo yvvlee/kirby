@@ -1,3 +1,5 @@
+import dayjs from 'dayjs'
+import 'dayjs/locale/zh-cn'
 import { useCallback, useSyncExternalStore } from 'react'
 import { apiErrorMessages } from './api-errors'
 import { configCenterMessages } from './config-center'
@@ -32,7 +34,12 @@ const messages = {
   ...configCenterMessages,
   ...uiMessages,
 }
+function syncDayjsLocale(language: Locale): void {
+  dayjs.locale(language === 'zh-CN' ? 'zh-cn' : 'en')
+}
+
 let locale: Locale = readLocale()
+syncDayjsLocale(locale)
 if (typeof document !== 'undefined') {
   document.documentElement.lang = locale
 }
@@ -74,6 +81,7 @@ export function setLocale(next: Locale): void {
     // Ignore storage errors in restricted or private browsing contexts.
   }
   locale = next
+  syncDayjsLocale(next)
   if (typeof document !== 'undefined') {
     document.documentElement.lang = next
     document.title = t('Kirby 配置管理平台')

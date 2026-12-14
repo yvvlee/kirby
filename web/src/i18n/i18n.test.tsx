@@ -1,7 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { ConfigProvider, DatePicker } from 'antd'
+import enUS from 'antd/locale/en_US'
+import zhCN from 'antd/locale/zh_CN'
 import { AxiosHeaders } from 'axios'
+import dayjs from 'dayjs'
 import { createApiClient } from '@/api/client'
 import { getLocale, setLocale, t, useTranslation } from './index'
 import LanguageSwitcher from './LanguageSwitcher'
@@ -100,4 +104,28 @@ it('falls back safely when localStorage throws in restricted storage mode', asyn
     setItemSpy.mockRestore()
     vi.resetModules()
   }
+})
+
+function LocalizedDatePicker() {
+  const { locale } = useTranslation()
+  return (
+    <ConfigProvider locale={locale === 'zh-CN' ? zhCN : enUS}>
+      <DatePicker open defaultValue={dayjs('2026-12-17')} />
+    </ConfigProvider>
+  )
+}
+
+it('syncs dayjs locale so DatePicker renders Chinese months and weekdays in zh-CN and English in en-US', () => {
+  render(<LocalizedDatePicker />)
+
+  expect(dayjs.locale()).toBe('zh-cn')
+  expect(screen.getByText('12月')).toBeInTheDocument()
+  expect(screen.getByText('一')).toBeInTheDocument()
+  expect(screen.queryByText('Dec')).not.toBeInTheDocument()
+  expect(screen.queryByText('Su')).not.toBeInTheDocument()
+
+  act(() => setLocale('en-US'))
+  expect(dayjs.locale()).toBe('en')
+  expect(screen.getByText('Dec')).toBeInTheDocument()
+  expect(screen.getByText('Su')).toBeInTheDocument()
 })
