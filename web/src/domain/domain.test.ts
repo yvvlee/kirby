@@ -7,6 +7,7 @@ import {
 
 import { formatDiffValue } from './format-diff'
 import {
+  extractSnapshotRenderData,
   normalizeSnapshotList,
   parseSnapshotContent,
   snapshotStatusLabel,
@@ -31,6 +32,27 @@ describe('snapshot model', () => {
     expect(() => parseSnapshotContent('{')).toThrow(
       '快照内容不是合法 JSON',
     )
+  })
+
+  it('accepts primitive JSON config.value types (int, bool, decimal, string, empty)', () => {
+    const cases = [
+      { baseType: 'INT', rawValue: '42', expected: 42, formatted: '42' },
+      { baseType: 'BOOLEAN', rawValue: 'false', expected: false, formatted: 'false' },
+      { baseType: 'DECIMAL', rawValue: '3.14', expected: 3.14, formatted: '3.14' },
+      { baseType: 'STRING', rawValue: '"hello"', expected: 'hello', formatted: '"hello"' },
+      { baseType: 'STRING', rawValue: '', expected: null, formatted: 'null' },
+    ]
+    for (const item of cases) {
+      const state = extractSnapshotRenderData({
+        config: { key: 'sample', type: { baseType: item.baseType }, value: item.rawValue },
+        structures: [],
+        enums: [],
+        tree: { value: { key: 'sample', name: 'Sample', type: { baseType: item.baseType } }, children: [] },
+      })
+      expect(state.status).toBe('ready')
+      expect(state.jsonValue).toEqual(item.expected)
+      expect(formatDiffValue(state.jsonValue)).toBe(item.formatted)
+    }
   })
 })
 

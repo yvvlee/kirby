@@ -77,6 +77,26 @@ function renderPanel() {
   )
 }
 
+function makeStringSnapshotContent(value: string): string {
+  return JSON.stringify({
+    config: {
+      id: '9',
+      projectID: '7',
+      key: 'greeting',
+      description: 'Greeting',
+      isArray: false,
+      type: { baseType: 'STRING' },
+      value,
+    },
+    structures: [],
+    enums: [],
+    tree: {
+      value: { key: 'greeting', name: '配置值', type: { baseType: 'STRING' } },
+      children: [],
+    },
+  })
+}
+
 describe('SnapshotsPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -131,8 +151,8 @@ describe('SnapshotsPanel', () => {
   })
 
   it('collapses secondary row actions into a More dropdown and shows create errors inside the modal', async () => {
-    vi.mocked(snapshotsApi.getCurrentSnapshot).mockResolvedValue({ snapshot: { content: '{"ok":true}' } } as never)
-    vi.mocked(snapshotsApi.previewCreatingSnapshot).mockResolvedValue({ content: '{"ok":false}' } as never)
+    vi.mocked(snapshotsApi.getCurrentSnapshot).mockResolvedValue({ snapshot: { content: makeStringSnapshotContent('"v1"') } } as never)
+    vi.mocked(snapshotsApi.previewCreatingSnapshot).mockResolvedValue({ content: makeStringSnapshotContent('"v2"') } as never)
     vi.mocked(snapshotsApi.createSnapshot).mockRejectedValue(new Error('duplicate snapshot'))
     const user = userEvent.setup()
     renderPanel()
@@ -157,9 +177,9 @@ describe('SnapshotsPanel', () => {
   })
 
   it('passes environment and snapshot metadata titles to DiffEditor in create and compare modals', async () => {
-    vi.mocked(snapshotsApi.getCurrentSnapshot).mockResolvedValue({ snapshot: { content: '{"ok":true}' } } as never)
-    vi.mocked(snapshotsApi.previewCreatingSnapshot).mockResolvedValue({ content: '{"ok":false}' } as never)
-    vi.mocked(snapshotsApi.getSnapshot).mockResolvedValue({ snapshot: { content: '{"ok":false}' } } as never)
+    vi.mocked(snapshotsApi.getCurrentSnapshot).mockResolvedValue({ snapshot: { content: makeStringSnapshotContent('"v1"') } } as never)
+    vi.mocked(snapshotsApi.previewCreatingSnapshot).mockResolvedValue({ content: makeStringSnapshotContent('"v2"') } as never)
+    vi.mocked(snapshotsApi.getSnapshot).mockResolvedValue({ snapshot: { content: makeStringSnapshotContent('"v2"') } } as never)
     const user = userEvent.setup()
     renderPanel()
 
@@ -204,10 +224,10 @@ describe('SnapshotsPanel', () => {
     const firstCompare = new Promise((_, reject) => {
       rejectFirst = reject
     })
-    vi.mocked(snapshotsApi.getCurrentSnapshot).mockResolvedValue({ snapshot: { content: '{"ok":true}' } } as never)
+    vi.mocked(snapshotsApi.getCurrentSnapshot).mockResolvedValue({ snapshot: { content: makeStringSnapshotContent('"v1"') } } as never)
     vi.mocked(snapshotsApi.getSnapshot)
       .mockImplementationOnce(() => firstCompare as never)
-      .mockResolvedValueOnce({ snapshot: { content: '{"ok":false}' } } as never)
+      .mockResolvedValueOnce({ snapshot: { content: makeStringSnapshotContent('"v2"') } } as never)
 
     const user = userEvent.setup()
     renderPanel()
@@ -239,7 +259,7 @@ describe('SnapshotsPanel', () => {
         data: { reason: 'ResourceNotFound', metadata: { resource: 'snapshot' } },
       },
     })
-    vi.mocked(snapshotsApi.previewCreatingSnapshot).mockResolvedValue({ content: '{"key":"test"}' } as never)
+    vi.mocked(snapshotsApi.previewCreatingSnapshot).mockResolvedValue({ content: makeStringSnapshotContent('"initial"') } as never)
     vi.mocked(snapshotsApi.createSnapshot).mockResolvedValue({ snapshot: { id: 1 } } as never)
 
     const user = userEvent.setup()
@@ -249,10 +269,14 @@ describe('SnapshotsPanel', () => {
     await user.click(screen.getByRole('button', { name: /创建快照/ }))
     const createDialog = await screen.findByRole('dialog', { name: '创建快照' })
 
+    const leftForm = await within(createDialog).findByTestId('snapshot-form-left')
+    const rightForm = within(createDialog).getByTestId('snapshot-form-right')
+    expect(within(leftForm).getByText('无当前快照')).toBeInTheDocument()
+    await waitFor(() => expect(within(rightForm).getByDisplayValue('initial')).toBeDisabled())
     expect(await within(createDialog).findByTestId('diff-left-title')).toHaveTextContent('无当前快照')
     expect(within(createDialog).getByTestId('diff-right-title')).toHaveTextContent('待创建快照')
     expect(within(createDialog).getByTestId('diff-left-value')).toHaveTextContent('{}')
-    expect(within(createDialog).getByTestId('diff-right-value')).toHaveTextContent('{"key":"test"}')
+    expect(within(createDialog).getByTestId('diff-right-value')).toHaveTextContent('"initial"')
     expect(within(createDialog).queryByRole('alert')).not.toBeInTheDocument()
 
     await user.click(within(createDialog).getByRole('combobox'))
@@ -288,5 +312,100 @@ describe('SnapshotsPanel', () => {
 
     expect(await within(createDialog).findByRole('alert')).toBeInTheDocument()
     expect(within(createDialog).queryByTestId('diff-editor-mock')).not.toBeInTheDocument()
+  })
+
+  it('renders disabled forms side-by-side and diffs only the final config value JSON', async () => {
+    const buildSnapshotContent = (value: string) => JSON.stringify({
+      config: {
+        id: '9',
+        projectID: '7',
+        key: 'profile',
+        description: 'User profile',
+        isArray: false,
+        type: { structureKey: 'User' },
+        value,
+      },
+      structures: [
+        {
+          id: '1',
+          configID: '9',
+          key: 'User',
+          name: 'User',
+          fields: [
+            { key: 'name', name: '姓名', type: { baseType: 'STRING' } },
+            { key: 'age', name: '年龄', type: { baseType: 'INT' } },
+          ],
+        },
+      ],
+      enums: [],
+      tree: {
+        value: { key: 'profile', name: '配置值', type: { structureKey: 'User' } },
+        children: [
+          { value: { key: 'name', name: '姓名', type: { baseType: 'STRING' } }, children: [] },
+          { value: { key: 'age', name: '年龄', type: { baseType: 'INT' } }, children: [] },
+        ],
+      },
+    })
+
+    vi.mocked(snapshotsApi.getCurrentSnapshot).mockResolvedValue({
+      snapshot: { content: buildSnapshotContent('{"name":"Ada","age":42}') },
+    } as never)
+    vi.mocked(snapshotsApi.getSnapshot).mockResolvedValue({
+      snapshot: { content: buildSnapshotContent('{"name":"Grace","age":36}') },
+    } as never)
+
+    const user = userEvent.setup()
+    renderPanel()
+
+    await screen.findByText('Release v1')
+    const compareButtons = screen.getAllByRole('button', { name: /比\s*较/ })
+    await user.click(compareButtons[0]!)
+
+    const compareDialog = await screen.findByRole('dialog', { name: '比较快照' })
+    const leftForm = await within(compareDialog).findByTestId('snapshot-form-left')
+    const rightForm = within(compareDialog).getByTestId('snapshot-form-right')
+
+    await waitFor(() => {
+      const leftInput = within(leftForm).getByDisplayValue('Ada')
+      const rightInput = within(rightForm).getByDisplayValue('Grace')
+      expect(leftInput).toBeDisabled()
+      expect(rightInput).toBeDisabled()
+    })
+
+    const leftJson = await within(compareDialog).findByTestId('diff-left-value')
+    const rightJson = within(compareDialog).getByTestId('diff-right-value')
+    expect(leftJson).toHaveTextContent('{"name":"Ada","age":42}')
+    expect(rightJson).toHaveTextContent('{"name":"Grace","age":36}')
+    expect(leftJson.textContent).not.toContain('structures')
+    expect(rightJson.textContent).not.toContain('tree')
+  })
+
+  it('distinguishes invalid snapshot data errors from an empty snapshot', async () => {
+    vi.mocked(snapshotsApi.getCurrentSnapshot).mockResolvedValue({
+      snapshot: { content: makeStringSnapshotContent('"valid"') },
+    } as never)
+    vi.mocked(snapshotsApi.getSnapshot).mockResolvedValue({
+      snapshot: { content: JSON.stringify({ config: { key: 'greeting', value: '"broken"' } }) },
+    } as never)
+
+    const user = userEvent.setup()
+    renderPanel()
+
+    await screen.findByText('Release v1')
+    const compareButtons = screen.getAllByRole('button', { name: /比\s*较/ })
+    await user.click(compareButtons[0]!)
+
+    const compareDialog = await screen.findByRole('dialog', { name: '比较快照' })
+    const leftForm = await within(compareDialog).findByTestId('snapshot-form-left')
+    const rightForm = within(compareDialog).getByTestId('snapshot-form-right')
+
+    await waitFor(() => expect(within(leftForm).getByDisplayValue('valid')).toBeDisabled())
+    expect(within(leftForm).queryByRole('alert')).not.toBeInTheDocument()
+
+    const rightAlert = within(rightForm).getByRole('alert')
+    expect(rightAlert).toHaveTextContent('快照数据异常，无法渲染表单')
+    expect(rightAlert).toHaveTextContent('快照数据缺少表单结构 tree')
+    expect(within(rightForm).queryByText('无当前快照')).not.toBeInTheDocument()
+    expect(within(compareDialog).getByTestId('diff-right-value')).toHaveTextContent('"broken"')
   })
 })

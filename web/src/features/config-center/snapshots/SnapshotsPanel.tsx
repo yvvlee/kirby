@@ -1,7 +1,7 @@
 import { DeleteOutlined, DownloadOutlined, ImportOutlined, MoreOutlined, PlusOutlined, ReloadOutlined, RollbackOutlined } from '@ant-design/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Alert, App, Button, Dropdown, Form, Input, Modal, Pagination, Select, Skeleton, Space, Table, Tag, type MenuProps } from 'antd'
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { getMyPermissions } from '@/api/environments'
 import { listConfigs } from '@/api/configs'
@@ -17,8 +17,7 @@ import { isMissingSnapshotError, normalizeSnapshotList, parseSnapshotContent, SN
 import { formatDateTime } from '@/utils/format-time'
 import { normalizeConfigList, type ConfigSummary, type Project } from '../queries'
 import { nextImportRequestIdentity } from './import-request'
-
-const DiffEditor = lazy(() => import('@/components/DiffEditor/DiffEditor'))
+import SnapshotDiffView from './SnapshotDiffView'
 
 type SnapshotRow = Record<string, unknown> & {
   id: Identifier
@@ -376,18 +375,31 @@ export default function SnapshotsPanel({ projectId, configId, onChanged }: Props
         <Form form={createForm} layout="vertical" initialValues={EMPTY_CREATE_FORM} onFinish={submitCreate} preserve={false} autoComplete="off"><Form.Item label={t('快照标签')} name="tags" rules={[{ required: true, type: 'array', min: 1, message: t('请选择快照标签') }]}><Select mode="multiple" options={SNAPSHOT_TAG_OPTIONS.map((option) => ({
           ...option,
           label: t(option.label),
-        }))} /></Form.Item><Form.Item label={t('快照描述')} name="description" rules={[{ required: true, message: t('请输入快照描述') }, { min: 2, max: 255, message: t('快照描述长度为 2 到 255 个字符') }]}><Input.TextArea rows={3} maxLength={255} showCount autoComplete="off" /></Form.Item>{createDiff ? (
-          <Suspense fallback={<Skeleton active paragraph={{ rows: 6 }} />}>
-            <DiffEditor leftTitle={createDiff.hasCurrent ? leftDiffTitle : t('无当前快照')} rightTitle={t('待创建快照')} leftValue={createDiff.current} rightValue={createDiff.preview} />
-          </Suspense>
-        ) : createError ? null : <Skeleton active paragraph={{ rows: 6 }} />}</Form>
+        }))} /></Form.Item><Form.Item label={t('快照描述')} name="description" rules={[{ required: true, message: t('请输入快照描述') }, { min: 2, max: 255, message: t('快照描述长度为 2 到 255 个字符') }]}><Input.TextArea rows={3} maxLength={255} showCount autoComplete="off" /></Form.Item></Form>
+        {createDiff ? (
+          <SnapshotDiffView
+            environmentId={environment.currentId}
+            projectId={projectId}
+            leftTitle={createDiff.hasCurrent ? leftDiffTitle : t('无当前快照')}
+            rightTitle={t('待创建快照')}
+            leftSnapshot={createDiff.current}
+            rightSnapshot={createDiff.preview}
+            hasLeftSnapshot={createDiff.hasCurrent}
+          />
+        ) : createError ? null : <Skeleton active paragraph={{ rows: 6 }} />}
       </Modal>
       <Modal title={t('比较快照')} open={compareOpen} width="min(1100px, calc(100vw - 32px))" footer={null} onCancel={() => { ++compareRequestSeq.current; setCompareOpen(false); setCompareTarget(null); setCompareError(null); setCompareDiff(null) }} destroyOnHidden>
         {compareError ? <Alert className="management-alert" type="error" showIcon message={snapshotActionError(compareError, t('读取快照'))} /> : null}
         {compareDiff ? (
-          <Suspense fallback={<Skeleton active paragraph={{ rows: 6 }} />}>
-            <DiffEditor leftTitle={compareDiff.hasCurrent ? leftDiffTitle : t('无当前快照')} rightTitle={compareRightTitle} leftValue={compareDiff.current} rightValue={compareDiff.snapshot} />
-          </Suspense>
+          <SnapshotDiffView
+            environmentId={environment.currentId}
+            projectId={projectId}
+            leftTitle={compareDiff.hasCurrent ? leftDiffTitle : t('无当前快照')}
+            rightTitle={compareRightTitle}
+            leftSnapshot={compareDiff.current}
+            rightSnapshot={compareDiff.snapshot}
+            hasLeftSnapshot={compareDiff.hasCurrent}
+          />
         ) : compareError ? null : <Skeleton active paragraph={{ rows: 6 }} />}
       </Modal>
       <Modal title={t('导入快照到目标环境')} open={importOpen} width={680} confirmLoading={importing.isPending} okText={t('导入')} okButtonProps={{ disabled: !targetAllowed }} onCancel={() => { ++targetEnvRequestSeq.current; ++targetConfigRequestSeq.current; setTargetLoading(false); setImportOpen(false); setSourceSnapshot(null); setImportError(null); importForm.resetFields() }} onOk={() => importForm.submit()} destroyOnHidden>

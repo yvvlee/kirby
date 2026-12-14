@@ -1,5 +1,7 @@
 import { localizedError } from '@/i18n/errors'
 import { getApiErrorMessage } from '@/api/errors'
+import type { EnumResource, ModelResource, SchemaNode } from '@/domain/schema'
+import { normalizeModel, normalizeTree } from '@/domain/type-codec'
 import { t } from '@/i18n'
 
 export const SNAPSHOT_TAG_OPTIONS = Object.freeze([
@@ -112,6 +114,140 @@ export function isMissingSnapshotError(error: unknown): boolean {
       ? metadata.resource.trim().toLowerCase()
       : null
   return resource === null || resource === 'snapshot'
+}
+
+export type SnapshotRenderState =
+  | {
+      status: 'empty'
+      jsonValue: unknown
+    }
+  | {
+      status: 'ready'
+      tree: SchemaNode
+      models: ModelResource[]
+      enums: EnumResource[]
+      serializedValue: string
+      jsonValue: unknown
+    }
+  | {
+      status: 'error'
+      error: string
+      jsonValue: unknown
+    }
+
+function parseConfigJsonValue(serialized: string): { ok: true; value: unknown } | { ok: false; error: string } {
+  if (serialized.trim().length === 0) {
+    return { ok: true, value: null }
+  }
+  try {
+    return { ok: true, value: JSON.parse(serialized) as unknown }
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error)
+    return { ok: false, error: t('快照配置值不是合法 JSON: {{message}}', { message }) }
+  }
+}
+
+export function extractSnapshotRenderData(
+  raw: unknown,
+  hasSnapshot = true,
+): SnapshotRenderState {
+  if (!hasSnapshot || raw === null || raw === undefined) {
+    return {
+      status: 'empty',
+      jsonValue: {},
+    }
+  }
+  if (!isRecord(raw) || !isRecord(raw.config)) {
+    return {
+      status: 'error',
+      error: t('快照数据缺少 config'),
+      jsonValue: raw,
+    }
+  }
+
+  const serializedValue =
+    typeof raw.config.value === 'string' ? raw.config.value : ''
+  const parsedValue = parseConfigJsonValue(serializedValue)
+  const fallbackJsonValue = parsedValue.ok ? parsedValue.value : serializedValue
+
+  if (!isRecord(raw.tree)) {
+    return {
+      status: 'error',
+      error: t('快照数据缺少表单结构 tree'),
+      jsonValue: fallbackJsonValue,
+    }
+  }
+
+  let tree: SchemaNode
+  try {
+    tree = normalizeTree(raw.tree)
+  } catch (error: unknown) {
+    return {
+      status: 'error',
+      error: getApiErrorMessage(error, t('快照数据异常，无法渲染表单')),
+      jsonValue: fallbackJsonValue,
+    }
+  }
+
+  const models: ModelResource[] = []
+  if (raw.structures !== undefined) {
+    if (!Array.isArray(raw.structures)) {
+      return {
+        status: 'error',
+        error: t('快照数据中的 structures 必须是数组'),
+        jsonValue: fallbackJsonValue,
+      }
+    }
+    try {
+      for (const item of raw.structures) {
+        models.push(normalizeModel(item))
+      }
+    } catch (error: unknown) {
+      return {
+        status: 'error',
+        error: getApiErrorMessage(error, t('快照数据异常，无法渲染表单')),
+        jsonValue: fallbackJsonValue,
+      }
+    }
+  }
+
+  const enums: EnumResource[] = []
+  if (raw.enums !== undefined) {
+    if (!Array.isArray(raw.enums)) {
+      return {
+        status: 'error',
+        error: t('快照数据中的 enums 必须是数组'),
+        jsonValue: fallbackJsonValue,
+      }
+    }
+    for (const item of raw.enums) {
+      if (!isRecord(item) || typeof item.key !== 'string' || !Array.isArray(item.values)) {
+        return {
+          status: 'error',
+          error: t('快照数据中的枚举项不完整'),
+          jsonValue: fallbackJsonValue,
+        }
+      }
+      enums.push(item as EnumResource)
+    }
+  }
+
+  if (!parsedValue.ok) {
+    return {
+      status: 'error',
+      error: parsedValue.error,
+      jsonValue: serializedValue,
+    }
+  }
+
+  return {
+    status: 'ready',
+    tree,
+    models,
+    enums,
+    serializedValue,
+    jsonValue: parsedValue.value,
+  }
 }
 
 export function snapshotActionError(
